@@ -303,6 +303,13 @@ public class Plugin : BasePlugin
             S2CustomObjectInsertionPatch.Initialize(Config.EnableS2CustomObjectInsertion.Value, harmony);
         }
 
+        // Suikoden 2 New Game+
+        if (Config.EnableS2NewGamePlus.Value)
+        {
+            Log.LogInfo("Patching S2NewGamePlusPatch...");
+            S2NewGamePlusPatch.Initialize(harmony);
+        }
+
         // Apply Dialog Patch (Dialog Box Scaling)
         if (Config.ScaleDownDialogBox.Value)
         {

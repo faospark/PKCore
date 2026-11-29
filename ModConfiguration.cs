@@ -77,6 +77,8 @@ public sealed class ModConfiguration
     public ConfigEntry<bool> EnableRockaxeDungeonEscapeTalisman { get; private set; }
     public ConfigEntry<bool> EnableHaiYoAllSeasonings { get; private set; }
     public ConfigEntry<bool> EnableS2CustomObjectInsertion { get; private set; }
+    public ConfigEntry<bool> EnableS2NewGamePlus { get; private set; }
+    public ConfigEntry<int> S2NewGamePlusSourceSlot { get; private set; }
 
     // Battle HUD, QoL & Balance (reabsorbed from PKBattlePatch)
     public ConfigEntry<bool> ShowBattleMaxHP { get; private set; }
@@ -605,6 +607,20 @@ public sealed class ModConfiguration
             "EnhanceBrightShieldRune",
             true,
             "Enhances the Suikoden 2 Bright Shield Rune: Great Blessing also applies Clay Guardian (1.5x DEF), Shining Light doubles base damage and adds 2x your current recruit count, and Battle Oath also has a 50% chance to apply Awakened (Magic Boost) alongside Anger."
+        );
+
+        EnableS2NewGamePlus = _config.Bind(
+            "05 Game : Suikoden 2",
+            "EnableS2NewGamePlus",
+            true,
+            "Enables New Game+ on the Suikoden 2 Title Screen whenever a cleared Suikoden 2 save exists. Selecting New Game+ opens the save slot picker to carry over Potch, Warehouse items, Character levels/stats/weapon levels/runes/gear (excluding the story-granted Bright Shield Rune), and unlocked Recipes (detached from story events)."
+        );
+
+        S2NewGamePlusSourceSlot = _config.Bind(
+            "05 Game : Suikoden 2",
+            "S2NewGamePlusSourceSlot",
+            -1,
+            "Save slot number to import for Suikoden 2 New Game+ (e.g. 0 = Data0, 173 = Data173). Set to -1 to automatically use the most recently modified Suikoden 2 save."
         );
 
         // Archived in forlater/WarBattleReplay
