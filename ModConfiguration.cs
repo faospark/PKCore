@@ -75,6 +75,7 @@ public sealed class ModConfiguration
     public ConfigEntry<bool> AlwaysKeepStatueAssembled { get; private set; }
     public ConfigEntry<bool> EnableSaveKiba { get; private set; }
     public ConfigEntry<bool> EnableRockaxeDungeonEscapeTalisman { get; private set; }
+    public ConfigEntry<bool> EnableHaiYoAllSeasonings { get; private set; }
     public ConfigEntry<bool> EnableS2CustomObjectInsertion { get; private set; }
 
     // Battle HUD, QoL & Balance (reabsorbed from PKBattlePatch)
@@ -442,6 +443,13 @@ public sealed class ModConfiguration
             "EnableLeonaPostFinalBoss",
             true,
             "Restores Leona at Dunan Castle Tavern (vk08) after the final boss battle (or whenever party changing is locked by the epilogue), replacing the substitute maid ('Leona went to restock on spirits') and fully re-enabling the party change menu."
+        );
+
+        EnableHaiYoAllSeasonings = _config.Bind(
+            "05 Game : Suikoden 2",
+            "EnableHaiYoAllSeasonings",
+            true,
+            "Unlocks all 5 Hai Yo's Kitchen seasonings (Mayonnaise, Red Pepper, Sugar, Soy Sauce, Salt) in memory while using Hai Yo's restaurant without needing the trade items in any inventory."
         );
 
         EnableCastleMinigamesPostFinalBoss = _config.Bind(

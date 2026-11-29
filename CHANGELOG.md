@@ -4,6 +4,13 @@ All notable changes to PKCore (formerly PKextended) are documented in this file.
 
 ---
 
+## [2026.11.29]
+
+### Suikoden II Quality of Life (`[05 Game : Suikoden 2]`)
+- **Hai Yo's Kitchen All Seasonings in Memory (S2)**: Added [S2HaiYoSeasoningsPatch.cs](Patches/S2HaiYoSeasoningsPatch.cs) (`EnableHaiYoAllSeasonings`, enabled by default) — spoofs `GAME_DATA.taste_flag` (`0x3E`, bits 1–5: Mayonnaise, Red Pepper, Sugar, Soy Sauce, Salt) in memory while `EventOverlayClass.h_rest` (`restinit`, `SeasoningDisplay`) is active and restores the original `taste_flag` byte on `h_rest.Destroy`, making all 5 seasonings available for restaurant cooking without needing the trade items in any inventory or modifying save data.
+
+---
+
 ## [2026.11.27]
 
 ### Suikoden II Side Quests, Story & Battle (`[05 Game : Suikoden 2]`, `[06 Battle & Combat]`)

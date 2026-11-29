@@ -37,5 +37,4 @@ Place custom `PNG`, `JPG`, `TGA`, or `DDS` files in `BepInEx/plugins/PKCore/Text
 If upgrading from **PKextended.dll** or older versions of Project Kyaro:
 1. Delete `PKextended.dll` from `BepInEx/plugins/`.
 2. Delete legacy `BepInEx/config/faospark.pkextended.cfg`.
-3. Delete older Special K files (`dxgi.dll`, `d3d11.dll`, `SK_Res/`), as Special K is no longer used or supported.
-4. Launch the game once to generate `BepInEx/config/faospark.pkcore.cfg`, and install any decoupled companion plugins (`PKRuneSagePlus`, `PKRecruitmentPatch`, `PKOpenPaths`, `PKS1CastleStorageAnywhere`, `PKMatildaGlitchRestoration`, `PKS2BathNPCPatch`, `PKTenzanPassPatch`) as needed. Remove legacy standalone `PKReplayPlus.dll`, `PKBattlePatch.dll`, and `PKButtonPrompts.dll` if present, as their features are now built into `PKCore`.
+3. Launch the game once to generate `BepInEx/config/faospark.pkcore.cfg`, and install any decoupled companion plugins (`PKRuneSagePlus`, `PKRecruitmentPatch`, `PKOpenPaths`, `PKS1CastleStorageAnywhere`, `PKMatildaGlitchRestoration`, `PKS2BathNPCPatch`, `PKTenzanPassPatch`) as needed. Remove legacy standalone `PKReplayPlus.dll`, `PKBattlePatch.dll`, and `PKButtonPrompts.dll` if present, as their features are now built into `PKCore`.

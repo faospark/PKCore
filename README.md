@@ -33,6 +33,7 @@ Toggleable Options (Change them via "{gameroot}\BepInEx\config\faospark.pkcore.c
 - Bright Shield Rune Enhancement (Great Blessing Clay Guardian DEF buff, Shining Light 2x recruit-count bonus damage, Battle Oath Anger + Awakened) (Suikoden II) [New]
 - Infinite Cook-Off Match Loop & Cooldown Bypass (Suikoden II) [New]
 - Live Cook-Off Score Helper & Optimal Menu Recommendations (Suikoden II) [New]
+- Hai Yo's Kitchen All Seasonings Unlocked in Memory (Suikoden II) [New]
 - Clive's Pursuit Quest Replay Loop (Suikoden II) [New]
 - Final Boss Gauntlet Replay with Per-Boss Toggles (Suikoden II) [New]
 - Epilogue Leona & Castle Minigames Restoration (Suikoden II) [New]

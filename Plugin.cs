@@ -544,6 +544,14 @@ public class Plugin : BasePlugin
             harmony.PatchAll(typeof(Patches.S2RockaxeEscapeSaveMenuInitPrefixPatch));
         }
 
+        if (Config.EnableHaiYoAllSeasonings.Value)
+        {
+            Log.LogInfo("Patching S2HaiYoSeasoningsPatch...");
+            harmony.PatchAll(typeof(Patches.S2HaiYoRestInitPrefixPatch));
+            harmony.PatchAll(typeof(Patches.S2HaiYoSeasoningDisplayPrefixPatch));
+            harmony.PatchAll(typeof(Patches.S2HaiYoDestroyPrefixPatch));
+        }
+
         if (Config.PSPLauncher.Value)
             Log.LogInfo("Patching PSPLauncherPatch...");
         if (Config.EnhancedGallery.Value)
