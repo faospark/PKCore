@@ -46,6 +46,8 @@ imgui/
 # Symbol indexer database & Python cache
 *.db
 tools/symbol_indexer/symbols.db
+tools/suikotool/target/
+tools/suikotool.exe
 __pycache__/
 *.pyc
 

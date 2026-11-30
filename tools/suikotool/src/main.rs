@@ -1,0 +1,55 @@
+mod cmd_disasm;
+mod cmd_index;
+mod cmd_meta;
+mod cmd_mobo;
+mod cmd_save;
+mod cmd_scan;
+mod cmd_sym;
+mod config;
+mod pe;
+mod symbol_db;
+
+use anyhow::Result;
+use clap::{Parser, Subcommand};
+
+#[derive(Parser)]
+#[command(
+    name = "suikotool",
+    version,
+    about = "Native Rust CLI suite for Suikoden I & II HD Remaster modding"
+)]
+pub struct Cli {
+    #[command(subcommand)]
+    pub command: Commands,
+}
+
+#[derive(Subcommand)]
+pub enum Commands {
+    /// Query decompiled C# symbols, native IL2CPP symbols, maps, and game entities
+    Sym(cmd_sym::SymArgs),
+    /// Disassemble GameAssembly.dll x86_64 instructions with symbol annotations
+    Disasm(cmd_disasm::DisasmArgs),
+    /// Scan GameAssembly.dll for relative calls and hex/wildcard byte patterns
+    Scan(cmd_scan::ScanArgs),
+    /// Query Mobobehaviour map JSONs, flags, opcodes, and dialogue text
+    Mobo(cmd_mobo::MoboArgs),
+    /// Query IL2CPP script.json methods and stringliteral.json literals
+    Meta(cmd_meta::MetaArgs),
+    /// Inspect and diff decrypted Suikoden I & II save files
+    Save(cmd_save::SaveArgs),
+    /// Build or rebuild the symbols.db SQLite index
+    Index(cmd_index::IndexArgs),
+}
+
+fn main() -> Result<()> {
+    let cli = Cli::parse();
+    match cli.command {
+        Commands::Sym(args) => cmd_sym::run(args),
+        Commands::Disasm(args) => cmd_disasm::run(args),
+        Commands::Scan(args) => cmd_scan::run(args),
+        Commands::Mobo(args) => cmd_mobo::run(args),
+        Commands::Meta(args) => cmd_meta::run(args),
+        Commands::Save(args) => cmd_save::run(args),
+        Commands::Index(args) => cmd_index::run(args),
+    }
+}

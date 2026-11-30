@@ -2,9 +2,9 @@
 
 > [!IMPORTANT]
 > **MANDATORY FOR ALL AGENTS & DEVELOPERS**:
-> **DO NOT write ad-hoc Python scripts** (e.g. `check_vk*.py`, `find_flag*.py`, `inspect_save*.py`) in workspace roots or scratch folders.
-> The workspace maintains a centralized, high-performance CLI tool suite in `tools/` that covers virtually all reverse-engineering, map inspection, flag auditing, save diffing, symbol lookup, and disassembly needs.
-> **Check this document first and use the existing tools.**
+> **DO NOT write new or ad-hoc Python scripts/tools** (e.g. `check_vk*.py`, `find_flag*.py`, `inspect_save*.py`, `scan_*.py`, `disasm_*.py`) in workspace roots, `tools/`, or scratch folders, and **DO NOT recreate functionality already provided by `suikotool.exe`**.
+> The workspace maintains a unified, zero-dependency native Rust CLI binary (`tools/suikotool.exe`, source in `tools/suikotool/`) exposed through the `.bat` wrappers below that covers symbol lookup, disassembly, binary scanning, map/event/dialogue queries, IL2CPP metadata queries, save inspection/diffing, and index building.
+> **Check this document first and use the existing `.bat` / `suikotool.exe` commands.** If a genuinely new capability is needed, extend `tools/suikotool/` in Rust rather than creating a Python script.
 
 ---
 
@@ -24,18 +24,25 @@
 | Search IL2CPP method signatures / RVAs | `meta_query.bat` | `meta_query.bat --method "MACHICON.EventInit"` |
 | Search string literals from memory dumps | `meta_query.bat` | `meta_query.bat --string "Hai Yo"` |
 | Find which functions call a native VA | `binary_scanner.bat` | `binary_scanner.bat --calls-to 0x181a46050` |
-| Search raw byte patterns in `GameAssembly` | `binary_scanner.bat` | `binary_scanner.bat --hex "48 83 EC 28 E8"` |
+| Search raw byte patterns (supports `??` wildcards) | `binary_scanner.bat` | `binary_scanner.bat --hex "48 83 EC ?? E8"` |
+| Rebuild `symbols.db` SQLite index | `index_symbols.bat` | `index_symbols.bat` |
 | Tail live game BepInEx log output | `tail_log.bat` | `tail_log.bat` |
 
 ---
 
 ## 2. Tool Reference & Syntax Guide
 
-All tools can be executed directly from `d:\Appz\` root, `PKCore\tools\`, or `d:\Appz\tools\` using `.bat` wrappers or `python <tool>.py`.
+All tools are backed by the native Rust binary `PKCore\tools\suikotool.exe` (no Python runtime required) and can be executed from `d:\Appz\SuikodenModding\`, `d:\Appz\SuikodenModding\tools\`, or `PKCore\tools\` using `.bat` wrappers or `suikotool.exe <sym|disasm|scan|mobo|meta|save|index>`. Run `suikotool.exe <subcommand> --help` for full live options.
 
 ### 2.1 `sym.bat` (Local Symbol Indexer)
-- **Path**: `tools/sym.bat` or `tools/symbol_indexer/sym.py`
-- **Purpose**: Ultra-fast (<3ms) local SQLite index of all decompiled Suisource C# symbols, types, methods, fields, and native memory addresses.
+- **Backend**: `suikotool.exe sym`
+- **Purpose**: Instant (<5ms) local SQLite index of all decompiled Suisource C# symbols, types, methods, fields, native memory addresses, maps, and game entities.
+- **Parameters**:
+  - `-m, --members`: Dump all members of the specified type.
+  - `-n, --limit <N>`: Max results (default `50`).
+  - Scope: `--gsd1`, `--gsd2`, `--share`, `--shareui`.
+  - Kind: `--types`, `--methods`, `--fields`, `--props`, `--native`, `--maps`, `--entities`.
+  - Output: `--brief`, `--json`, `--db <PATH>`.
 - **Syntax & Examples**:
   ```cmd
   sym.bat EventInit               :: Search all symbols matching 'EventInit'
@@ -45,8 +52,12 @@ All tools can be executed directly from `d:\Appz\` root, `PKCore\tools\`, or `d:
   ```
 
 ### 2.2 `disasm.bat` (Fast Native Disassembly)
-- **Path**: `tools/disasm.bat` or `tools/disasm.py`
-- **Purpose**: Disassembles `GameAssembly.dll` native x86_64 instructions in <100ms using Capstone.
+- **Backend**: `suikotool.exe disasm`
+- **Purpose**: Disassembles `GameAssembly.dll` native x86_64 instructions via `iced-x86` using PE section mapping, with automatic `CALL` symbol and string-literal annotations from `symbols.db`.
+- **Parameters**:
+  - `[num_bytes]`: Byte count to decode (default `256`).
+  - `--no-symbols`: Disable SQLite symbol/string annotations.
+  - `--dll <PATH>`, `--db <PATH>`: Override default paths.
 - **Syntax & Examples**:
   ```cmd
   disasm.bat <0xAddress> [num_bytes]
@@ -54,7 +65,7 @@ All tools can be executed directly from `d:\Appz\` root, `PKCore\tools\`, or `d:
   ```
 
 ### 2.3 `mobo_query.bat` (Universal Map & Event Bytecode Engine)
-- **Path**: `tools/mobo_query.bat` or `tools/mobo_query.py`
+- **Backend**: `suikotool.exe mobo`
 - **Purpose**: Deep queries across Unity `Mobobehaviour/<map>.json` files. Analyzes `mapeventdat`, `eventForm`, `eventCom`, `eventobj`, and localized text assets without loading huge JSON files manually.
 - **Parameters**:
   - `--map <pattern>`: Filter map names (e.g. `vk30`, `"vk*"`, `"*"`, `"vh06"`). Default: `*`.
@@ -76,7 +87,7 @@ All tools can be executed directly from `d:\Appz\` root, `PKCore\tools\`, or `d:
   ```
 
 ### 2.4 `save_inspector.bat` (Universal Decrypted Save Examiner & Diff)
-- **Path**: `tools/save_inspector.bat` or `tools/save_inspector.py`
+- **Backend**: `suikotool.exe save`
 - **Purpose**: Parses decrypted SuikodenFix save files (`SuikodenFix/Decrypted/gsd2/Data*.json`).
 - **Parameters**:
   - `--list`: List recently modified saves with timestamps and sizes.
@@ -95,13 +106,15 @@ All tools can be executed directly from `d:\Appz\` root, `PKCore\tools\`, or `d:
   ```
 
 ### 2.5 `meta_query.bat` (IL2CPP Metadata & String Literal Search)
-- **Path**: `tools/meta_query.bat` or `tools/meta_query.py`
-- **Purpose**: Searches `Il2CppDump/stringliteral.json` and `Il2CppDump/script.json`.
+- **Backend**: `suikotool.exe meta`
+- **Purpose**: Queries `Il2CppDump/stringliteral.json` and `Il2CppDump/script.json` (instant SQLite lookup via `symbols.db`, with JSON fallback when `--dir` is overridden).
 - **Parameters**:
   - `--string "<query>"`: Search string literal values.
   - `--string-addr <0xAddr>`: Reverse lookup string literal by pointer.
   - `--method "<name>"`: Search method names, signatures, and RVAs/VAs (e.g. `MACHICON.EventInit`).
   - `--method-addr <0xAddr>`: Reverse lookup method by VA (0x18...) or RVA.
+  - `--limit <N>`: Max results (default `50`).
+  - `--dir <PATH>`, `--db <PATH>`: Override dump dir or DB path.
 - **Examples**:
   ```cmd
   meta_query.bat --method "MACHICON.EventInit"
@@ -110,15 +123,29 @@ All tools can be executed directly from `d:\Appz\` root, `PKCore\tools\`, or `d:
   ```
 
 ### 2.6 `binary_scanner.bat` (Native Pattern & Relative Call Scanner)
-- **Path**: `tools/binary_scanner.bat` or `tools/binary_scanner.py`
-- **Purpose**: Scans `GameAssembly.dll` executable sections (`il2cpp`, `.text`) directly.
+- **Backend**: `suikotool.exe scan`
+- **Purpose**: Parallel memory-mapped scan over `GameAssembly.dll` executable sections (`il2cpp`, `.text`) directly.
 - **Parameters**:
   - `--calls-to <0xAddr>`: Find all `0xE8` relative call sites calling this address, with caller symbol resolution.
-  - `--hex "<pattern>"`: Scan for raw machine code hex sequences.
+  - `--hex "<pattern>"`: Scan for raw machine code hex sequences (supports `??` wildcards).
+  - `--limit <N>`: Max results (default `50`).
+  - `--dll <PATH>`, `--db <PATH>`: Override DLL or DB path.
 - **Examples**:
   ```cmd
   binary_scanner.bat --calls-to 0x181a46050
-  binary_scanner.bat --hex "48 83 EC 28 E8"
+  binary_scanner.bat --hex "48 83 EC ?? E8"
+  ```
+
+### 2.7 `index_symbols.bat` (Rebuild Symbol & Metadata Database)
+- **Backend**: `suikotool.exe index`
+- **Purpose**: Rebuilds `tools/symbol_indexer/symbols.db` (native symbols, C# types/members, maps, game entities, IL2CPP methods, string literals, and FTS5) in ~12 seconds.
+- **Parameters**:
+  - `--db <PATH>`: Output SQLite database path.
+  - `--skip-meta`: Skip indexing `script.json` and `stringliteral.json`.
+- **Syntax & Examples**:
+  ```cmd
+  index_symbols.bat
+  index_symbols.bat --skip-meta
   ```
 
 ---

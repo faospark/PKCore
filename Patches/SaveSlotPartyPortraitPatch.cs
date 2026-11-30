@@ -276,11 +276,32 @@ namespace PKCore.Patches
             }
         }
 
+        private static bool IsS1TransferSlot(int slotNo)
+        {
+            if (UISaveLoad2.Inst == null)
+                return false;
+
+            if (UISaveLoad2.Inst.funcType == UISaveLoadBase.FuncType.Select)
+                return true;
+
+            if (UISaveLoad2.Inst.saveDataList != null &&
+                UISaveLoad2.Inst.saveDataList.TryGetValue(slotNo, out var slotInfo) &&
+                slotInfo != null &&
+                slotInfo.data1 != null &&
+                slotInfo.data2 == null)
+            {
+                return true;
+            }
+
+            return false;
+        }
+
         private static void ProcessSaveSlot(UISaveLoadSlot slotInstance, int slotNo, GameObject slotUI)
         {
             try
             {
-                int[] characterIds = GetPartyCharacterIds(slotNo);
+                bool useGsd1 = GameDetection.IsGSD1() || (UISaveLoad1.Inst != null && UISaveLoad2.Inst == null) || IsS1TransferSlot(slotNo);
+                int[] characterIds = GetPartyCharacterIds(slotNo, useGsd1);
                 if (characterIds == null || characterIds.Length == 0)
                 {
                     if (slotPortraitContainers.TryGetValue(slotInstance, out GameObject oldContainer) && oldContainer != null)
@@ -291,7 +312,7 @@ namespace PKCore.Patches
                     return;
                 }
 
-                CreateOrUpdatePortraits(slotInstance, slotNo, slotUI, characterIds);
+                CreateOrUpdatePortraits(slotInstance, slotNo, slotUI, characterIds, useGsd1);
             }
             catch (Exception ex)
             {
@@ -302,12 +323,18 @@ namespace PKCore.Patches
         /// <summary>
         /// Multi-stage party character ID resolver (In-Memory -> Native Save Path -> Decrypted File Fallback)
         /// </summary>
-        private static int[] GetPartyCharacterIds(int slotNo)
+        private static int[] GetPartyCharacterIds(int slotNo, bool isGSD1)
         {
             try
             {
-                bool isGSD1 = GameDetection.IsGSD1() || (UISaveLoad1.Inst != null && UISaveLoad2.Inst == null);
-                bool isGSD2 = GameDetection.IsGSD2() || UISaveLoad2.Inst != null;
+                bool isGSD2 = !isGSD1 && (GameDetection.IsGSD2() || UISaveLoad2.Inst != null);
+
+                // In S2's S1 save-transfer window, skip empty slots immediately
+                if (isGSD1 && UISaveLoad2.Inst != null && UISaveLoad2.Inst.saveDataList != null)
+                {
+                    if (UISaveLoad2.Inst.saveDataList.TryGetValue(slotNo, out var s2SlotInfo) && s2SlotInfo != null && !s2SlotInfo.isExist)
+                        return null;
+                }
 
                 if (isGSD1)
                 {
@@ -437,7 +464,16 @@ namespace PKCore.Patches
         {
             try
             {
-                string jsonContent = File.ReadAllText(filePath);
+                string jsonContent = File.ReadAllText(filePath, System.Text.Encoding.UTF8);
+                if (!string.IsNullOrEmpty(SystemSave.HEADER) && jsonContent.StartsWith(SystemSave.HEADER))
+                {
+                    string encryptedContent = jsonContent.Substring(SystemSave.HEADER.Length);
+                    jsonContent = Encrypter.Decrypt(encryptedContent, SystemSave.ENCRYPT_PASSWORD);
+                }
+
+                if (string.IsNullOrEmpty(jsonContent))
+                    return null;
+
                 using (JsonDocument doc = JsonDocument.Parse(jsonContent))
                 {
                     JsonElement root = doc.RootElement;
@@ -472,7 +508,7 @@ namespace PKCore.Patches
         /// <summary>
         /// Render party member mini portraits next to slot text
         /// </summary>
-        private static void CreateOrUpdatePortraits(UISaveLoadSlot slotInstance, int slotNo, GameObject slotUI, int[] characterIds)
+        private static void CreateOrUpdatePortraits(UISaveLoadSlot slotInstance, int slotNo, GameObject slotUI, int[] characterIds, bool useGsd1)
         {
             try
             {
@@ -533,7 +569,7 @@ namespace PKCore.Patches
                     if (charId <= 0 || charId >= 255)
                         continue;
 
-                    if (CreatePortraitImage(slotInstance, container, createdCount, charId))
+                    if (CreatePortraitImage(slotInstance, container, createdCount, charId, useGsd1))
                     {
                         createdCount++;
                     }
@@ -545,7 +581,7 @@ namespace PKCore.Patches
             }
         }
 
-        private static bool CreatePortraitImage(UISaveLoadSlot slotInstance, GameObject container, int index, int characterId)
+        private static bool CreatePortraitImage(UISaveLoadSlot slotInstance, GameObject container, int index, int characterId, bool useGsd1)
         {
             try
             {
@@ -566,7 +602,7 @@ namespace PKCore.Patches
                 portraitImage.raycastTarget = false;
 
                 MonoBehaviour runner = (MonoBehaviour)SaveSlotPortraitMonitor.Instance ?? slotInstance;
-                Sprite sprite = GetOrLoadPortraitSprite(characterId, runner, portraitImage);
+                Sprite sprite = GetOrLoadPortraitSprite(characterId, runner, portraitImage, useGsd1);
                 if (IsSpriteValid(sprite))
                 {
                     portraitImage.sprite = sprite;
@@ -887,12 +923,12 @@ namespace PKCore.Patches
         /// <summary>
         /// Fast portrait loader with persistent disk thumbnails and custom texture prioritization
         /// </summary>
-        public static Sprite GetOrLoadPortraitSprite(int charId, MonoBehaviour runner, Image targetImage = null)
+        public static Sprite GetOrLoadPortraitSprite(int charId, MonoBehaviour runner, Image targetImage = null, bool? forceGsd1 = null)
         {
             if (charId < 0 || charId >= 255) return null;
 
-            bool isGSD1 = GameDetection.IsGSD1() || (UISaveLoad1.Inst != null && UISaveLoad2.Inst == null);
-            bool isGSD2 = GameDetection.IsGSD2() || UISaveLoad2.Inst != null;
+            bool isGSD1 = forceGsd1 ?? (GameDetection.IsGSD1() || (UISaveLoad1.Inst != null && UISaveLoad2.Inst == null));
+            bool isGSD2 = !isGSD1 && (GameDetection.IsGSD2() || UISaveLoad2.Inst != null);
             string gameKey = isGSD1 ? "GSD1" : (isGSD2 ? "GSD2" : GameDetection.GetCurrentGame());
             string cacheKey = $"{gameKey}_{charId}";
 

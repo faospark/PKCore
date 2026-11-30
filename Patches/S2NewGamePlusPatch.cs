@@ -44,6 +44,69 @@ public static class S2NewGamePlusPatch
 
     private static bool IsEnabled => GameDetection.IsGSD2() && Plugin.Config?.EnableS2NewGamePlus?.Value == true;
 
+    private static string GetActiveLanguageCode()
+    {
+        try
+        {
+            return TextMasterData.CurrentLanguage switch
+            {
+                TextMasterData.Lang.Japanese => "ja",
+                TextMasterData.Lang.French => "fr",
+                TextMasterData.Lang.German => "de",
+                TextMasterData.Lang.Spanish => "es",
+                TextMasterData.Lang.Italian => "it",
+                TextMasterData.Lang.ChineseZhHant => "zh-TW",
+                TextMasterData.Lang.ChineseZhHans => "zh-CN",
+                TextMasterData.Lang.English => "en",
+                _ => LanguageSelectionPatch.ActiveLanguageCode ?? "en"
+            };
+        }
+        catch
+        {
+            LanguageSelectionPatch.EnsureLanguageDetected();
+            return LanguageSelectionPatch.ActiveLanguageCode ?? "en";
+        }
+    }
+
+    private static string GetNgPlusButtonText() => GetActiveLanguageCode() switch
+    {
+        "ja" => "ニューゲーム+",
+        "fr" => "NOUVELLE PARTIE+",
+        "de" => "NEUES SPIEL+",
+        "es" => "NUEVA PARTIDA+",
+        "it" => "NUOVA PARTITA+",
+        "ko" => "새 게임+",
+        "zh-TW" => "新遊戲+",
+        "zh-CN" => "新游戏+",
+        _ => "NEW GAME+"
+    };
+
+    private static string GetNgPlusPickerHeader() => GetActiveLanguageCode() switch
+    {
+        "ja" => "ニューゲーム+ : セーブ選択",
+        "fr" => "NOUVELLE PARTIE+ : CHOIX DE SAUVEGARDE",
+        "de" => "NEUES SPIEL+ : SPIELSTAND WÄHLEN",
+        "es" => "NUEVA PARTIDA+ : ELEGIR PARTIDA",
+        "it" => "NUOVA PARTITA+ : SELEZIONA SALVATAGGIO",
+        "ko" => "새 게임+ : 저장 데이터 선택",
+        "zh-TW" => "新遊戲+ : 選擇存檔",
+        "zh-CN" => "新游戏+ : 选择存档",
+        _ => "NEW GAME+ : SELECT SAVE"
+    };
+
+    private static string GetNgPlusConfirmPrompt() => GetActiveLanguageCode() switch
+    {
+        "ja" => "このセーブデータでニューゲーム+を開始しますか？\n（ポッチ・倉庫・能力/武器/紋章/装備・レシピを引き継ぎます）\n※既存のセーブデータは上書きされません。",
+        "fr" => "Commencer une Nouvelle Partie+ avec cette sauvegarde ?\n(Potch, Entrepôt, Stats/Armes/Runes/Équipement et Recettes)\nLes sauvegardes existantes ne seront PAS écrasées.",
+        "de" => "Neues Spiel+ mit diesem Spielstand starten?\n(Potch, Lager, Werte/Waffen/Runen/Ausrüstung & Rezepte)\nVorhandene Spielstände werden NICHT überschrieben.",
+        "es" => "¿Iniciar Nueva Partida+ con los datos de esta partida?\n(Potch, Almacén, Estadísticas/Armas/Runas/Equipo y Recetas)\nLas partidas guardadas NO se sobrescribirán.",
+        "it" => "Iniziare una Nuova Partita+ con questi dati?\n(Potch, Magazzino, Statistiche/Armi/Rune/Equipaggiamento e Ricette)\nI salvataggi esistenti NON verranno sovrascritti.",
+        "ko" => "이 저장 데이터로 새 게임+를 시작하시겠습니까?\n(포치, 창고, 능력치/무기/문장/장비 및 레시피 계승)\n기존 저장 데이터는 덮어쓰지 않습니다.",
+        "zh-TW" => "要使用此存檔開始新遊戲+嗎？\n（繼承波奇、倉庫、能力/武器/紋章/裝備與食譜）\n現有存檔不會被覆寫。",
+        "zh-CN" => "要使用此存档开始新游戏+吗？\n（继承波奇、仓库、能力/武器/纹章/装备与食谱）\n现有存档不会被覆盖。",
+        _ => "Start New Game+ using this save's data?\n(Potch, Warehouse, Stats/Weapons/Runes/Gear & Recipes)\nExisting saves will NOT be overwritten."
+    };
+
     public static void Initialize(Harmony harmony)
     {
         harmony.PatchAll(typeof(TitlePanel_Initialize_Patch));
@@ -54,6 +117,7 @@ public static class S2NewGamePlusPatch
         harmony.PatchAll(typeof(UISaveLoad2_Confirm_Patch));
         harmony.PatchAll(typeof(UISaveLoad2_ConfirmDecide_Patch));
         harmony.PatchAll(typeof(UISaveLoad2_AddDLC_Patch));
+        harmony.PatchAll(typeof(SystemDLC_IsDLC_Patch));
         harmony.PatchAll(typeof(GSD2SaveData_LoadFile_Patch));
         harmony.PatchAll(typeof(MACHICON_EventInit_Patch));
     }
@@ -107,7 +171,7 @@ public static class S2NewGamePlusPatch
                 if (_ngPlusMenuItem != null)
                 {
                     _ngPlusMenuItem.Initialize(NgPlusStateId);
-                    _ngPlusMenuItem.SetText("NEW GAME+");
+                    _ngPlusMenuItem.SetText(GetNgPlusButtonText());
                     _ngPlusMenuItem.ChangeVisible(false);
                     _ngPlusMenuItem.InactiveLoop();
                 }
@@ -201,7 +265,7 @@ public static class S2NewGamePlusPatch
             {
                 _ngPlusMenuItem.ChangeVisible(isActive);
                 if (isActive)
-                    _ngPlusMenuItem.SetText("NEW GAME+");
+                    _ngPlusMenuItem.SetText(GetNgPlusButtonText());
             }
         }
     }
@@ -216,7 +280,7 @@ public static class S2NewGamePlusPatch
             {
                 _ngPlusMenuItem.ChangeFadeVisible(isActive);
                 if (isActive)
-                    _ngPlusMenuItem.SetText("NEW GAME+");
+                    _ngPlusMenuItem.SetText(GetNgPlusButtonText());
             }
         }
     }
@@ -393,7 +457,7 @@ public static class S2NewGamePlusPatch
                         cur.Equals("SELECT", StringComparison.OrdinalIgnoreCase) ||
                         cur.IndexOf("Load", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
-                        tmp.text = "NEW GAME+ : SELECT SAVE";
+                        tmp.text = GetNgPlusPickerHeader();
                     }
                 }
             }
@@ -411,7 +475,7 @@ public static class S2NewGamePlusPatch
         public static void Prefix(ref string message)
         {
             if (_isPickingNgPlusSlot)
-                message = "Start New Game+ using this save's data?\n(Potch, Warehouse, Stats/Weapons/Runes/Gear & Recipes)\nExisting saves will NOT be overwritten.";
+                message = GetNgPlusConfirmPrompt();
         }
     }
 
@@ -429,6 +493,20 @@ public static class S2NewGamePlusPatch
         public static void Postfix()
         {
             _inConfirmDecide = false;
+        }
+    }
+
+    [HarmonyPatch(typeof(SystemDLC), nameof(SystemDLC.IsDLC))]
+    public static class SystemDLC_IsDLC_Patch
+    {
+        [HarmonyPrefix]
+        public static bool Prefix(ref bool __result)
+        {
+            if (!_suppressDlcForNgPlus)
+                return true;
+
+            __result = false;
+            return false;
         }
     }
 
@@ -516,6 +594,7 @@ public static class S2NewGamePlusPatch
                     return;
 
                 _pendingNewGamePlus = false;
+                _suppressDlcForNgPlus = false;
 
                 var gameWork = GSD2::OldSrcBase.game_work;
                 if (gameWork == null)

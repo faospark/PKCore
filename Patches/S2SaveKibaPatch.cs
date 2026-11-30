@@ -47,6 +47,7 @@ public static class S2SaveKibaPatch
             [1009140012u] = "...during the battle, General Kiba was wounded...∨...but he held on! Our medics say a strange light shielded him,∠and he's already been brought back to ♂① Castle to recover!",
             [1009140014u] = "Father... Thank goodness you're alive...",
             [1011050014u] = "I know that! I know, but still!!! It's just too unfair∠for ♂㈱...∨Damn! Not Nanami too...∨We fought so hard together! Scratched out victory together!∠And now it just ends here like this?!",
+            [1011060065u] = "My wounds are healed, Commander ♂㈱.∨When the final march begins, Klaus and I will be right beside you.",
             [3001000213u] = "Survived his wounds at the Mercenary Fortress thanks to the power∠of the 108 Stars, and fought beside his son Klaus at L'Renouille."
         },
         ["ja"] = new()
@@ -57,6 +58,7 @@ public static class S2SaveKibaPatch
             [1009140012u] = "……戦闘中、キバ将軍が傷を負われました……∨……ですが、一命を取り留められました！　不思議な光に守られたとのことで、∠すでに♂①城へ運ばれ療養中です！",
             [1009140014u] = "父上……ご無事で本当によかった……",
             [1011050014u] = "わかってるよ！　わかってるけどさ！！！　♂㈱があまりにも∠かわいそうじゃないか……∨くそっ！　ナナミまで……∨せっかくみんなで力を合わせてここまで戦ってきたのに！∠こんな結末ってあるかよ？！",
+            [1011060065u] = "傷はもう癒えたぞ、♂㈱隊長。∨最後の決戦が始まれば、この老兵もクラウスと共に駆けつけよう。",
             [3001000213u] = "１０８星の力により傭兵隊の砦での傷から生還し、∠息子クラウスと共にルルノイエの決戦を戦い抜いた。"
         },
         ["fr"] = new()
@@ -67,6 +69,7 @@ public static class S2SaveKibaPatch
             [1009140012u] = "...pendant la bataille, le général Kiba a été blessé...∨...mais il a survécu ! Nos médecins disent qu'une étrange lumière l'a protégé,∠et il a déjà été ramené au château de ♂① pour se rétablir !",
             [1009140014u] = "Père... Dieu merci, vous êtes en vie...",
             [1011050014u] = "Je le sais ! Je le sais, mais quand même !!! C'est tellement injuste∠pour ♂㈱...∨Bon sang ! Pas Nanami...∨Nous nous sommes battus si dur ensemble ! Nous avons arraché la victoire !∠Et tout se termine comme ça ?!",
+            [1011060065u] = "Mes blessures sont guéries, commandant ♂㈱.∨Quand la marche finale commencera, Klaus et moi serons à vos côtés.",
             [3001000213u] = "Survécut à ses blessures à la Forteresse des Mercenaires grâce au∠pouvoir des 108 Étoiles et combattit aux côtés de Klaus à L'Renouille."
         },
         ["de"] = new()
@@ -77,6 +80,7 @@ public static class S2SaveKibaPatch
             [1009140012u] = "...während der Schlacht wurde General Kiba verwundet...∨...aber er hat durchgehalten! Unsere Heiler sagen, ein seltsames Licht habe ihn beschützt,∠und er wurde bereits zur Genesung nach Schloss ♂① gebracht!",
             [1009140014u] = "Vater... Gott sei Dank lebst du...",
             [1011050014u] = "Ich weiß das! Ich weiß, aber trotzdem!!! Es ist einfach zu unfair∠für ♂㈱...∨Verdammt! Nicht auch noch Nanami...∨Wir haben so hart zusammen gekämpft und uns den Sieg erkämpft!∠Und jetzt endet es einfach so?!",
+            [1011060065u] = "Meine Wunden sind verheilt, Kommandant ♂㈱.∨Wenn der letzte Marsch beginnt, stehen Klaus und ich an Eurer Seite.",
             [3001000213u] = "Überlebte dank der Macht der 108 Sterne seine Verletzungen in der∠Söldnerfestung und kämpfte mit seinem Sohn Klaus bei L'Renouille."
         },
         ["es"] = new()
@@ -87,6 +91,7 @@ public static class S2SaveKibaPatch
             [1009140012u] = "...durante la batalla, el general Kiba resultó herido...∨...¡pero resistió! Nuestros médicos dicen que una extraña luz lo protegió,∠¡y ya ha sido llevado al Castillo ♂① para recuperarse!",
             [1009140014u] = "Padre... Gracias al cielo que sigues con vida...",
             [1011050014u] = "¡Lo sé! ¡Lo sé, pero aun así!!! Es demasiado injusto∠para ♂㈱...∨¡Maldición! Nanami no...∨¡Luchamos tan duro juntos! ¡Conseguimos la victoria juntos!∠¡¿Y ahora todo termina así?!",
+            [1011060065u] = "Mis heridas ya han sanado, comandante ♂㈱.∨Cuando comience la marcha final, Klaus y yo estaremos a su lado.",
             [3001000213u] = "Sobrevivió a sus heridas en la Fortaleza Mercenaria gracias al poder∠de las 108 Estrellas y luchó junto a su hijo Klaus en L'Renouille."
         },
         ["it"] = new()
@@ -97,6 +102,7 @@ public static class S2SaveKibaPatch
             [1009140012u] = "...durante la battaglia, il generale Kiba è rimasto ferito...∨...ma ha resistito! I nostri medici dicono che una strana luce lo ha protetto,∠ed è già stato riportato al Castello ♂① per riprendersi!",
             [1009140014u] = "Padre... Grazie al cielo sei vivo...",
             [1011050014u] = "Lo so! Lo so, ma comunque!!! È davvero troppo ingiusto∠per ♂㈱...∨Maledizione! Non anche Nanami...∨Abbiamo lottato così duramente insieme! Abbiamo conquistato la vittoria!∠E ora finisce tutto così?!",
+            [1011060065u] = "Le mie ferite sono guarite, comandante ♂㈱.∨Quando inizierà la marcia finale, io e Klaus saremo al vostro fianco.",
             [3001000213u] = "Sopravvisse alle ferite alla Fortezza dei Mercenari grazie al potere∠delle 108 Stelle e combatté al fianco del figlio Klaus a L'Renouille."
         },
         ["ko"] = new()
@@ -107,6 +113,7 @@ public static class S2SaveKibaPatch
             [1009140012u] = "...전투 중에 키바 장군께서 부상을 입으셨습니다...∨...하지만 목숨은 건지셨습니다! 신비한 빛이 장군님을 감쌌다고 하며,∠이미 ♂①성으로 옮겨져 회복 중이십니다!",
             [1009140014u] = "아버지... 무사하셔서 정말 다행입니다...",
             [1011050014u] = "알고 있어! 알지만 그래도!!! ♂㈱에게 너무 가혹하잖아...∨젠장! 나나미까지...∨모두 함께 힘을 합쳐 여기까지 싸워 왔는데!∠이런 결말이 어디 있어?!",
+            [1011060065u] = "상처는 이미 다 나았소, ♂㈱ 대장.∨최후의 결전이 시작되면 클라우스와 함께 기꺼이 합류하겠소.",
             [3001000213u] = "108성의 힘으로 용병대 요새의 부상에서 살아남아∠아들 클라우스와 함께 루르노이에 결전을 싸워냈다."
         },
         ["zh-TW"] = new()
@@ -117,6 +124,7 @@ public static class S2SaveKibaPatch
             [1009140012u] = "……戰鬥中，基巴將軍負傷了……∨……但他撐過來了！軍醫說有一道不可思議的光芒守護著他，∠現在已經送回♂①城休養了！",
             [1009140014u] = "父親……您還活著真是太好了……",
             [1011050014u] = "我知道！我知道，但是！！！這對♂㈱來說∠也太不公平了……∨可惡！連奈奈美也……∨我們好不容易一起拚死戰鬥到現在！∠怎麼會變成這樣？！",
+            [1011060065u] = "傷勢已經痊癒了，♂㈱隊長。∨等最後的決戰開始時，我會與克勞斯一同隨行。",
             [3001000213u] = "憑藉108星之力在傭兵隊要塞的傷勢中倖存下來，∠並與兒子克勞斯並肩參加了魯魯諾伊艾決戰。"
         },
         ["zh-CN"] = new()
@@ -127,6 +135,7 @@ public static class S2SaveKibaPatch
             [1009140012u] = "……战斗中，基巴将军负伤了……∨……但他撑过来了！军医说有一道不可思议的光芒守护着他，∠现在已经送回♂①城休养了！",
             [1009140014u] = "父亲……您还活着真是太好了……",
             [1011050014u] = "我知道！我知道，但是！！！这对♂㈱来说∠也太不公平了……∨可恶！连奈奈美也……∨我们好不容易一起拼死战斗到现在！∠怎么会变成这样？！",
+            [1011060065u] = "伤势已经痊愈了，♂㈱队长。∨等最后的决战开始时，我会与克劳斯一同随行。",
             [3001000213u] = "凭借108星之力在佣兵队要塞的伤势中幸存下来，∠并与儿子克劳斯并肩参加了鲁鲁诺伊艾决战。"
         }
     };
@@ -444,6 +453,19 @@ public static class S2SaveKibaPatch
         Plugin.Log.LogInfo($"[S2SaveKiba] Registered {updated} localized survival text overrides in TextMasterData (lang={langCode}).");
     }
 
+    private static readonly Dictionary<string, string> EpilogueKibaDialogTexts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["en"] = "The war is finally over, Commander ♂㈱.∨Watching you and Klaus fight side by side—there is nothing more∠an old soldier could ask for. Take your rest.",
+        ["ja"] = "ようやく戦も終わったな、♂㈱隊長。∨お前とクラウスが肩を並べて戦う姿を見届けられた……∠老兵には、これ以上の望みはない。ゆっくり休むといい。",
+        ["fr"] = "La guerre est enfin terminée, commandant ♂㈱.∨Vous voir combattre aux côtés de Klaus... un vieux soldat ne pouvait∠espérer plus bel accomplissement. Reposez-vous bien.",
+        ["de"] = "Der Krieg ist endlich vorbei, Kommandant ♂㈱.∨Euch und Klaus Seite an Seite kämpfen zu sehen — mehr kann sich∠ein alter Soldat nicht wünschen. Ruht Euch aus.",
+        ["es"] = "La guerra por fin ha terminado, comandante ♂㈱.∨Veros luchar a ti y a Klaus codo con codo... un viejo soldado∠no podría pedir nada más. Descansa.",
+        ["it"] = "La guerra è finalmente finita, comandante ♂㈱.∨Veder combattere te e Klaus fianco a fianco... un vecchio soldato∠non potrebbe chiedere di più. Riposatevi.",
+        ["ko"] = "드디어 전쟁도 끝났군, ♂㈱ 대장.∨자네와 클라우스가 나란히 싸우는 모습을 지켜보았으니...∠이 노병에게 더 바랄 것이 없네. 편히 쉬게나.",
+        ["zh-TW"] = "戰爭終於結束了，♂㈱隊長。∨能看著你與克勞斯並肩作戰，老夫已別無所求。∠好好休息吧。",
+        ["zh-CN"] = "战争终于结束了，♂㈱队长。∨能看着你与克劳斯并肩作战，老夫已别无所求。∠好好休息吧。"
+    };
+
     private static void TryOverrideText(int index, ref string result)
     {
         uint key = unchecked((uint)index);
@@ -454,6 +476,18 @@ public static class S2SaveKibaPatch
             return;
 
         var langTable = GetActiveLanguageTable(out string lang);
+        if (key == 1011060065u)
+        {
+            var gw = GSD2::OldSrcBase.game_work;
+            if (gw?.event_flag != null && gw.event_flag.Length > 143 && (gw.event_flag[143] & 0x01) != 0)
+            {
+                if (!EpilogueKibaDialogTexts.TryGetValue(lang, out string epilogueLine))
+                    epilogueLine = EpilogueKibaDialogTexts["en"];
+                result = epilogueLine;
+                return;
+            }
+        }
+
         if (langTable.TryGetValue(key, out string replacement))
         {
             result = replacement;
