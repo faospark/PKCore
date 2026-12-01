@@ -422,6 +422,12 @@ public static class S2NewGamePlusPatch
         _selectedSlot = -1;
 
         GSD2::TitleChapter.titlePanel?.ChangeMenuFadeActive(false);
+        if (GSD2::UISaveLoad2.Inst != null)
+        {
+            GSD2::UISaveLoad2.Inst.gameObject.transform.SetAsLastSibling();
+            GSD2::UISaveLoad2.Inst.gameObject.SetActive(true);
+        }
+        GSD2::UISaveLoad2.Create(UISaveLoadBase.FuncType.DirectLoad);
         chapter.step = (int)GSD2::TitleChapter.State.Continue;
         Plugin.Log.LogInfo("[S2NewGamePlus] Transitioned TitleChapter to State.Continue for NG+ save slot picker.");
     }
@@ -549,10 +555,9 @@ public static class S2NewGamePlusPatch
 
         Plugin.Log.LogInfo($"[S2NewGamePlus] Selected save slot {slot} for New Game+.");
 
-        if (GSD2::UISaveLoad2.Inst != null)
+        if (GSD2::UISaveLoad2.Inst != null && GSD2::UISaveLoad2.Inst.gameObject != null)
         {
-            UnityEngine.Object.Destroy(GSD2::UISaveLoad2.Inst.gameObject);
-            GSD2::UISaveLoad2.Inst = null;
+            GSD2::UISaveLoad2.Inst.gameObject.SetActive(false);
         }
 
         if (_activeTitleChapter != null)
