@@ -74,6 +74,7 @@ public sealed class ModConfiguration
     public ConfigEntry<bool> EnableRepeatStatueRewards { get; private set; }
     public ConfigEntry<bool> AlwaysKeepStatueAssembled { get; private set; }
     public ConfigEntry<bool> EnableSaveKiba { get; private set; }
+    public ConfigEntry<bool> EnableSquirrelSquadEndingCards { get; private set; }
     public ConfigEntry<bool> EnableRockaxeDungeonEscapeTalisman { get; private set; }
     public ConfigEntry<bool> EnableHaiYoAllSeasonings { get; private set; }
     public ConfigEntry<bool> EnableS2CustomObjectInsertion { get; private set; }
@@ -480,6 +481,13 @@ public sealed class ModConfiguration
             "EnableSaveKiba",
             true,
             "Allows General Kiba to survive the Mercenary Fortress battle in Suikoden 2 when all 108 Stars of Destiny are recruited (Forgiver Sign unlocked), restoring him to Dunan Castle HQ, updating his epilogue card, and deploying him as a standalone general unit in the Conquest of L'Renouille war battle."
+        );
+
+        EnableSquirrelSquadEndingCards = _config.Bind(
+            "05 Game : Suikoden 2",
+            "EnableSquirrelSquadEndingCards",
+            true,
+            "Adds ending epilogue cards right after Mukumuku for recruited bonus Squirrel Squad members (Makumaku, Mikumiku, Mekumeku, Mokumoku) in Suikoden 2, with the Star of Destiny badge hidden."
         );
 
         EnableRockaxeDungeonEscapeTalisman = _config.Bind(

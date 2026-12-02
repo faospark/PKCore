@@ -36,7 +36,6 @@ public static class S2NewGamePlusPatch
     private static bool _suppressDlcForNgPlus;
     private static int _selectedSlot = -1;
     private static bool _loggedActiveHierarchy;
-    private static float _lastNavTime;
 
     private static TitleMenuItem _ngPlusMenuItem;
     private static GameObject _ngPlusButtonGo;
@@ -319,18 +318,19 @@ public static class S2NewGamePlusPatch
                 LogMenuHierarchy(_ngPlusButtonGo.transform.parent.gameObject);
             }
 
-            bool up = GRInputManager.IsPress(GRInputManager.Type.Up) || GRInputManager.IsPress(GRInputManager.Type.UpDash);
-            bool down = GRInputManager.IsPress(GRInputManager.Type.Down) || GRInputManager.IsPress(GRInputManager.Type.DownDash);
-            bool decide = GRInputManager.IsPress(GRInputManager.Type.Decide);
+            if (__instance.isSelect)
+                return true;
 
-            bool canNav = (Time.unscaledTime - _lastNavTime) >= 0.15f;
+            bool up = GRInputManager.IsOn(GRInputManager.Type.Up);
+            bool down = GRInputManager.IsOn(GRInputManager.Type.Down);
+            bool decide = GRInputManager.IsOn(GRInputManager.Type.Decide);
+
             var panel = GSD2::TitleChapter.titlePanel;
 
             if (_ngPlusFocused)
             {
-                if (up && canNav)
+                if (up)
                 {
-                    _lastNavTime = Time.unscaledTime;
                     _ngPlusFocused = false;
                     _ngPlusMenuItem.InactiveAnimation();
                     __instance.currentMenu = (int)TitlePanel.MenuType.Exit;
@@ -339,9 +339,8 @@ public static class S2NewGamePlusPatch
                     return false;
                 }
 
-                if (down && canNav)
+                if (down)
                 {
-                    _lastNavTime = Time.unscaledTime;
                     _ngPlusFocused = false;
                     _ngPlusMenuItem.InactiveAnimation();
                     __instance.currentMenu = (int)TitlePanel.MenuType.NewGame;
@@ -366,9 +365,8 @@ public static class S2NewGamePlusPatch
                 return false;
             }
 
-            if (__instance.currentMenu == (int)TitlePanel.MenuType.NewGame && up && canNav)
+            if (__instance.currentMenu == (int)TitlePanel.MenuType.NewGame && up)
             {
-                _lastNavTime = Time.unscaledTime;
                 _ngPlusFocused = true;
                 panel?.MenuNewgameItem?.InactiveAnimation();
                 _ngPlusMenuItem.ActiveAnimation();
@@ -376,9 +374,8 @@ public static class S2NewGamePlusPatch
                 return false;
             }
 
-            if (__instance.currentMenu == (int)TitlePanel.MenuType.Exit && down && canNav)
+            if (__instance.currentMenu == (int)TitlePanel.MenuType.Exit && down)
             {
-                _lastNavTime = Time.unscaledTime;
                 _ngPlusFocused = true;
                 panel?.MenuExitItem?.InactiveAnimation();
                 _ngPlusMenuItem.ActiveAnimation();

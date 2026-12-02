@@ -4,6 +4,13 @@ All notable changes to PKCore (formerly PKextended) are documented in this file.
 
 ---
 
+## [2026.12.02]
+
+### Suikoden II Quality of Life (`[05 Game : Suikoden 2]`)
+- **Squirrel Squad Ending Cards (`EnableSquirrelSquadEndingCards`)**: Added [S2SquirrelEndingCardsPatch.cs](Patches/S2SquirrelEndingCardsPatch.cs) (enabled by default; registered in [Plugin.cs](Plugin.cs) and [ModConfiguration.cs](ModConfiguration.cs)) — appends `EndingPersonalDataType` entries in `end_dat5.idp_init_end_dat5` for any recruited bonus Squirrel Squad members (**Makumaku** `0x4B`, **Mikumiku** `0x4C`, **Mekumeku** `0x4D`, **Mokumoku** `0x4E`), adjusts `af_disp.chara_no_max[5]`, remaps `af_disp.GetCharaNo` (for `ending_c.ending.data_no == 5`) so their cards appear right after **Mukumuku** while preserving Listening Crystal slot indices, hides the Star of Destiny badge (`StartNameSprite` / `StarNameText`) on `UISystemEDChara` for bonus squirrels and restores visibility when boards are reused, and supplies localized 9-language epilogue text (`3001000900`–`3001000907`) via `TextMasterData.GetSystemText` / `GetSystemTextEx`.
+
+---
+
 ## [2026.11.29]
 
 ### Suikoden II Quality of Life (`[05 Game : Suikoden 2]`)

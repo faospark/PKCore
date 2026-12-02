@@ -542,6 +542,12 @@ public class Plugin : BasePlugin
             S2SaveKibaPatch.Initialize(harmony);
         }
 
+        if (Config.EnableSquirrelSquadEndingCards.Value)
+        {
+            Log.LogInfo("Patching S2SquirrelEndingCardsPatch...");
+            S2SquirrelEndingCardsPatch.Initialize(harmony);
+        }
+
         if (Config.EnableRockaxeDungeonEscapeTalisman.Value)
         {
             Log.LogInfo("Patching S2RockaxeEscapeTalismanPatch...");

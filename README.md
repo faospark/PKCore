@@ -40,6 +40,7 @@ Toggleable Options (Change them via "{gameroot}\BepInEx\config\faospark.pkcore.c
 - Epilogue Leona & Castle Minigames Restoration (Suikoden II) [New]
 - Guardian Deity Repeatable Rewards & Assembled 3D Statue Fix (Suikoden II) [New]
 - Save General Kiba (108 Stars / Forgiver Sign) with HQ Restoration, Custom Epilogue & L'Renouille Standalone War Unit (Suikoden II) [New]
+- Squirrel Squad Ending Cards (Adds epilogue cards right after Mukumuku for recruited Makumaku, Mikumiku, Mekumeku, and Mokumoku with Star badge hidden) (Suikoden II) [New]
 - Live Configuration Hot-Reloading
 - Colored Intros and Flashbacks
 - Boosted War Battles with Apple Formation Menu Sync (Suikoden II)
