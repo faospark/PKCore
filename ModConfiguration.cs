@@ -49,6 +49,7 @@ public sealed class ModConfiguration
     // Suikoden 2 Classic UI Settings
     public ConfigEntry<bool> ClassicSaveWindow { get; private set; }
     public ConfigEntry<bool> ShowSaveSlotPartyPortraits { get; private set; }
+    public ConfigEntry<bool> ShowSaveSlotScreenshots { get; private set; }
     public ConfigEntry<string> MercFortFence { get; private set; }
     public ConfigEntry<bool> ColoredIntroAndFlashbacks { get; private set; }
 
@@ -217,6 +218,13 @@ public sealed class ModConfiguration
             "ShowSaveSlotPartyPortraits",
             true,
             "Displays mini party member portraits next to save slots in the Save/Load window for Suikoden II."
+        );
+
+        ShowSaveSlotScreenshots = _config.Bind(
+            "02 User Interface",
+            "ShowSaveSlotScreenshots",
+            true,
+            "Displays Suikoden II Templeton World Map area thumbnails inside each save slot in the Save/Load window based on the save's location."
         );
 
         DisablePortraitDialogMask = _config.Bind(

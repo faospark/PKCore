@@ -30,6 +30,13 @@ public static class S2NewGamePlusPatch
 
     private static bool _hasClearedSave;
     private static bool _ngPlusFocused;
+    private static bool _showingNgPlusIntroModal;
+    private static int _ngPlusIntroChoice;
+    private static int _ngPlusIntroOpenFrame = -1;
+    private static bool _takeOverTextsSaved;
+    private static string _savedTakeOverText;
+    private static string _savedYesButtonText;
+    private static string _savedNoButtonText;
     private static bool _isPickingNgPlusSlot;
     private static bool _inConfirmDecide;
     private static bool _pendingNewGamePlus;
@@ -40,6 +47,7 @@ public static class S2NewGamePlusPatch
     private static TitleMenuItem _ngPlusMenuItem;
     private static GameObject _ngPlusButtonGo;
     private static GSD2::TitleChapter _activeTitleChapter;
+    private static int _adjustedLayoutParentId;
 
     private static bool IsEnabled => GameDetection.IsGSD2() && Plugin.Config?.EnableS2NewGamePlus?.Value == true;
 
@@ -93,6 +101,45 @@ public static class S2NewGamePlusPatch
         _ => "NEW GAME+ : SELECT SAVE"
     };
 
+    private static string GetNgPlusIntroPrompt() => GetActiveLanguageCode() switch
+    {
+        "ja" => "ニューゲーム+の引き継ぎ元となるセーブデータを選択してください。",
+        "fr" => "Veuillez sélectionner une sauvegarde pour baser votre aventure en Nouvelle Partie+.",
+        "de" => "Bitte wähle einen Spielstand als Grundlage für dein Neues Spiel+-Abenteuer.",
+        "es" => "Selecciona una partida guardada para basar tu aventura de Nueva Partida+.",
+        "it" => "Seleziona un salvataggio su cui basare la tua avventura in Nuova Partita+.",
+        "ko" => "새 게임+ 모험의 기반이 될 저장 데이터를 선택해 주세요.",
+        "zh-TW" => "請選擇一個存檔作為您新遊戲+冒險的基礎。",
+        "zh-CN" => "请选择一个存档作为您新游戏+冒险的基础。",
+        _ => "Please select a saved game to base your New Game+ adventure on."
+    };
+
+    private static string GetNgPlusSelectSaveButtonText() => GetActiveLanguageCode() switch
+    {
+        "ja" => "セーブ選択",
+        "fr" => "Choisir",
+        "de" => "Wählen",
+        "es" => "Elegir",
+        "it" => "Seleziona",
+        "ko" => "저장 선택",
+        "zh-TW" => "選擇存檔",
+        "zh-CN" => "选择存档",
+        _ => "Select Save"
+    };
+
+    private static string GetNgPlusCancelButtonText() => GetActiveLanguageCode() switch
+    {
+        "ja" => "キャンセル",
+        "fr" => "Annuler",
+        "de" => "Abbrechen",
+        "es" => "Cancelar",
+        "it" => "Annulla",
+        "ko" => "취소",
+        "zh-TW" => "取消",
+        "zh-CN" => "取消",
+        _ => "Cancel"
+    };
+
     private static string GetNgPlusConfirmPrompt() => GetActiveLanguageCode() switch
     {
         "ja" => "このセーブデータでニューゲーム+を開始しますか？\n（ポッチ・倉庫・能力/武器/紋章/装備・レシピを引き継ぎます）\n※既存のセーブデータは上書きされません。",
@@ -132,6 +179,13 @@ public static class S2NewGamePlusPatch
             try
             {
                 _ngPlusFocused = false;
+                _showingNgPlusIntroModal = false;
+                _ngPlusIntroChoice = 0;
+                _ngPlusIntroOpenFrame = -1;
+                _takeOverTextsSaved = false;
+                _savedTakeOverText = null;
+                _savedYesButtonText = null;
+                _savedNoButtonText = null;
                 _isPickingNgPlusSlot = false;
                 _pendingNewGamePlus = false;
                 _suppressDlcForNgPlus = false;
@@ -179,6 +233,17 @@ public static class S2NewGamePlusPatch
                 var parentRt = parentTransform.GetComponent<RectTransform>();
                 if (layout != null && parentRt != null)
                 {
+                    // Vanilla 5-item VerticalLayoutGroup uses a 60px step (height 100, spacing -40) at parent Y = -95
+                    // spanning Y = -145..-385. With 6 items, tighten spacing by 8px (52px step) and lift parent by +20px
+                    // so items span Y = -125..-385 — matching vanilla's bottom clearance above the copyright text.
+                    int parentId = parentTransform.GetInstanceID();
+                    if (_adjustedLayoutParentId != parentId)
+                    {
+                        _adjustedLayoutParentId = parentId;
+                        layout.spacing -= 8f;
+                        parentRt.anchoredPosition = new Vector2(parentRt.anchoredPosition.x, parentRt.anchoredPosition.y + 20f);
+                    }
+
                     UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate(parentRt);
                 }
                 else
@@ -203,8 +268,8 @@ public static class S2NewGamePlusPatch
                     unityBtn.onClick.RemoveAllListeners();
                     unityBtn.onClick.AddListener((Action)(() =>
                     {
-                        if (_activeTitleChapter != null && _activeTitleChapter.step == (int)GSD2::TitleChapter.State.MenuSelect)
-                            TriggerNewGamePlusSlotPicker(_activeTitleChapter);
+                        if (_activeTitleChapter != null && _activeTitleChapter.step == (int)GSD2::TitleChapter.State.MenuSelect && !_showingNgPlusIntroModal)
+                            OpenNgPlusIntroModal(_activeTitleChapter);
                     }));
                 }
 
@@ -240,8 +305,8 @@ public static class S2NewGamePlusPatch
                 };
                 clickEntry.callback.AddListener((Action<UnityEngine.EventSystems.BaseEventData>)(_ =>
                 {
-                    if (_activeTitleChapter != null && _activeTitleChapter.step == (int)GSD2::TitleChapter.State.MenuSelect)
-                        TriggerNewGamePlusSlotPicker(_activeTitleChapter);
+                    if (_activeTitleChapter != null && _activeTitleChapter.step == (int)GSD2::TitleChapter.State.MenuSelect && !_showingNgPlusIntroModal)
+                        OpenNgPlusIntroModal(_activeTitleChapter);
                 }));
                 trigger.triggers.Add(clickEntry);
 
@@ -301,6 +366,9 @@ public static class S2NewGamePlusPatch
             if (__instance.step == (int)GSD2::TitleChapter.State.MenuInit)
             {
                 _ngPlusFocused = false;
+                _showingNgPlusIntroModal = false;
+                _ngPlusIntroChoice = 0;
+                _ngPlusIntroOpenFrame = -1;
                 _isPickingNgPlusSlot = false;
                 _pendingNewGamePlus = false;
                 _suppressDlcForNgPlus = false;
@@ -321,11 +389,61 @@ public static class S2NewGamePlusPatch
             if (__instance.isSelect)
                 return true;
 
+            var panel = GSD2::TitleChapter.titlePanel;
+
+            if (_showingNgPlusIntroModal)
+            {
+                if (Time.frameCount == _ngPlusIntroOpenFrame)
+                    return false;
+
+                bool left = GRInputManager.IsOn(GRInputManager.Type.Left);
+                bool right = GRInputManager.IsOn(GRInputManager.Type.Right);
+                bool modalDecide = GRInputManager.IsOn(GRInputManager.Type.Decide);
+                bool modalCancel = GRInputManager.IsOn(GRInputManager.Type.Cancel);
+
+                if (left && _ngPlusIntroChoice != 0)
+                {
+                    _ngPlusIntroChoice = 0;
+                    panel?.SelectTakeOverButton(0);
+                    __instance.PlayCursorSe_Left();
+                    return false;
+                }
+
+                if (right && _ngPlusIntroChoice != 1)
+                {
+                    _ngPlusIntroChoice = 1;
+                    panel?.SelectTakeOverButton(1);
+                    __instance.PlayCursorSe_Right();
+                    return false;
+                }
+
+                if (modalCancel || (modalDecide && _ngPlusIntroChoice == 1))
+                {
+                    __instance.PlayCursorSe_Cancel();
+                    CloseNgPlusIntroModal(panel, restoreTitleMenu: true);
+                    return false;
+                }
+
+                if (modalDecide && _ngPlusIntroChoice == 0)
+                {
+                    CloseNgPlusIntroModal(panel, restoreTitleMenu: false);
+                    _ngPlusFocused = false;
+                    _ngPlusMenuItem?.InactiveLoop();
+                    _pendingNewGamePlus = true;
+                    _suppressDlcForNgPlus = true;
+                    _isPickingNgPlusSlot = true;
+                    _selectedSlot = -1;
+                    __instance.currentMenu = (int)TitlePanel.MenuType.Continue;
+                    Plugin.Log.LogInfo("[S2NewGamePlus] Handing off Decide from NG+ intro modal to TitleMain as Continue for slot picker.");
+                    return true;
+                }
+
+                return false;
+            }
+
             bool up = GRInputManager.IsOn(GRInputManager.Type.Up);
             bool down = GRInputManager.IsOn(GRInputManager.Type.Down);
             bool decide = GRInputManager.IsOn(GRInputManager.Type.Decide);
-
-            var panel = GSD2::TitleChapter.titlePanel;
 
             if (_ngPlusFocused)
             {
@@ -351,15 +469,8 @@ public static class S2NewGamePlusPatch
 
                 if (decide)
                 {
-                    _ngPlusFocused = false;
-                    _ngPlusMenuItem?.InactiveLoop();
-                    _pendingNewGamePlus = true;
-                    _suppressDlcForNgPlus = true;
-                    _isPickingNgPlusSlot = true;
-                    _selectedSlot = -1;
-                    __instance.currentMenu = (int)TitlePanel.MenuType.Continue;
-                    Plugin.Log.LogInfo("[S2NewGamePlus] Handing off Decide to TitleMain as Continue for NG+ slot picker.");
-                    return true;
+                    OpenNgPlusIntroModal(__instance);
+                    return false;
                 }
 
                 return false;
@@ -393,7 +504,11 @@ public static class S2NewGamePlusPatch
             return;
 
         var prt = parent.GetComponent<RectTransform>();
-        Plugin.Log.LogInfo($"[S2NewGamePlus] ActiveParent='{parent.name}' active={parent.activeInHierarchy} rect={prt?.rect} pos={prt?.anchoredPosition}");
+        var vlg = parent.GetComponent<UnityEngine.UI.VerticalLayoutGroup>();
+        var copyrightRt = GSD2::TitleChapter.titlePanel?.copyrightText?.GetComponent<RectTransform>();
+        Plugin.Log.LogInfo(
+            $"[S2NewGamePlus] ActiveParent='{parent.name}' active={parent.activeInHierarchy} rect={prt?.rect} " +
+            $"pos={prt?.anchoredPosition} spacing={vlg?.spacing} copyrightPos={copyrightRt?.anchoredPosition}");
 
         var tr = parent.transform;
         for (int i = 0; i < tr.childCount; i++)
@@ -404,6 +519,84 @@ public static class S2NewGamePlusPatch
             Plugin.Log.LogInfo(
                 $"[S2NewGamePlus]   Child[{i}]='{child.name}' active={child.activeSelf}/{child.activeInHierarchy} " +
                 $"pos={crt?.anchoredPosition} size={crt?.sizeDelta} scale={crt?.localScale} alpha={cg?.alpha}");
+        }
+    }
+
+    private static void OpenNgPlusIntroModal(GSD2::TitleChapter chapter)
+    {
+        var panel = GSD2::TitleChapter.titlePanel;
+        if (panel == null || panel.TakeOverWindow == null)
+        {
+            TriggerNewGamePlusSlotPicker(chapter);
+            return;
+        }
+
+        if (!_takeOverTextsSaved)
+        {
+            _savedTakeOverText = panel.takeOverText?.text;
+            _savedYesButtonText = panel.yesButton?.text?.text;
+            _savedNoButtonText = panel.noButton?.text?.text;
+            _takeOverTextsSaved = true;
+        }
+
+        if (panel.takeOverText != null)
+            panel.takeOverText.text = GetNgPlusIntroPrompt();
+        panel.yesButton?.SetText(GetNgPlusSelectSaveButtonText());
+        panel.noButton?.SetText(GetNgPlusCancelButtonText());
+
+        panel.ChangeMenuFadeActive(false);
+        panel.TakeOverWindow.SetActive(true);
+        panel.SetTakeOverWindow(true);
+
+        _ngPlusIntroChoice = 0;
+        panel.SelectTakeOverButton(0);
+        _showingNgPlusIntroModal = true;
+        _ngPlusIntroOpenFrame = Time.frameCount;
+
+        chapter?.PlayCursorSe_Decide();
+        Plugin.Log.LogInfo("[S2NewGamePlus] Opened native TakeOverWindow prompt for NG+ save selection.");
+    }
+
+    private static void CloseNgPlusIntroModal(TitlePanel panel, bool restoreTitleMenu)
+    {
+        _showingNgPlusIntroModal = false;
+        _ngPlusIntroOpenFrame = -1;
+
+        if (panel != null)
+        {
+            panel.SetTakeOverWindow(false);
+
+            // Immediately hide via CanvasGroup alpha instead of SetActive(false):
+            // TitlePanel.SetTakeOverWindow(true) only runs its fade-in tween and never calls SetActive(true),
+            // so deactivating TakeOverWindow breaks the Suikoden I takeover prompt after Difficulty selection.
+            if (panel.TakeOverWindow != null)
+            {
+                var cg = panel.TakeOverWindow.GetComponent<CanvasGroup>();
+                if (cg != null)
+                    cg.alpha = 0f;
+            }
+
+            if (_takeOverTextsSaved)
+            {
+                if (panel.takeOverText != null && _savedTakeOverText != null)
+                    panel.takeOverText.text = _savedTakeOverText;
+                if (panel.yesButton != null && _savedYesButtonText != null)
+                    panel.yesButton.SetText(_savedYesButtonText);
+                if (panel.noButton != null && _savedNoButtonText != null)
+                    panel.noButton.SetText(_savedNoButtonText);
+            }
+
+            if (restoreTitleMenu)
+            {
+                panel.ChangeMenuFadeActive(true);
+                panel.MenuNewgameItem?.InactiveLoop();
+                panel.MenuContinueItem?.InactiveLoop();
+                panel.MenuInstItem?.InactiveLoop();
+                panel.MenuQuitItem?.InactiveLoop();
+                panel.MenuExitItem?.InactiveLoop();
+                _ngPlusFocused = true;
+                _ngPlusMenuItem?.ActiveAnimation();
+            }
         }
     }
 

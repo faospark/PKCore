@@ -296,6 +296,237 @@ namespace PKCore.Patches
             return false;
         }
 
+        private const string STATS_OBJ_NAME = "PKCore_SlotStatsText";
+
+        private struct SaveSlotStats
+        {
+            public bool Valid;
+            public int Stars;
+            public long Potch;
+            public int CastleLevel;
+        }
+
+        private static SaveSlotStats GetSaveSlotStats(int slotNo, bool isGSD1)
+        {
+            var stats = new SaveSlotStats();
+            try
+            {
+                if (isGSD1)
+                {
+                    if (UISaveLoad1.Inst != null && UISaveLoad1.Inst.saveDataList != null &&
+                        UISaveLoad1.Inst.saveDataList.TryGetValue(slotNo, out var slotInfo) &&
+                        slotInfo?.data != null)
+                    {
+                        var data = slotInfo.data;
+                        int stars = 0;
+                        if (data.member_flag != null)
+                        {
+                            int max = Math.Min(data.member_flag.Length - 1, 108);
+                            for (int i = 1; i <= max; i++)
+                            {
+                                if ((data.member_flag[i] & 0x01) != 0)
+                                    stars++;
+                            }
+                        }
+
+                        stats.Stars = Math.Min(stars, 108);
+                        stats.Potch = data.party_data != null ? data.party_data.mochi_kin : 0;
+                        stats.CastleLevel = data.shiro_data != null ? data.shiro_data.level : 0;
+                        stats.Valid = true;
+                    }
+                }
+                else
+                {
+                    if (UISaveLoad2.Inst != null && UISaveLoad2.Inst.saveDataList != null &&
+                        UISaveLoad2.Inst.saveDataList.TryGetValue(slotNo, out var slotInfo) &&
+                        slotInfo?.data2 != null)
+                    {
+                        var data = slotInfo.data2;
+                        int stars = 0;
+                        if (data.chara_flag != null)
+                        {
+                            int max = Math.Min(data.chara_flag.Length, 123);
+                            for (int i = 1; i < max; i++)
+                            {
+                                // Skip non-Star character slots (matches G2_SYS.Mem108Chk(1))
+                                if ((i >= 74 && i <= 84) || i == 122)
+                                    continue;
+                                if ((data.chara_flag[i] & 0x02) != 0)
+                                    stars++;
+                            }
+                        }
+
+                        stats.Stars = Math.Min(stars, 108);
+                        stats.Potch = data.party_data != null ? (long)data.party_data.gold : 0;
+                        stats.CastleLevel = data.game_data != null ? data.game_data.base_lv : 0;
+                        stats.Valid = true;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogDebug($"[SaveSlotPortrait] Error reading slot stats for slot {slotNo}: {ex.Message}");
+            }
+            return stats;
+        }
+
+        private static void UpdateSlotStatsText(UISaveLoadSlot slotInstance, GameObject slotUI, RectTransform txtLvRect, RectTransform txtNameRect, RectTransform diffRect, int slotNo, bool useGsd1)
+        {
+            if (slotUI == null || txtLvRect == null) return;
+
+            Transform existing = slotUI.transform.Find(STATS_OBJ_NAME);
+            var stats = GetSaveSlotStats(slotNo, useGsd1);
+
+            if (!stats.Valid)
+            {
+                if (existing != null) existing.gameObject.SetActive(false);
+                return;
+            }
+
+            var refTmp = slotInstance.set?.txtLv ?? slotInstance.set?.txtName;
+            TMPro.TextMeshProUGUI statsTmp;
+            RectTransform statsRect;
+
+            if (existing != null)
+            {
+                statsTmp = existing.GetComponent<TMPro.TextMeshProUGUI>();
+                statsRect = existing.GetComponent<RectTransform>();
+            }
+            else
+            {
+                GameObject statsObj = new GameObject(STATS_OBJ_NAME);
+                statsObj.layer = slotUI.layer;
+                statsObj.transform.SetParent(slotUI.transform, false);
+
+                statsRect = statsObj.AddComponent<RectTransform>();
+                statsTmp = statsObj.AddComponent<TMPro.TextMeshProUGUI>();
+                statsTmp.raycastTarget = false;
+                statsTmp.enableWordWrapping = false;
+                statsTmp.enableAutoSizing = false;
+            }
+
+            if (statsTmp == null || statsRect == null) return;
+
+            // Match the exact native Save/Load menu TMP font, shader material, style, weight, and color
+            if (refTmp != null)
+            {
+                statsTmp.font = refTmp.font;
+                if (refTmp.fontSharedMaterial != null)
+                    statsTmp.fontSharedMaterial = refTmp.fontSharedMaterial;
+                statsTmp.fontSize = refTmp.fontSize;
+                statsTmp.fontStyle = refTmp.fontStyle;
+                statsTmp.fontWeight = refTmp.fontWeight;
+                statsTmp.color = refTmp.color;
+                statsTmp.characterSpacing = refTmp.characterSpacing;
+                statsTmp.lineSpacing = 4f;
+            }
+            else
+            {
+                statsTmp.fontSize = 26f;
+                statsTmp.color = Color.white;
+            }
+
+            statsTmp.alignment = TMPro.TextAlignmentOptions.TopRight;
+
+            // Position vertically stacked 3-line block cleanly inside the black box to the left of the area thumbnail
+            if (diffRect != null)
+            {
+                statsRect.anchorMin = diffRect.anchorMin;
+                statsRect.anchorMax = diffRect.anchorMax;
+                statsRect.pivot = new Vector2(1f, 1f);
+                statsRect.sizeDelta = new Vector2(360f, 120f);
+                float rightEdgeX = diffRect.anchoredPosition.x + diffRect.sizeDelta.x * (1f - diffRect.pivot.x);
+                float topY = diffRect.anchoredPosition.y - 62f;
+                statsRect.anchoredPosition = new Vector2(rightEdgeX - 322f, topY);
+            }
+            else
+            {
+                statsRect.anchorMin = txtLvRect.anchorMin;
+                statsRect.anchorMax = txtLvRect.anchorMax;
+                statsRect.pivot = new Vector2(0f, 1f);
+                statsRect.sizeDelta = new Vector2(360f, 120f);
+                float lvRightX = txtLvRect.anchoredPosition.x + txtLvRect.sizeDelta.x * (1f - txtLvRect.pivot.x);
+                statsRect.anchoredPosition = new Vector2(lvRightX + 40f, txtLvRect.anchoredPosition.y - 10f);
+            }
+
+            var font = statsTmp.font;
+            bool hasStar = FontHasGlyph(font, '\u2605'); // ★
+
+            string starLine = hasStar
+                ? $"\u2605 {stats.Stars}/108"
+                : $"{stats.Stars}/108";
+
+            string potchLabel = GetLocalizedPotchLabel(useGsd1);
+            string potchLine = $"{stats.Potch:N0} {potchLabel}";
+            string hqLine = stats.CastleLevel > 0 ? GetLocalizedHqLevelText(stats.CastleLevel) : null;
+
+            statsTmp.richText = false;
+            statsTmp.text = hqLine != null
+                ? $"{starLine}\n{potchLine}\n{hqLine}"
+                : $"{starLine}\n{potchLine}";
+            statsTmp.gameObject.layer = slotUI.layer;
+            statsTmp.gameObject.SetActive(true);
+            statsRect.SetAsLastSibling();
+        }
+
+        private static string GetLocalizedPotchLabel(bool useGsd1)
+        {
+            try
+            {
+                string raw = useGsd1
+                    ? TextMasterData.GetSystemText("message", 982)
+                    : TextMasterData.GetSystemText("message", 3090);
+
+                if (!string.IsNullOrWhiteSpace(raw))
+                {
+                    string trimmed = raw.Trim();
+                    if (trimmed.Length > 0 && char.IsLower(trimmed[0]))
+                    {
+                        trimmed = char.ToUpperInvariant(trimmed[0]) + trimmed.Substring(1);
+                    }
+                    return trimmed;
+                }
+            }
+            catch { }
+
+            return "Potch";
+        }
+
+        private static string GetLocalizedHqLevelText(int level)
+        {
+            try
+            {
+                return TextMasterData.CurrentLanguage switch
+                {
+                    TextMasterData.Lang.Japanese => $"本拠地 Lv.{level}",
+                    TextMasterData.Lang.French => $"QG Niv.{level}",
+                    TextMasterData.Lang.Italian => $"QG Lv.{level}",
+                    TextMasterData.Lang.German => $"HQ Lv.{level}",
+                    TextMasterData.Lang.Spanish => $"CG Nv.{level}",
+                    TextMasterData.Lang.ChineseZhHant => $"據點 Lv.{level}",
+                    TextMasterData.Lang.ChineseZhHans => $"据点 Lv.{level}",
+                    _ => $"HQ Lv.{level}"
+                };
+            }
+            catch
+            {
+                return $"HQ Lv.{level}";
+            }
+        }
+
+        private static bool FontHasGlyph(TMPro.TMP_FontAsset font, char ch)
+        {
+            if (font == null) return false;
+            try
+            {
+                return font.HasCharacter(ch, true, true);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         private static void ProcessSaveSlot(UISaveLoadSlot slotInstance, int slotNo, GameObject slotUI)
         {
             try
@@ -347,11 +578,21 @@ namespace PKCore.Patches
                             if (tmpSave != null && tmpSave.party_data != null && tmpSave.party_data.chara_code != null)
                             {
                                 var chaNoArray = tmpSave.party_data.chara_code;
-                                int count = chaNoArray.Length;
+                                var narabi = tmpSave.party_data.narabi;
+                                int maxMembers = Math.Min(Math.Min((int)tmpSave.party_data.player_kazu, chaNoArray.Length), 6);
                                 List<int> ids = new List<int>();
-                                for (int i = 0; i < count && i < 8; i++)
+                                for (int i = 0; i < maxMembers; i++)
                                 {
-                                    int charId = chaNoArray[i];
+                                    int codeIdx = i;
+                                    if (narabi != null && i < narabi.Length)
+                                    {
+                                        int narabiIdx = narabi[i];
+                                        if (narabiIdx < 0 || narabiIdx >= chaNoArray.Length)
+                                            continue;
+                                        codeIdx = narabiIdx;
+                                    }
+
+                                    int charId = chaNoArray[codeIdx];
                                     if (charId > 0 && charId < 255)
                                     {
                                         ids.Add(charId);
@@ -480,23 +721,62 @@ namespace PKCore.Patches
                     if (!root.TryGetProperty("party_data", out JsonElement partyData))
                         return null;
 
-                    if (!partyData.TryGetProperty("party_cha_no", out JsonElement partyChaNo) &&
-                        !partyData.TryGetProperty("chara_code", out partyChaNo))
-                        return null;
-
-                    List<int> characterIds = new List<int>();
-                    int index = 0;
-                    foreach (JsonElement element in partyChaNo.EnumerateArray())
+                    if (partyData.TryGetProperty("party_cha_no", out JsonElement partyChaNo))
                     {
-                        if (index < 8)
+                        List<int> characterIds = new List<int>();
+                        int index = 0;
+                        foreach (JsonElement element in partyChaNo.EnumerateArray())
                         {
-                            int id = element.GetInt32();
+                            if (index < 8)
+                            {
+                                int id = element.GetInt32();
+                                if (id > 0 && id < 255)
+                                    characterIds.Add(id);
+                                index++;
+                            }
+                        }
+                        return characterIds.ToArray();
+                    }
+
+                    if (partyData.TryGetProperty("chara_code", out JsonElement charaCodeElem))
+                    {
+                        List<int> charaCodes = new List<int>();
+                        foreach (JsonElement element in charaCodeElem.EnumerateArray())
+                            charaCodes.Add(element.GetInt32());
+
+                        List<int> narabi = null;
+                        if (partyData.TryGetProperty("narabi", out JsonElement narabiElem))
+                        {
+                            narabi = new List<int>();
+                            foreach (JsonElement element in narabiElem.EnumerateArray())
+                                narabi.Add(element.GetInt32());
+                        }
+
+                        int playerKazu = charaCodes.Count;
+                        if (partyData.TryGetProperty("player_kazu", out JsonElement kazuElem))
+                            playerKazu = kazuElem.GetInt32();
+
+                        int maxMembers = Math.Min(Math.Min(playerKazu, charaCodes.Count), 6);
+                        List<int> characterIds = new List<int>();
+                        for (int i = 0; i < maxMembers; i++)
+                        {
+                            int codeIdx = i;
+                            if (narabi != null && i < narabi.Count)
+                            {
+                                int narabiIdx = narabi[i];
+                                if (narabiIdx < 0 || narabiIdx >= charaCodes.Count)
+                                    continue;
+                                codeIdx = narabiIdx;
+                            }
+
+                            int id = charaCodes[codeIdx];
                             if (id > 0 && id < 255)
                                 characterIds.Add(id);
-                            index++;
                         }
+                        return characterIds.ToArray();
                     }
-                    return characterIds.ToArray();
+
+                    return null;
                 }
             }
             catch
@@ -506,14 +786,88 @@ namespace PKCore.Patches
         }
 
         /// <summary>
-        /// Render party member mini portraits next to slot text
+        /// Render larger party & convoy portraits replacing the party member text names & box in the save slot
         /// </summary>
         private static void CreateOrUpdatePortraits(UISaveLoadSlot slotInstance, int slotNo, GameObject slotUI, int[] characterIds, bool useGsd1)
         {
             try
             {
-                Transform txtLv = slotUI.transform.Find("Txt_Lv");
-                RectTransform txtLvRect = txtLv != null ? txtLv.GetComponent<RectTransform>() : null;
+                // Hide the entire original party member box ("1..6" labels, names, and thin border frame)
+                RectTransform partyRootRect = null;
+                var partyTexts = slotInstance.set?.partySet?.party;
+                if (partyTexts != null && partyTexts.Length > 0)
+                {
+                    Transform firstTxt = null;
+                    for (int i = 0; i < partyTexts.Length; i++)
+                    {
+                        var txt = partyTexts[i];
+                        if (txt == null) continue;
+                        if (firstTxt == null) firstTxt = txt.transform;
+                        txt.gameObject.SetActive(false);
+                    }
+
+                    // Walk up to the direct child of slotUI (objSet01) that wraps the entire party grid + frame
+                    if (firstTxt != null)
+                    {
+                        Transform t = firstTxt;
+                        while (t != null && t.parent != null && t.parent != slotUI.transform)
+                        {
+                            t = t.parent;
+                        }
+
+                        if (t != null && t.parent == slotUI.transform && t != slotUI.transform)
+                        {
+                            partyRootRect = t.GetComponent<RectTransform>();
+                            t.gameObject.SetActive(false);
+                        }
+                    }
+                }
+
+                RectTransform txtLvRect = slotInstance.set?.txtLv != null
+                    ? slotInstance.set.txtLv.GetComponent<RectTransform>()
+                    : slotUI.transform.Find("Txt_Lv")?.GetComponent<RectTransform>();
+
+                RectTransform txtNameRect = slotInstance.set?.txtName != null
+                    ? slotInstance.set.txtName.GetComponent<RectTransform>()
+                    : slotUI.transform.Find("Txt_Name")?.GetComponent<RectTransform>();
+
+                var txtMapComp = slotInstance.set?.txtMap;
+                RectTransform txtMapRect = txtMapComp != null
+                    ? txtMapComp.GetComponent<RectTransform>()
+                    : slotUI.transform.Find("Txt_Map")?.GetComponent<RectTransform>();
+
+                RectTransform diffRect = slotInstance.set?.txtDifficulty != null
+                    ? slotInstance.set.txtDifficulty.GetComponent<RectTransform>()
+                    : null;
+
+                // Right-align location name (txtMap) cleanly inside the bottom-right thumbnail bounds with a crisp drop shadow
+                if (txtMapRect != null && diffRect != null)
+                {
+                    txtMapRect.anchorMin = diffRect.anchorMin;
+                    txtMapRect.anchorMax = diffRect.anchorMax;
+                    txtMapRect.pivot = new Vector2(1f, 0.5f);
+                    float rightEdgeX = diffRect.anchoredPosition.x + diffRect.sizeDelta.x * (1f - diffRect.pivot.x);
+                    float mapHeight = txtMapRect.sizeDelta.y > 0f ? txtMapRect.sizeDelta.y : 44f;
+                    txtMapRect.sizeDelta = new Vector2(296f, mapHeight);
+                    txtMapRect.anchoredPosition = new Vector2(rightEdgeX, diffRect.anchoredPosition.y - 178f);
+                    if (txtMapComp != null)
+                    {
+                        float maxFontSize = slotInstance.set?.txtLv != null
+                            ? slotInstance.set.txtLv.fontSize
+                            : (txtMapComp.fontSize > 0f ? txtMapComp.fontSize : 28f);
+                        txtMapComp.alignment = TMPro.TextAlignmentOptions.MidlineRight;
+                        txtMapComp.enableWordWrapping = false;
+                        txtMapComp.enableAutoSizing = true;
+                        txtMapComp.fontSizeMax = maxFontSize;
+                        txtMapComp.fontSizeMin = 17f;
+                        txtMapComp.overflowMode = TMPro.TextOverflowModes.Ellipsis;
+                        ApplyLocationTextShadow(txtMapComp);
+                    }
+                    txtMapRect.SetAsLastSibling();
+                }
+
+                // Update Stars of Destiny, Castle Level, and Potch vertically stacked beside the area thumbnail
+                UpdateSlotStatsText(slotInstance, slotUI, txtLvRect, txtNameRect, diffRect, slotNo, useGsd1);
 
                 GameObject container;
                 RectTransform containerRect;
@@ -533,30 +887,35 @@ namespace PKCore.Patches
                     container.transform.SetParent(slotUI.transform, false);
 
                     containerRect = container.AddComponent<RectTransform>();
-                    containerRect.sizeDelta = new Vector2(320f, 36f);
+                    containerRect.sizeDelta = new Vector2(620f, 76f);
 
                     slotPortraitContainers[slotInstance] = container;
                 }
 
-                // Align container lower to sit next to LVL text on line 2 (below Time played)
+                // Position larger portrait row centered in the empty space underneath Riou / LVL
                 if (containerRect != null)
                 {
-                    if (txtLvRect != null)
+                    if (txtNameRect != null)
+                    {
+                        containerRect.anchorMin = txtNameRect.anchorMin;
+                        containerRect.anchorMax = txtNameRect.anchorMax;
+                        containerRect.pivot = new Vector2(0f, 0.5f);
+                        float nameLeftX = txtNameRect.anchoredPosition.x - txtNameRect.sizeDelta.x * txtNameRect.pivot.x;
+                        containerRect.anchoredPosition = new Vector2(nameLeftX, txtNameRect.anchoredPosition.y - 96f);
+                    }
+                    else if (txtLvRect != null)
                     {
                         containerRect.anchorMin = txtLvRect.anchorMin;
                         containerRect.anchorMax = txtLvRect.anchorMax;
-                        containerRect.pivot = txtLvRect.pivot;
-                        containerRect.anchoredPosition = new Vector2(
-                            txtLvRect.anchoredPosition.x + txtLvRect.sizeDelta.x + 15f,
-                            txtLvRect.anchoredPosition.y - 8f
-                        );
+                        containerRect.pivot = new Vector2(0f, 0.5f);
+                        containerRect.anchoredPosition = new Vector2(40f, txtLvRect.anchoredPosition.y - 96f);
                     }
                     else
                     {
                         containerRect.anchorMin = new Vector2(0, 0.5f);
                         containerRect.anchorMax = new Vector2(0, 0.5f);
                         containerRect.pivot = new Vector2(0, 0.5f);
-                        containerRect.anchoredPosition = new Vector2(180f, -8f);
+                        containerRect.anchoredPosition = new Vector2(40f, -54f);
                     }
                 }
 
@@ -569,7 +928,7 @@ namespace PKCore.Patches
                     if (charId <= 0 || charId >= 255)
                         continue;
 
-                    if (CreatePortraitImage(slotInstance, container, createdCount, charId, useGsd1))
+                    if (CreatePortraitImage(slotInstance, container, createdCount, charId, useGsd1, isConvoy: !useGsd1 && i >= 6))
                     {
                         createdCount++;
                     }
@@ -581,7 +940,29 @@ namespace PKCore.Patches
             }
         }
 
-        private static bool CreatePortraitImage(UISaveLoadSlot slotInstance, GameObject container, int index, int characterId, bool useGsd1)
+        private static void ApplyLocationTextShadow(TMPro.TextMeshProUGUI tmp)
+        {
+            if (tmp == null) return;
+            try
+            {
+                tmp.outlineWidth = 0.16f;
+                tmp.outlineColor = new Color32(0, 0, 0, 220);
+
+                Material mat = tmp.fontMaterial;
+                if (mat != null)
+                {
+                    mat.EnableKeyword("UNDERLAY_ON");
+                    mat.SetColor("_UnderlayColor", new Color(0f, 0f, 0f, 0.95f));
+                    mat.SetFloat("_UnderlayOffsetX", 0.8f);
+                    mat.SetFloat("_UnderlayOffsetY", -0.8f);
+                    mat.SetFloat("_UnderlayDilate", 0.35f);
+                    mat.SetFloat("_UnderlaySoftness", 0.25f);
+                }
+            }
+            catch { }
+        }
+
+        private static bool CreatePortraitImage(UISaveLoadSlot slotInstance, GameObject container, int index, int characterId, bool useGsd1, bool isConvoy = false)
         {
             try
             {
@@ -594,9 +975,10 @@ namespace PKCore.Patches
                 portraitRect.anchorMax = new Vector2(0, 0.5f);
                 portraitRect.pivot = new Vector2(0, 0.5f);
 
-                // Compact spacing (36px width + 4px gap = 40px offset per portrait)
-                portraitRect.anchoredPosition = new Vector2(index * 40f, 0);
-                portraitRect.sizeDelta = new Vector2(36f, 36f);
+                // Larger 66x66 portraits (72px step) with a 10px separator before S2 convoy slots (index 6-7)
+                float convoyGap = isConvoy ? 10f : 0f;
+                portraitRect.anchoredPosition = new Vector2(index * 72f + convoyGap, 0);
+                portraitRect.sizeDelta = new Vector2(66f, 66f);
 
                 Image portraitImage = portraitObj.AddComponent<Image>();
                 portraitImage.raycastTarget = false;
@@ -797,7 +1179,7 @@ namespace PKCore.Patches
             return ddsBytes;
         }
 
-        private static byte[] CreateThumbnailDdsBc3Bytes(Texture2D sourceTex, Rect cropRect, int targetSize = 64)
+        private static byte[] CreateThumbnailDdsBc3Bytes(Texture2D sourceTex, Rect cropRect, int targetSize = 128)
         {
             if (sourceTex == null || sourceTex.Pointer == IntPtr.Zero) return null;
 
@@ -888,7 +1270,7 @@ namespace PKCore.Patches
             return null;
         }
 
-        private static bool SaveThumbnail(Texture2D sourceTex, Rect cropRect, string thumbBasePath, int targetSize = 64)
+        private static bool SaveThumbnail(Texture2D sourceTex, Rect cropRect, string thumbBasePath, int targetSize = 128)
         {
             if (sourceTex == null || sourceTex.Pointer == IntPtr.Zero) return false;
 

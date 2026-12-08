@@ -1,0 +1,61 @@
+# Suikoden II — Save Point & Inn Locations for Save Slot Thumbnails
+# Dedicated Folder: <GameRoot>\PKCore\Textures\SaveThumbs\gsd2\
+# Supported Formats: .dds (fastest/GPU-ready) or .png
+# Recommended Size: 256x144 or 320x180 (16:9)
+#
+# Note: Locations marked [Templeton: hp_hmap_XX] already fall back to Suikoden II's
+# built-in Templeton World Map thumbnail, but can be overridden by placing either
+# <slug>.png/.dds OR hp_hmap_XX.png/.dds in SaveThumbs\gsd2\.
+#
+# ==============================================================================
+# PART 1: Locations WITHOUT a Templeton Map Thumbnail (Priority for Custom Art)
+# ==============================================================================
+North Sparrow Pass           | north_sparrow_pass.png           | Save Crystal
+White Deer Inn               | white_deer_inn.png               | Inn
+Sindar Ruins                 | sindar_ruins.png                 | Save Crystal
+North Window                 | north_window.png                 | Save Crystal
+Cave of the Wind             | cave_of_the_wind.png             | Save Crystal [Templeton: hp_hmap_23]
+Banner Village               | banner_village.png               | Inn
+Banner Pass                  | banner_pass.png                  | Save Crystal
+Gregminster                  | gregminster.png                  | Inn
+Tinto Mines                  | tinto_mines.png                  | Save Crystal
+Two River Sewers             | two_river_sewers.png             | Save Crystal
+Rokkaku Hamlet               | rokkaku_hamlet.png               | Inn / Save Crystal
+Tenzan Pass                  | tenzan_pass.png                  | Save Crystal
+Mt. Rakutei                  | mt_rakutei.png                   | Save Crystal [Templeton: hp_hmap_24]
+Neclord's Castle             | neclords_castle.png              | Save Crystal
+Rockaxe Castle               | rockaxe_castle.png               | Save Crystal [Templeton: hp_hmap_03]
+Muse-Highland Checkpoint     | muse_highland_checkpoint.png     | Save Crystal [Templeton: hp_hmap_25]
+
+# ==============================================================================
+# PART 2: Templeton World Map Locations (Built-in Fallback + Override Support)
+# ==============================================================================
+Muse City                    | muse_city.png                    | Inn / Save Crystal [Templeton: hp_hmap_00]
+Coronet Town                 | coronet_town.png                 | Inn                [Templeton: hp_hmap_01]
+L'Renouille                  | lrenouille.png                   | Save Crystal       [Templeton: hp_hmap_02]
+Rockaxe                      | rockaxe.png                      | Inn / Save Crystal [Templeton: hp_hmap_03]
+Forest Village               | forest_village.png               | Inn                [Templeton: hp_hmap_04]
+Greenhill City               | greenhill_city.png               | Inn / Save Crystal [Templeton: hp_hmap_05]
+Highway Village              | highway_village.png              | Inn                [Templeton: hp_hmap_06]
+Sajah Village                | sajah_village.png                | Inn                [Templeton: hp_hmap_07]
+Kyaro Town                   | kyaro_town.png                   | Inn / Save Crystal [Templeton: hp_hmap_08]
+Toto Village                 | toto_village.png                 | Inn                [Templeton: hp_hmap_09]
+Ryube Village                | ryube_village.png                | Inn                [Templeton: hp_hmap_10]
+Mercenary Fortress           | mercenary_fortress.png           | Inn / Save Crystal [Templeton: hp_hmap_11]
+Radat Town                   | radat_town.png                   | Inn                [Templeton: hp_hmap_12]
+South Window City            | south_window_city.png            | Inn                [Templeton: hp_hmap_13]
+Kuskus Town                  | kuskus_town.png                  | Inn                [Templeton: hp_hmap_14]
+Headquarters                 | headquarters.png                 | Inn / HQ           [Templeton: hp_hmap_15]
+Kobold Village               | kobold_village.png               | Inn                [Templeton: hp_hmap_16]
+Lakewest Town                | lakewest_town.png                | Inn                [Templeton: hp_hmap_17]
+Two River City               | two_river_city.png               | Inn                [Templeton: hp_hmap_18]
+Drakemouth Village           | drakemouth_village.png           | Inn                [Templeton: hp_hmap_19]
+Tigermouth Village           | tigermouth_village.png           | Inn                [Templeton: hp_hmap_20]
+Tinto City                   | tinto_city.png                   | Inn / Save Crystal [Templeton: hp_hmap_21]
+Crom Village                 | crom_village.png                 | Inn                [Templeton: hp_hmap_22]
+Cave of the Wind             | cave_of_the_wind.png             | Save Crystal       [Templeton: hp_hmap_23]
+Rakutei Mountain             | rakutei_mountain.png             | Save Crystal       [Templeton: hp_hmap_24]
+Highland Checkpoint          | highland_checkpoint.png          | Save Crystal       [Templeton: hp_hmap_25]
+Muse-Matilda Checkpoint      | muse_matilda_checkpoint.png      | Save Crystal       [Templeton: hp_hmap_26]
+Greenhill Checkpoint         | greenhill_checkpoint.png         | Save Crystal       [Templeton: hp_hmap_27]
+Forest Path                  | forest_path.png                  | Save Crystal       [Templeton: hp_hmap_28]

@@ -52,6 +52,7 @@ public class Plugin : BasePlugin
             Il2CppInterop.Runtime.Injection.ClassInjector.RegisterTypeInIl2Cpp<S2CookOffPortraitMonitor>();
             Il2CppInterop.Runtime.Injection.ClassInjector.RegisterTypeInIl2Cpp<CovertMissionPortraitMonitor>();
             Il2CppInterop.Runtime.Injection.ClassInjector.RegisterTypeInIl2Cpp<SaveSlotPartyPortraitPatch.SaveSlotPortraitMonitor>();
+            Il2CppInterop.Runtime.Injection.ClassInjector.RegisterTypeInIl2Cpp<SaveSlotScreenshotPatch.SaveSlotScreenshotMonitor>();
 
 
         }
@@ -425,6 +426,13 @@ public class Plugin : BasePlugin
         {
             Log.LogInfo("Patching SaveSlotPartyPortraitPatch...");
             harmony.PatchAll(typeof(SaveSlotPartyPortraitPatch));
+        }
+
+        // Save Slot Area Screenshot Patch
+        if (Config.ShowSaveSlotScreenshots.Value)
+        {
+            Log.LogInfo("Patching SaveSlotScreenshotPatch...");
+            harmony.PatchAll(typeof(SaveSlotScreenshotPatch));
         }
 
 

@@ -18,6 +18,7 @@ namespace PKCore.Patches
     {
         private static ManualLogSource Logger => Plugin.Log;
         private static readonly Dictionary<string, Sprite> spriteCache = new Dictionary<string, Sprite>(StringComparer.OrdinalIgnoreCase);
+        private static readonly HashSet<string> missingSprites = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, string> customTextureFiles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private static bool customTextureIndexBuilt = false;
 
@@ -113,20 +114,35 @@ namespace PKCore.Patches
         }
 
         /// <summary>
-        /// Check if sprite name follows controller button naming pattern
-        /// Pattern: SomeName_XX where XX is 00 (Xbox/Generic), 01 (PS4), 02 (PS5), 03 (Xbox Native), 04 (Switch), 05 (Custom)
+        /// Check if sprite name is a genuine controller button prompt sprite.
+        /// Must match a known button/prompt prefix AND end with _00.._05
+        /// (00=Xbox/Generic, 01=PS4, 02=PS5, 03=Xbox Native, 04=Switch, 05=Custom).
         /// </summary>
         private static bool IsControllerSprite(string spriteName)
         {
-            if (string.IsNullOrEmpty(spriteName) || spriteName.Length < 3)
+            if (string.IsNullOrEmpty(spriteName) || spriteName.Length < 6)
                 return false;
 
-            return spriteName.EndsWith("_00") ||
+            bool hasControllerSuffix =
+                   spriteName.EndsWith("_00") ||
                    spriteName.EndsWith("_01") ||
                    spriteName.EndsWith("_02") ||
                    spriteName.EndsWith("_03") ||
                    spriteName.EndsWith("_04") ||
                    spriteName.EndsWith("_05");
+
+            if (!hasControllerSuffix)
+                return false;
+
+            return spriteName.StartsWith("button", StringComparison.OrdinalIgnoreCase) ||
+                   spriteName.StartsWith("UI_MiniGame_Icon", StringComparison.OrdinalIgnoreCase) ||
+                   spriteName.StartsWith("UI_Tips_Icon", StringComparison.OrdinalIgnoreCase) ||
+                   spriteName.StartsWith("UI_Com_Btn", StringComparison.OrdinalIgnoreCase) ||
+                   spriteName.StartsWith("UI_Btn", StringComparison.OrdinalIgnoreCase) ||
+                   spriteName.StartsWith("UI_Key", StringComparison.OrdinalIgnoreCase) ||
+                   spriteName.StartsWith("UI_Pad", StringComparison.OrdinalIgnoreCase) ||
+                   spriteName.StartsWith("UI_Ctrl", StringComparison.OrdinalIgnoreCase) ||
+                   spriteName.StartsWith("UI_Controller", StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
@@ -243,6 +259,9 @@ namespace PKCore.Patches
             if (spriteCache.TryGetValue(spriteName, out Sprite cachedSprite) && cachedSprite != null)
                 return cachedSprite;
 
+            if (missingSprites.Contains(spriteName))
+                return null;
+
             // 1. Try to load from Resources
             try
             {
@@ -271,6 +290,7 @@ namespace PKCore.Patches
                 return customSprite;
             }
 
+            missingSprites.Add(spriteName);
             Logger.LogWarning($"Sprite not found in resources or custom textures: {spriteName}");
             return null;
         }
@@ -349,7 +369,7 @@ namespace PKCore.Patches
                     foreach (string file in Directory.EnumerateFiles(dir, "*.png", SearchOption.AllDirectories))
                     {
                         string nameWithoutExt = Path.GetFileNameWithoutExtension(file);
-                        if (!customTextureFiles.ContainsKey(nameWithoutExt))
+                        if (IsControllerSprite(nameWithoutExt) && !customTextureFiles.ContainsKey(nameWithoutExt))
                         {
                             customTextureFiles[nameWithoutExt] = file;
                         }
@@ -370,6 +390,7 @@ namespace PKCore.Patches
         public static void ClearCache()
         {
             spriteCache.Clear();
+            missingSprites.Clear();
             customTextureFiles.Clear();
             customTextureIndexBuilt = false;
             Logger.LogInfo("Controller sprite cache cleared");

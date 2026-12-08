@@ -1,0 +1,56 @@
+# Suikoden I — Save Point & Inn Locations for Save Slot Thumbnails
+# Dedicated Folder: <GameRoot>\PKCore\Textures\SaveThumbs\gsd1\
+# Supported Formats: .dds (fastest/GPU-ready) or .png
+# Recommended Size: 256x144 or 320x180 (16:9)
+#
+# Format: <Display Name in Save Window> | <Expected Filename> | <Save Source>
+
+Gregminster                  | gregminster.png                  | Inn
+Rockland                     | rockland.png                     | Inn
+Mt. Seifu                    | mt_seifu.png                     | Save Crystal
+Lenankamp                    | lenankamp.png                    | Inn
+Sarady                       | sarady.png                       | Inn
+Mt. Tigerwolf                | mt_tigerwolf.png                 | Save Crystal
+Kouan                        | kouan.png                        | Inn
+Seika                        | seika.png                        | Inn
+Kaku                         | kaku.png                         | Inn
+Toran Castle                 | toran_castle.png                 | Inn / HQ
+Headquarters                 | headquarters.png                 | Inn / HQ (fallback if HQ shown as Headquarters)
+Great Forest Village         | great_forest_village.png         | Inn
+Village of the Elves         | village_of_the_elves.png         | Inn
+Dwarves' Trail               | dwarves_trail.png                | Save Crystal
+Dwarves' Vault               | dwarves_vault.png                | Save Crystal
+Pannu Yakuta Castle          | pannu_yakuta_castle.png          | Save Crystal
+Scarleticia Castle           | scarleticia_castle.png           | Save Crystal
+Teien                        | teien.png                        | Inn
+Antei                        | antei.png                        | Inn
+Rikon                        | rikon.png                        | Inn
+Soniere Prison               | soniere_prison.png               | Save Crystal
+Qlon Temple                  | qlon_temple.png                  | Inn / Save Crystal
+Cave of the Past             | cave_of_the_past.png             | Save Crystal
+Kirov                        | kirov.png                        | Inn
+Kalekka                      | kalekka.png                      | Save Crystal
+Secret Factory               | secret_factory.png               | Save Crystal
+Neclord's Castle             | neclords_castle.png              | Save Crystal
+Warriors' Village            | warriors_village.png             | Inn
+Dragon's Den                 | dragons_den.png                  | Save Crystal
+Dragon Knights' Fortress     | dragon_knights_fortress.png      | Inn / Save Crystal
+Seek Valley                  | seek_valley.png                  | Save Crystal
+Moravia Castle               | moravia_castle.png               | Save Crystal
+Shasarazade Fortress         | shasarazade_fortress.png         | Save Crystal
+Gregminster Palace           | gregminster_palace.png           | Save Crystal
+
+# ==============================================================================
+# Auto-Save / Event-Only Locations (HD Remaster Auto-Save triggers on entry)
+# ==============================================================================
+Magician's Island            | magicians_island.png             | Auto-Save
+Kwaba                        | kwaba.png                        | Auto-Save
+Garan                        | garan.png                        | Auto-Save
+Pirates' Fortress            | pirates_fortress.png             | Auto-Save
+Village of the Dwarves       | village_of_the_dwarves.png       | Auto-Save
+Burnt Village of the Elves   | burnt_village_of_the_elves.png   | Auto-Save
+Liukan's Hermitage           | liukans_hermitage.png            | Auto-Save
+Northern Checkpoint          | northern_checkpoint.png          | Auto-Save
+Lorimar                      | lorimar.png                      | Auto-Save
+Village of the Hidden Rune   | village_of_the_hidden_rune.png   | Auto-Save
+Floating Garden              | floating_garden.png              | Auto-Save
