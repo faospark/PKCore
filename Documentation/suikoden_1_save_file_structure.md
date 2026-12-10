@@ -389,3 +389,86 @@ When Suikoden II HD Remaster imports a Suikoden I Clear Save (`ending_save: 1`),
 2. **Sync Counts**: Always keep `party_data.player_kazu`, `party_data.party_item_kazu`, and `player_base[i].item_kazu` synchronized with the compacted active entries.
 3. **Strip UTF-8 BOM on Read**: `SuikodenFix` decrypted files may begin with a UTF-8 BOM (`\uFEFF`).
 4. **Silent `.bak` Backups**: Always create `.bak` backups silently without download popups or modal dialogs.
+
+---
+
+## 10. Complete Portrait Mapping (`CHARACTER_ID` → `fp_gsd1_XXX`)
+
+In Suikoden I HD Remaster, portrait assets live at `gsd1/hd/face/fp_gsd1_{faceId:000}` and are resolved from a character's `CHARACTER_ID` (`chara_no` / `member_flag` index) via `Ws_face_c.FACE_ID_CONVERT_TABLE[characterId]` (extracted directly from `global-metadata.dat`).
+
+**Special Runtime Overrides** (in `Ws_face_c.CharacterIDConvertToFaceIDStatic`):
+- **Ted (`108`)**: Uses `fp_gsd1_118` (flashback / young Ted) when `party_data.area_no == 8`, otherwise `fp_gsd1_112`.
+- **NPC (`122`)**: Uses `fp_gsd1_039` when `area_no == 8` or (`area_no == 0` and `vil_no == 11`).
+- **Rule for all 78 Combat Characters**: Face IDs `40`–`117` correspond 1-to-1 with `text_gsd1_en` IDs `1`–`78` (`text_id = faceId - 39`).
+
+### 10.1 All 108 Stars of Destiny + Guests (`0`–`109`)
+
+| `chara_no` | Name | Portrait Asset | Face ID | | `chara_no` | Name | Portrait Asset | Face ID |
+| :---: | :--- | :--- | :---: | :---: | :---: | :--- | :--- | :---: |
+| `0` | Eileen | `fp_gsd1_040` | `40` | | `55` | Fuma | `fp_gsd1_055` | `55` |
+| `1` | Cleo | `fp_gsd1_049` | `49` | | `56` | Lotte | `fp_gsd1_081` | `81` |
+| `2` | Gremio | `fp_gsd1_062` | `62` | | `57` | Esmeralda | `fp_gsd1_009` | `9` |
+| `3` | Camille | `fp_gsd1_071` | `71` | | `58` | Templeton | `fp_gsd1_020` | `20` |
+| `4` | Kirkis | `fp_gsd1_075` | `75` | | `59` | Hellion | `fp_gsd1_066` | `66` |
+| `5` | Mose | `fp_gsd1_090` | `90` | | `60` | Apple | `fp_gsd1_008` | `8` |
+| `6` | Pahn | `fp_gsd1_095` | `95` | | `61` | Mina | `fp_gsd1_093` | `93` |
+| `7` | Liukan | `fp_gsd1_101` | `101` | | `62` | Sheena | `fp_gsd1_110` | `110` |
+| `8` | **Tir (Hero)** | `fp_gsd1_105` | `105` | | `63` | Hix | `fp_gsd1_067` | `67` |
+| `9` | Sylvina | `fp_gsd1_107` | `107` | | `64` | Crowley | `fp_gsd1_052` | `52` |
+| `10` | Sonya | `fp_gsd1_108` | `108` | | `65` | Fu Su Lu | `fp_gsd1_059` | `59` |
+| `11` | Anji | `fp_gsd1_041` | `41` | | `66` | Eikei | `fp_gsd1_054` | `54` |
+| `12` | Varkas | `fp_gsd1_044` | `44` | | `67` | Kamandol | `fp_gsd1_047` | `47` |
+| `13` | Ronnie Bell | `fp_gsd1_045` | `45` | | `68` | Quincy | `fp_gsd1_097` | `97` |
+| `14` | Kuromimi | `fp_gsd1_048` | `48` | | `69` | Meese | `fp_gsd1_088` | `88` |
+| `15` | Krin | `fp_gsd1_050` | `50` | | `70` | Maas | `fp_gsd1_084` | `84` |
+| `16` | Kasim | `fp_gsd1_053` | `53` | | `71` | Mace | `fp_gsd1_086` | `86` |
+| `17` | Flik | `fp_gsd1_056` | `56` | | `72` | Moose | `fp_gsd1_092` | `92` |
+| `18` | Fukien | `fp_gsd1_057` | `57` | | `73` | Blackman | `fp_gsd1_046` | `46` |
+| `19` | Futch | `fp_gsd1_058` | `58` | | `74` | Clive | `fp_gsd1_051` | `51` |
+| `20` | Gen | `fp_gsd1_060` | `60` | | `75` | Stallion | `fp_gsd1_109` | `109` |
+| `21` | Humphrey | `fp_gsd1_065` | `65` | | `76` | Meg | `fp_gsd1_085` | `85` |
+| `22` | Kage | `fp_gsd1_069` | `69` | | `77` | Maximillian | `fp_gsd1_000` | `0` |
+| `23` | Kasumi | `fp_gsd1_072` | `72` | | `78` | Ledon | `fp_gsd1_001` | `1` |
+| `24` | Kun To | `fp_gsd1_005` | `5` | | `79` | Taggart | `fp_gsd1_006` | `6` |
+| `25` | Kwanda | `fp_gsd1_079` | `79` | | `80` | Gon | `fp_gsd1_061` | `61` |
+| `26` | Luc | `fp_gsd1_083` | `83` | | `81` | Kirke | `fp_gsd1_078` | `78` |
+| `27` | Mathiu | `fp_gsd1_002` | `2` | | `82` | Georges | `fp_gsd1_010` | `10` |
+| `28` | Milich | `fp_gsd1_087` | `87` | | `83` | Giovanni | `fp_gsd1_011` | `11` |
+| `29` | Milia | `fp_gsd1_091` | `91` | | `84` | Sancho | `fp_gsd1_012` | `12` |
+| `30` | Lepant | `fp_gsd1_098` | `98` | | `85` | **Rock** *(Warehouse)* | `fp_gsd1_013` | `13` |
+| `31` | Sydonia | `fp_gsd1_106` | `106` | | `86` | **Melodye** *(Sound Sets)* | `fp_gsd1_014` | `14` |
+| `32` | Tai Ho | `fp_gsd1_111` | `111` | | `87` | **Window** *(Window Sets)* | `fp_gsd1_015` | `15` |
+| `33` | Tengaar | `fp_gsd1_113` | `113` | | `88` | Gaspar | `fp_gsd1_016` | `16` |
+| `34` | Tesla | `fp_gsd1_004` | `4` | | `89` | Onil | `fp_gsd1_017` | `17` |
+| `35` | Viktor | `fp_gsd1_114` | `114` | | `90` | **Zen** *(Garden)* | `fp_gsd1_018` | `18` |
+| `36` | Valeria | `fp_gsd1_115` | `115` | | `91` | Kai | `fp_gsd1_070` | `70` |
+| `37` | Warren | `fp_gsd1_116` | `116` | | `92` | Sergei | `fp_gsd1_104` | `104` |
+| `38` | Yam Koo | `fp_gsd1_117` | `117` | | `93` | **Hugo** *(Library)* | `fp_gsd1_019` | `19` |
+| `39` | Juppo | `fp_gsd1_068` | `68` | | `94` | **Ivanov** *(Mural)* | `fp_gsd1_021` | `21` |
+| `40` | Kessler | `fp_gsd1_073` | `73` | | `95` | **Sansuke** *(Bathhouse)* | `fp_gsd1_102` | `102` |
+| `41` | Leonardo | `fp_gsd1_080` | `80` | | `96` | Jabba | `fp_gsd1_022` | `22` |
+| `42` | Griffith | `fp_gsd1_063` | `63` | | `97` | Viki | `fp_gsd1_024` | `24` |
+| `43` | Kanak | `fp_gsd1_076` | `76` | | `98` | Qlon | `fp_gsd1_025` | `25` |
+| `44` | Joshua | `fp_gsd1_003` | `3` | | `99` | Jeane | `fp_gsd1_026` | `26` |
+| `45` | Kimberly | `fp_gsd1_074` | `74` | | `100` | Kasios | `fp_gsd1_027` | `27` |
+| `46` | Marie | `fp_gsd1_023` | `23` | | `101` | Antonio | `fp_gsd1_042` | `42` |
+| `47` | Lorelai | `fp_gsd1_100` | `100` | | `102` | Lester | `fp_gsd1_099` | `99` |
+| `48` | Alen | `fp_gsd1_043` | `43` | | `103` | Marco | `fp_gsd1_028` | `28` |
+| `49` | Glenshiel | `fp_gsd1_064` | `64` | | `104` | Chapman | `fp_gsd1_029` | `29` |
+| `50` | Vincent | `fp_gsd1_007` | `7` | | `105` | Chandler | `fp_gsd1_030` | `30` |
+| `51` | Rubi | `fp_gsd1_082` | `82` | | `106` | Leon | `fp_gsd1_031` | `31` |
+| `52` | Morgan | `fp_gsd1_089` | `89` | | `107` | Pesmerga | `fp_gsd1_096` | `96` |
+| `53` | Kreutz | `fp_gsd1_077` | `77` | | `108` | **Ted** *(Guest)* | `fp_gsd1_112` *(or `118`)* | `112` |
+| `54` | Sarah | `fp_gsd1_103` | `103` | | `109` | **Odessa** *(Guest)* | `fp_gsd1_094` | `94` |
+
+### 10.2 Key Story NPCs (`110`–`169`)
+
+| `chara_no` | NPC | Portrait Asset | Face ID | | `chara_no` | NPC | Portrait Asset | Face ID |
+| :---: | :--- | :--- | :---: | :---: | :---: | :--- | :--- | :---: |
+| `110` | Teo McDohl | `fp_gsd1_036` | `36` | | `118` | Leknaat | `fp_gsd1_124` | `124` |
+| `111` | Barbarossa | `fp_gsd1_119` | `119` | | `139` | Neclord | `fp_gsd1_125` | `125` |
+| `112` | Windy | `fp_gsd1_120` | `120` | | `140` | Zorak | `fp_gsd1_127` | `127` |
+| `113` | Kraze | `fp_gsd1_121` | `121` | | `141` | Yuber | `fp_gsd1_039` | `39` |
+| `114` | Kanaan | `fp_gsd1_122` | `122` | | `150` | Dwarf Chief | `fp_gsd1_128` | `128` |
+| `115` | Sanchez | `fp_gsd1_038` | `38` | | `157` | Han Cunningham | `fp_gsd1_129` | `129` |
+| `117` | Ain Gide | `fp_gsd1_123` | `123` | | `165`–`169` | Special / Event Portraits | `fp_gsd1_032`–`035`, `037` | `32`–`35`, `37` |
