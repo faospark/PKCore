@@ -622,7 +622,7 @@ public sealed class ModConfiguration
             "06 Battle & Combat",
             "EnhanceBrightShieldRune",
             true,
-            "Enhances the Suikoden 2 Bright Shield Rune: Great Blessing also applies Clay Guardian (1.5x DEF), Shining Light doubles base damage and adds 2x your current recruit count, and Battle Oath also has a 50% chance to apply Awakened (Magic Boost) alongside Anger."
+            "Enhances the Suikoden 2 Bright Shield Rune: promotes Riou's Bright Shield affinity to Rank A (+40%), Great Blessing also applies Clay Guardian (1.5x DEF), Shining Light doubles base damage and adds 2x your current recruit count, and Battle Oath also has a 50% chance to apply Awakened (Magic Boost) alongside Anger."
         );
 
         EnableS2NewGamePlus = _config.Bind(

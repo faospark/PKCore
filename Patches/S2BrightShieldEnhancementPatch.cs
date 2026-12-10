@@ -6,7 +6,9 @@ using HarmonyLib;
 namespace PKCore.Patches;
 
 /// <summary>
-/// Enhances the Suikoden II Bright Shield Rune (RUNE #13) spells:
+/// Enhances the Suikoden II Bright Shield Rune (RUNE #13) spells and Riou's Bright Shield affinity:
+/// - Affinity: Promotes Riou's (chano = 1) Bright Shield Rune affinity nibble(s) in
+///   C_KOTEI_DAT.mon_zoku_aisyo to Rank A (1, +40% damage/healing) actively in-game.
 /// - Lv1 Great Blessing (magi_no = 0x22): Also applies Clay Guardian (MS_EARTH_PROTECT_FLG,
 ///   1.5x DEF — the same buff granted by Meringue Pie) to all healed allies.
 /// - Lv2 Shining Light (magi_no = 0x23): Multiplies the computed base magic damage by 2,
@@ -17,9 +19,21 @@ namespace PKCore.Patches;
 /// </summary>
 public static class S2BrightShieldEnhancementPatch
 {
+    private const int RiouCharaNo = 1;
+    private const byte AffinityRankA = 1;
+
     private const byte MagiGreatBlessing = 0x22;
     private const byte MagiShiningLight = 0x23;
     private const byte MagiBattleOath = 0x24;
+    private const byte MagiForgiverSign = 0x25;
+
+    private static readonly byte[] BrightShieldMagiIds =
+    {
+        MagiGreatBlessing,
+        MagiShiningLight,
+        MagiBattleOath,
+        MagiForgiverSign
+    };
 
     private const ushort MsEarthProtectFlag = 0x0001; // Clay Guardian (1.5x DEF)
     private const uint StatusAwakeBit = 0x00080000u;  // SC_AWAKE (0x0D)
@@ -28,9 +42,12 @@ public static class S2BrightShieldEnhancementPatch
 
     private static GSD2::Magic.Eat1 _clayGuardianVisualHelper;
     private static byte _activeDamageMagiNo;
+    private static byte _cachedBrightShieldAtrbMask;
+    private static bool _loggedAffinityPromotion;
 
     public static void Initialize(Harmony harmony)
     {
+        harmony.PatchAll(typeof(G2KoteiDatPatch));
         harmony.PatchAll(typeof(NormalMagicKaifukuFuncPatch));
         harmony.PatchAll(typeof(NormalMagicDamageFuncPatch));
         harmony.PatchAll(typeof(PlayerCalcMagicDamagePatch));
@@ -70,6 +87,83 @@ public static class S2BrightShieldEnhancementPatch
             ad = ad.next_action_data;
         }
         return match;
+    }
+
+    private static byte ResolveBrightShieldAtrbMask(int maxAtrb)
+    {
+        if (_cachedBrightShieldAtrbMask != 0)
+            return _cachedBrightShieldAtrbMask;
+
+        byte mask = 0;
+        for (int i = 0; i < BrightShieldMagiIds.Length; i++)
+        {
+            var magi = GSD2::G2_SYS.G2_magi_data(BrightShieldMagiIds[i]);
+            if (magi == null) continue;
+
+            byte atrb = magi.atrb;
+            if (atrb >= 1 && atrb <= maxAtrb && atrb <= 8)
+                mask |= (byte)(1 << (atrb - 1));
+        }
+
+        if (mask != 0)
+            _cachedBrightShieldAtrbMask = mask;
+
+        return mask;
+    }
+
+    [HarmonyPatch(typeof(GSD2::G2_SYS), nameof(GSD2::G2_SYS.G2_kotei_dat))]
+    private static class G2KoteiDatPatch
+    {
+        [HarmonyPostfix]
+        public static void Postfix(int chano, GSD2::C_KOTEI_DAT __result)
+        {
+            try
+            {
+                if (chano != RiouCharaNo || __result == null)
+                    return;
+
+                if (Plugin.Config == null || !Plugin.Config.EnhanceBrightShieldRune.Value)
+                    return;
+
+                var aisyo = __result.mon_zoku_aisyo;
+                if (aisyo == null || aisyo.Length == 0)
+                    return;
+
+                int maxAtrb = aisyo.Length * 2;
+                byte atrbMask = ResolveBrightShieldAtrbMask(maxAtrb);
+                if (atrbMask == 0)
+                    return;
+
+                bool changed = false;
+                for (int idx = 0; idx < maxAtrb && idx < 8; idx++)
+                {
+                    if ((atrbMask & (1 << idx)) == 0)
+                        continue;
+
+                    int byteIdx = idx >> 1;
+                    byte current = aisyo[byteIdx];
+                    byte updated = (idx & 1) == 0
+                        ? (byte)((current & 0x0F) | (AffinityRankA << 4))
+                        : (byte)((current & 0xF0) | AffinityRankA);
+
+                    if (updated != current)
+                    {
+                        aisyo[byteIdx] = updated;
+                        changed = true;
+                    }
+                }
+
+                if (changed && !_loggedAffinityPromotion)
+                {
+                    _loggedAffinityPromotion = true;
+                    Plugin.Log.LogInfo($"[S2BrightShield] Promoted Riou Bright Shield affinity (atrbMask=0x{atrbMask:X2}) to Rank A (+40%).");
+                }
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogError($"[S2BrightShield] Error in G2_kotei_dat Postfix: {ex.Message}");
+            }
+        }
     }
 
     [HarmonyPatch(typeof(GSD2::BattlePlayerCharacter), nameof(GSD2::BattlePlayerCharacter.NormalMagicKaifukuFunc))]
