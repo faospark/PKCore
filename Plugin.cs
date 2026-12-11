@@ -107,6 +107,10 @@ public class Plugin : BasePlugin
             if (Config.RemoveCommandRuneUseLimit.Value)
                 Patches.CommandRuneReusePatch.Update();
         }
+        if (Config.EnhanceLowTierStatGrowth.Value)
+            Patches.S2LowTierStatGrowthPatch.Update();
+        if (Config.EnhanceFemaleCombatants.Value)
+            Patches.S2FemaleCombatantPatch.Update();
         AssetLoader.Update();
     }
 
@@ -542,6 +546,24 @@ public class Plugin : BasePlugin
                 Log.LogInfo("Patching S2BrightShieldEnhancementPatch...");
                 S2BrightShieldEnhancementPatch.Initialize(harmony);
             }
+        }
+
+        if (Config.EnhanceLowTierStatGrowth.Value)
+        {
+            Log.LogInfo("Patching S2LowTierStatGrowthPatch...");
+            S2LowTierStatGrowthPatch.Initialize(harmony);
+        }
+
+        if (Config.EnhanceFemaleCombatants.Value)
+        {
+            Log.LogInfo("Patching S2FemaleCombatantPatch...");
+            S2FemaleCombatantPatch.Initialize(harmony);
+        }
+
+        if (Config.UnlockHeroRuneSpells.Value)
+        {
+            Log.LogInfo("Patching HeroRuneSpellUnlockPatch...");
+            HeroRuneSpellUnlockPatch.Initialize(harmony);
         }
 
         if (Config.EnableSaveKiba.Value)

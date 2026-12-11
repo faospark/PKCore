@@ -99,6 +99,9 @@ public sealed class ModConfiguration
     public ConfigEntry<bool> EnableCharacterRangeOverrides { get; private set; }
     public ConfigEntry<string> S2CharacterRangeOverrides { get; private set; }
     public ConfigEntry<bool> EnhanceBrightShieldRune { get; private set; }
+    public ConfigEntry<bool> EnhanceLowTierStatGrowth { get; private set; }
+    public ConfigEntry<bool> EnhanceFemaleCombatants { get; private set; }
+    public ConfigEntry<bool> UnlockHeroRuneSpells { get; private set; }
 
     // Suikoden 2 War Battle Replay Sidequest (Archived in forlater/WarBattleReplay)
     // public ConfigEntry<bool> EnableWarReplaySidequest { get; private set; }
@@ -623,6 +626,27 @@ public sealed class ModConfiguration
             "EnhanceBrightShieldRune",
             true,
             "Enhances the Suikoden 2 Bright Shield Rune: promotes Riou's Bright Shield affinity to Rank A (+40%), Great Blessing also applies Clay Guardian (1.5x DEF), Shining Light doubles base damage and adds 2x your current recruit count, and Battle Oath also has a 50% chance to apply Awakened (Magic Boost) alongside Anger."
+        );
+
+        EnhanceFemaleCombatants = _config.Bind(
+            "06 Battle & Combat",
+            "EnhanceFemaleCombatants",
+            true,
+            "Suikoden 2: brings Nanami's POW/HP growth on par with Riou, gives all female combatants (including Mikumiku and Rulodia) +1 HP growth type and at least average (type 4) DEF growth, and self-corrects already-recruited women on existing saves (raises stats/max HP below the new curve's expected values for their level, never lowers)."
+        );
+
+        EnhanceLowTierStatGrowth = _config.Bind(
+            "06 Battle & Combat",
+            "EnhanceLowTierStatGrowth",
+            true,
+            "Improves stat and HP growth curves for Suikoden 2's 10 weakest combat characters (Chuchara, Tuta, Mukumuku, Makumaku, Mikumiku, Mekumeku, Mokumoku, Hai Yo, Hoi, and Gabocha), fixes the vanilla Lv 80+ Type-14 growth index bug, and automatically recalculates and self-heals already-recruited characters on save load."
+        );
+
+        UnlockHeroRuneSpells = _config.Bind(
+            "06 Battle & Combat",
+            "UnlockHeroRuneSpells",
+            false,
+            "[GameShark Cheat] Unlocks Tir's Soul Eater Lv2-4 spells in Suikoden 1 and Riou's Bright Shield Lv4 spell (Forgiver Sign) in Suikoden 2 without requiring story progression flags. Respects natural MP and does not modify save files. Off by default."
         );
 
         EnableS2NewGamePlus = _config.Bind(

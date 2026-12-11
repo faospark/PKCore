@@ -1,0 +1,42 @@
+Loaded 189523 methods from symbols.db
+Found 20 matching methods:
+  VA: 0x1803BFC10 (RVA: 0x003BFC10) | WindowManager.<FirstLoad>d__42$$.ctor
+      Sig: void WindowManager__FirstLoad_d__42___ctor (WindowManager__FirstLoad_d__42_o* __this, int32_t __1__state, const MethodInfo* method);
+  VA: 0x1803B2D60 (RVA: 0x003B2D60) | WindowManager.<FirstLoad>d__42$$System.IDisposable.Dispose
+      Sig: void WindowManager__FirstLoad_d__42__System_IDisposable_Dispose (WindowManager__FirstLoad_d__42_o* __this, const MethodInfo* method);
+  VA: 0x181E15EE0 (RVA: 0x01E15EE0) | WindowManager.<FirstLoad>d__42$$MoveNext
+      Sig: bool WindowManager__FirstLoad_d__42__MoveNext (WindowManager__FirstLoad_d__42_o* __this, const MethodInfo* method);
+  VA: 0x1803BAF40 (RVA: 0x003BAF40) | WindowManager.<FirstLoad>d__42$$System.Collections.Generic.IEnumerator<System.Object>.get_Current
+      Sig: Il2CppObject* WindowManager__FirstLoad_d__42__System_Collections_Generic_IEnumerator_System_Object__get_Current (WindowManager__FirstLoad_d__42_o* __this, const MethodInfo* method);
+  VA: 0x181E16470 (RVA: 0x01E16470) | WindowManager.<FirstLoad>d__42$$System.Collections.IEnumerator.Reset
+      Sig: void WindowManager__FirstLoad_d__42__System_Collections_IEnumerator_Reset (WindowManager__FirstLoad_d__42_o* __this, const MethodInfo* method);
+  VA: 0x1803BAF40 (RVA: 0x003BAF40) | WindowManager.<FirstLoad>d__42$$System.Collections.IEnumerator.get_Current
+      Sig: Il2CppObject* WindowManager__FirstLoad_d__42__System_Collections_IEnumerator_get_Current (WindowManager__FirstLoad_d__42_o* __this, const MethodInfo* method);
+  VA: 0x181E26190 (RVA: 0x01E26190) | WindowManager$$FirstLoad
+      Sig: System_Collections_IEnumerator_o* WindowManager__FirstLoad (WindowManager_o* __this, const MethodInfo* method);
+  VA: 0x18041EE50 (RVA: 0x0041EE50) | WindowManager$$<FirstLoad>b__42_0
+      Sig: void WindowManager___FirstLoad_b__42_0 (WindowManager_o* __this, Share_UI_UIDialog_o* window, const MethodInfo* method);
+  VA: 0x1803BF330 (RVA: 0x003BF330) | WindowManager$$<FirstLoad>b__42_1
+      Sig: void WindowManager___FirstLoad_b__42_1 (WindowManager_o* __this, Share_UI_UIHeader_o* window, const MethodInfo* method);
+  VA: 0x181E2A5B0 (RVA: 0x01E2A5B0) | WindowManager$$<FirstLoad>b__42_2
+      Sig: void WindowManager___FirstLoad_b__42_2 (WindowManager_o* __this, const MethodInfo* method);
+  VA: 0x1803BFC10 (RVA: 0x003BFC10) | WindowManager.<FirstLoad>d__39$$.ctor
+      Sig: void WindowManager__FirstLoad_d__39___ctor (WindowManager__FirstLoad_d__39_o* __this, int32_t __1__state, const MethodInfo* method);
+  VA: 0x1803B2D60 (RVA: 0x003B2D60) | WindowManager.<FirstLoad>d__39$$System.IDisposable.Dispose
+      Sig: void WindowManager__FirstLoad_d__39__System_IDisposable_Dispose (WindowManager__FirstLoad_d__39_o* __this, const MethodInfo* method);
+  VA: 0x181354AF0 (RVA: 0x01354AF0) | WindowManager.<FirstLoad>d__39$$MoveNext
+      Sig: bool WindowManager__FirstLoad_d__39__MoveNext (WindowManager__FirstLoad_d__39_o* __this, const MethodInfo* method);
+  VA: 0x1803BAF40 (RVA: 0x003BAF40) | WindowManager.<FirstLoad>d__39$$System.Collections.Generic.IEnumerator<System.Object>.get_Current
+      Sig: Il2CppObject* WindowManager__FirstLoad_d__39__System_Collections_Generic_IEnumerator_System_Object__get_Current (WindowManager__FirstLoad_d__39_o* __this, const MethodInfo* method);
+  VA: 0x181355090 (RVA: 0x01355090) | WindowManager.<FirstLoad>d__39$$System.Collections.IEnumerator.Reset
+      Sig: void WindowManager__FirstLoad_d__39__System_Collections_IEnumerator_Reset (WindowManager__FirstLoad_d__39_o* __this, const MethodInfo* method);
+  VA: 0x1803BAF40 (RVA: 0x003BAF40) | WindowManager.<FirstLoad>d__39$$System.Collections.IEnumerator.get_Current
+      Sig: Il2CppObject* WindowManager__FirstLoad_d__39__System_Collections_IEnumerator_get_Current (WindowManager__FirstLoad_d__39_o* __this, const MethodInfo* method);
+  VA: 0x18040D180 (RVA: 0x0040D180) | WindowManager$$get_IsFirstLoaded
+      Sig: bool WindowManager__get_IsFirstLoaded (WindowManager_1_o* __this, const MethodInfo* method);
+  VA: 0x181344560 (RVA: 0x01344560) | WindowManager$$set_IsFirstLoaded
+      Sig: void WindowManager__set_IsFirstLoaded (WindowManager_1_o* __this, bool value, const MethodInfo* method);
+  VA: 0x18133D460 (RVA: 0x0133D460) | WindowManager$$FirstLoad
+      Sig: System_Collections_IEnumerator_o* WindowManager__FirstLoad (WindowManager_1_o* __this, const MethodInfo* method);
+  VA: 0x1803E2070 (RVA: 0x003E2070) | WindowManager$$<FirstLoad>b__39_0
+      Sig: void WindowManager___FirstLoad_b__39_0 (WindowManager_1_o* __this, Share_UI_UIDialog_o* window, const MethodInfo* method);

@@ -4,6 +4,23 @@ All notable changes to PKCore (formerly PKextended) are documented in this file.
 
 ---
 
+## [2026.12.11]
+
+### Battle & Combat (`[06 Battle & Combat]`)
+- **Female Combatant Growth Boost (`EnhanceFemaleCombatants`, enabled by default)**: Added [S2FemaleCombatantPatch.cs](Patches/S2FemaleCombatantPatch.cs) (registered in [Plugin.cs](Plugin.cs) and [ModConfiguration.cs](ModConfiguration.cs); reference in [Documentation/suikoden_2_female_combatant_stat_growth.md](Documentation/suikoden_2_female_combatant_stat_growth.md)). Adjusts `C_KOTEI_DAT.seicyo_type` for all 23 female combatants (including Mikumiku `76` and Rulodia `74`): **Nanami** `18` POW growth type 4 -> 6 and HP 3 -> 5 (on par with Riou), every woman gets +1 HP growth type (cap 8; Rulodia's type 15 untouched) and a minimum DEF growth type of 4. Already-recruited women on existing saves are self-corrected on load: stats and max HP below the new curve's expected values for their level (computed from conservative Lv 1 bases) are raised, never lowered, and extra max HP is added to current HP without a full heal. Mikumiku's curve is layered on top of `EnhanceLowTierStatGrowth` when both are enabled.
+- **Low-Tier Character Stat Growth Rebalance (`EnhanceLowTierStatGrowth`, enabled by default)**: Added [S2LowTierStatGrowthPatch.cs](Patches/S2LowTierStatGrowthPatch.cs) (registered in [Plugin.cs](Plugin.cs) and [ModConfiguration.cs](ModConfiguration.cs); research reference in [Documentation/suikoden_2_low_tier_stat_growth.md](Documentation/suikoden_2_low_tier_stat_growth.md)) — improves `C_KOTEI_DAT.seicyo_type` HP and stat growth curves for Suikoden II's 10 weakest combat characters (**Chuchara** `79`, **Tuta** `22`, **Mukumuku** `48`, **Makumaku** `75`, **Mikumiku** `76`, **Mekumeku** `77`, **Mokumoku** `78`, **Hai Yo** `66`, **Hoi** `71`, and **Gabocha** `29`), fixes Konami's vanilla Lv 80+ off-by-3 index bug for growth type `14` in `G2_LEVEL.GetParaSeicyoIndex` / `g2_para_increase` (`0x2D` -> `48`), and automatically recalculates and self-heals (`now_hp = max_hp`, plus `G2_LEVEL.UpdateMp`) already-recruited characters (`G2_cha_flag(2, id) == 1`) on existing saves without ever lowering stats boosted by Stat Stones or high RNG.
+
+---
+
+## [2026.12.10]
+
+### Battle & Combat (`[06 Battle & Combat]`)
+- **Hero True Rune Spell Unlock (`UnlockHeroRuneSpells`, off by default)**: Added [HeroRuneSpellUnlockPatch.cs](Patches/HeroRuneSpellUnlockPatch.cs) (registered in [Plugin.cs](Plugin.cs) and [ModConfiguration.cs](ModConfiguration.cs)) — GameShark-style toggle that bypasses story-progression spell gates without modifying save files:
+  - **Suikoden I**: Temporarily exposes all 4 spell slots (`mahou_kazu = 4`) on Tir's Soul Eater (`G_monsyo_c_data.monsyo_data_table[1]`) during `BattleBase.make_magic_window` and `G_cmd_c.make_magic_window`, restoring the true value in a `Finalizer` so `SaveDataManager.CopyGameWorkToSaveData` never persists the override into `config_data[3]`.
+  - **Suikoden II**: Scoped bypass of the 108-Stars Forgiver Sign flag (`event_flag[0x81]` bit 5 / `0x20`) for Riou's Bright Shield Rune (`0x0D`) during `BattleManager.GetEmblMagicNum` (`OldSrcBase.eventFlgCHK2`) and `fcommand.FCSetMonsyoCursorHD` (`GAME_WORK.eventFlgCHK`), leaving `event_flag[0x81]` untouched in save data.
+
+---
+
 ## [2026.12.02]
 
 ### Suikoden II Quality of Life (`[05 Game : Suikoden 2]`)
