@@ -48,6 +48,7 @@ public sealed class ModConfiguration
 
     // Suikoden 2 Classic UI Settings
     public ConfigEntry<bool> ClassicSaveWindow { get; private set; }
+    public ConfigEntry<bool> ClassicDefaultWindow { get; private set; }
     public ConfigEntry<bool> ShowSaveSlotPartyPortraits { get; private set; }
     public ConfigEntry<bool> ShowSaveSlotScreenshots { get; private set; }
     public ConfigEntry<string> MercFortFence { get; private set; }
@@ -213,6 +214,13 @@ public sealed class ModConfiguration
             "ClassicSaveWindow",
             true,
             "Mimics the feel of the PSX version of Save/Load window for Both Games giving the save/load window a more nostalgic feel instead of the very generic looking window"
+        );
+
+        ClassicDefaultWindow = _config.Bind(
+            "02 User Interface",
+            "ClassicDefaultWindow",
+            true,
+            "Restores each game's classic PS1 default window set non-destructively (Suikoden I: gold/green frame + dark green background; Suikoden II: wooden rounded frame). Does not modify save data."
         );
 
 

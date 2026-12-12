@@ -322,6 +322,13 @@ public class Plugin : BasePlugin
             harmony.PatchAll(typeof(DialogBoxScalePatch));
         }
 
+        // Classic PS1 Default Window Sets (S1: gold/green frame + dark green BG, S2: wooden rounded frame)
+        if (Config.ClassicDefaultWindow.Value)
+        {
+            Log.LogInfo("Patching ClassicDefaultWindowPatch...");
+            harmony.PatchAll(typeof(ClassicDefaultWindowPatch));
+        }
+
         // Apply Suikoden 1 World Map Scale Patch
         if (Config.S1ScaledDownWorldMap.Value)
         {

@@ -321,10 +321,13 @@ namespace PKCore.Patches
                         int stars = 0;
                         if (data.member_flag != null)
                         {
-                            int max = Math.Min(data.member_flag.Length - 1, 108);
-                            for (int i = 1; i <= max; i++)
+                            // Matches native Event_c.get_member_sum (0x1813D4270):
+                            // indices 0..107 (0x6C), bit 0x01 set and bit 0x02 (dead/departed) clear.
+                            int max = Math.Min(data.member_flag.Length, 108);
+                            for (int i = 0; i < max; i++)
                             {
-                                if ((data.member_flag[i] & 0x01) != 0)
+                                byte f = data.member_flag[i];
+                                if ((f & 0x01) != 0 && (f & 0x02) == 0)
                                     stars++;
                             }
                         }
@@ -345,13 +348,14 @@ namespace PKCore.Patches
                         int stars = 0;
                         if (data.chara_flag != null)
                         {
+                            // Matches native G2_SYS.Mem108Chk(1) -> G2_SYS.G2_cha_flag(2, i):
+                            // indices 1..122 excluding non-Star slots (74..84, 122), bit 0x04 set.
                             int max = Math.Min(data.chara_flag.Length, 123);
                             for (int i = 1; i < max; i++)
                             {
-                                // Skip non-Star character slots (matches G2_SYS.Mem108Chk(1))
                                 if ((i >= 74 && i <= 84) || i == 122)
                                     continue;
-                                if ((data.chara_flag[i] & 0x02) != 0)
+                                if ((data.chara_flag[i] & 0x04) != 0)
                                     stars++;
                             }
                         }

@@ -54,6 +54,7 @@ Toggleable Options (Change them via "{gameroot}\BepInEx\config\faospark.pkcore.c
 - Minimal UI
 - Enhanced Gallery UI
 - Classic-style Save Menu UI
+- Classic PS1 Default Window Sets (Suikoden I: gold/green frame + dark green background; Suikoden II: wooden rounded frame; save-safe) (Suikoden I & II) [New]
 - Disable Dialog Portrait Mask
 - Disable UITips Control Overlay [New]
 - Scaled-Down Menus and Dialog Box

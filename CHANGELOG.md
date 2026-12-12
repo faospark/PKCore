@@ -4,6 +4,18 @@ All notable changes to PKCore (formerly PKextended) are documented in this file.
 
 ---
 
+## [2026.12.12]
+
+### User Interface (`[02 User Interface]`)
+- **Save/Load Screen Star Count Accuracy ([SaveSlotPartyPortraitPatch.cs](Patches/SaveSlotPartyPortraitPatch.cs))**: Fixed `GetSaveSlotStats` for both games to match native star-count logic:
+  - **Suikoden I**: Now loops `member_flag[0..107]` (`< 0x6C`) and checks `(f & 0x01) != 0 && (f & 0x02) == 0` (matching `Event_c.get_member_sum`), instead of `1..108` without the dead/departed exclusion.
+  - **Suikoden II**: Now checks `chara_flag[i] & 0x04` (matching `G2_SYS.Mem108Chk(1)` → `G2_SYS.G2_cha_flag(2, i)`) instead of `0x02`, fixing 108-star saves showing `105/108` when characters like Nanami (`18`), Kiba (`87`), or Ridley (`117`) have `0x04` set with `0x02` cleared.
+- **Classic PS1 Default Window Sets (`ClassicDefaultWindow`, enabled by default)**: Added [ClassicDefaultWindowPatch.cs](Patches/ClassicDefaultWindowPatch.cs) (registered in [Plugin.cs](Plugin.cs) and [ModConfiguration.cs](ModConfiguration.cs)) — non-destructively restores each game's original PS1 default window set without mutating save files:
+  - **Suikoden I (`GSD1`)**: Swaps `WindowManager.WindowFrameIndexTable[0]` (`1` / `UI_Com_Frame001`) ↔ `[3]` (`11` / `UI_Com_Frame011`, classic gold/green frame) and `WindowManager.WindowColorTable[0]` (Black) ↔ `[4]` (Dark Green `RGB(0, 0.2, 0)`), and remaps `UIColorSettings.GetWindowFrameColor` (`0 ↔ 3`) and legacy `Q_window_c.WindowFrameTextureName` (`winType 0 ↔ 3`, `winNo 0 ↔ 4`).
+  - **Suikoden II (`GSD2`)**: Remaps `winType` `0 ↔ 1` (`UI_Com_Frame001` ↔ `UI_Com_Frame002`, classic wooden rounded frame) across `WindowManager.LoadWindowFrame`, `GetWindowFrameSprite`, `GetWindowPanelSprite`, `GetWindowGrayoutSprite`, `UIColorSettings.GetWindowFrameColor`, and legacy `window.WindowFrameTextureName`.
+
+---
+
 ## [2026.12.11]
 
 ### Battle & Combat (`[06 Battle & Combat]`)
