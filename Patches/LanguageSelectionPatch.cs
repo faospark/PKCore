@@ -37,7 +37,6 @@ public static class LanguageSelectionPatch
     public static int LastSelectedLanguageIndex { get; private set; } = -1;
 
     private static bool _hasLoggedInitialLanguage = false;
-    private static bool _isProbing = false;
 
     /// <summary>
     /// Known language tags recognized as delimiters or wrapper sections in override JSON files.
@@ -89,84 +88,67 @@ public static class LanguageSelectionPatch
     }
 
     /// <summary>
-    /// Probes the game's active language immediately if it has not been detected yet.
+    /// Reads the active language directly from TextMasterData.CurrentLanguage (native enum, zero string probing).
     /// </summary>
     public static void EnsureLanguageDetected()
     {
-        if (ActiveLanguageCode != "unknown" || _isProbing) return;
-        _isProbing = true;
+        SyncFromTextMasterData("TextMasterData.CurrentLanguage");
+    }
+
+    private static (string Code, string Name) MapLangEnum(TextMasterData.Lang lang) => lang switch
+    {
+        TextMasterData.Lang.Japanese => ("ja", "Japanese"),
+        TextMasterData.Lang.English => ("en", "English"),
+        TextMasterData.Lang.French => ("fr", "French"),
+        TextMasterData.Lang.Italian => ("it", "Italian"),
+        TextMasterData.Lang.German => ("de", "German"),
+        TextMasterData.Lang.Spanish => ("es", "Spanish"),
+        TextMasterData.Lang.ChineseZhHant => ("zh-TW", "Traditional Chinese"),
+        TextMasterData.Lang.ChineseZhHans => ("zh-CN", "Simplified Chinese"),
+        _ => ("unknown", "Unknown")
+    };
+
+    private static void SyncFromTextMasterData(string sourceLabel)
+    {
         try
         {
-            // Probe known title/settings text IDs directly via TextMasterData
-            string testText = TextMasterData.GetSystemText("add_message", 495);
-            if (!string.IsNullOrEmpty(testText))
+            var lang = TextMasterData.CurrentLanguage;
+            var (newCode, newName) = MapLangEnum(lang);
+            if (newCode != "unknown" && (!string.Equals(ActiveLanguageCode, newCode, StringComparison.OrdinalIgnoreCase) || !_hasLoggedInitialLanguage))
             {
-                DetectLanguageFromText(testText, "TextMasterData Early Probe [add_message:495]");
-            }
+                ActiveLanguageCode = newCode;
+                ActiveLanguageName = newName;
+                _hasLoggedInitialLanguage = true;
 
-            if (ActiveLanguageCode == "unknown")
-            {
-                string fallbackText = TextMasterData.GetSystemText("add_message", 508);
-                if (!string.IsNullOrEmpty(fallbackText))
-                {
-                    DetectLanguageFromText(fallbackText, "TextMasterData Early Probe [add_message:508]");
-                }
-            }
-
-            if (ActiveLanguageCode == "unknown")
-            {
-                string galleryText = TextMasterData.GetSystemText("add_message", 507);
-                if (!string.IsNullOrEmpty(galleryText))
-                {
-                    DetectLanguageFromText(galleryText, "TextMasterData Early Probe [add_message:507]");
-                }
+                if (Plugin.Config?.DetailedLogs?.Value == true)
+                    Plugin.Log.LogInfo($"[LanguageSelection] Active language synced via {sourceLabel}: {ActiveLanguageName} ({ActiveLanguageCode})");
+                OnLanguageDetected?.Invoke(ActiveLanguageCode, ActiveLanguageName);
             }
         }
         catch (Exception ex)
         {
-            Plugin.Log.LogWarning($"[LanguageSelection] Language probe failed: {ex.Message}");
-        }
-        finally
-        {
-            _isProbing = false;
+            Plugin.Log.LogWarning($"[LanguageSelection] Could not read TextMasterData.CurrentLanguage: {ex.Message}");
         }
     }
 
     /// <summary>
-    /// Intercept TextMasterData.GetSystemText to detect language from launcher system text entries
+    /// Hook TextMasterData.CurrentLanguage setter to immediately track language initialization and changes.
     /// </summary>
-    [HarmonyPatch(typeof(TextMasterData), nameof(TextMasterData.GetSystemText))]
+    [HarmonyPatch(typeof(TextMasterData), nameof(TextMasterData.CurrentLanguage), MethodType.Setter)]
     [HarmonyPostfix]
-    public static void GetSystemText_Postfix(string id, int index, ref string __result)
+    public static void CurrentLanguage_Set_Postfix(TextMasterData.Lang value)
     {
-        if (string.IsNullOrEmpty(__result) || _isProbing) return;
-        DetectLanguageFromText(__result, $"TextMasterData [{id}:{index}]");
+        SyncFromTextMasterData($"TextMasterData.CurrentLanguage = {value}");
     }
 
     /// <summary>
-    /// Intercept TitlePanel.SetLocalizeText when launcher UI initializes text strings
+    /// Sync on TitlePanel.SetLocalizeText as a safety net when launcher UI refreshes.
     /// </summary>
     [HarmonyPatch(typeof(TitlePanel), nameof(TitlePanel.SetLocalizeText))]
     [HarmonyPostfix]
-    public static void SetLocalizeText_Postfix(TitlePanel __instance)
+    public static void SetLocalizeText_Postfix()
     {
-        if (__instance == null || _isProbing) return;
-
-        try
-        {
-            if (__instance.langText != null && !string.IsNullOrEmpty(__instance.langText.text))
-            {
-                DetectLanguageFromText(__instance.langText.text, "TitlePanel.langText");
-            }
-            else if (__instance.langSelText != null && !string.IsNullOrEmpty(__instance.langSelText.text))
-            {
-                DetectLanguageFromText(__instance.langSelText.text, "TitlePanel.langSelText");
-            }
-        }
-        catch (Exception ex)
-        {
-            Plugin.Log.LogWarning($"[LanguageSelection] Error inspecting TitlePanel localized text: {ex.Message}");
-        }
+        SyncFromTextMasterData("TitlePanel.SetLocalizeText");
     }
 
     [HarmonyPatch(typeof(TitlePanel), nameof(TitlePanel.SelectLanguageButton))]
@@ -174,30 +156,10 @@ public static class LanguageSelectionPatch
     public static void SelectLanguageButton_Postfix(int selectNo)
     {
         LastSelectedLanguageIndex = selectNo;
-        Plugin.Log.LogInfo($"[LanguageSelection] User selected language button index: {selectNo}");
+        if (Plugin.Config?.DetailedLogs?.Value == true)
+            Plugin.Log.LogInfo($"[LanguageSelection] User selected language button index: {selectNo}");
 
-        // Map button index to language code:
-        // 0: English, 1: French, 2: German, 3: Spanish, 4: Italian, 5: Japanese, 6: Traditional Chinese, 7: Simplified Chinese, 8: Korean
-        string code = selectNo switch
-        {
-            0 => "en",
-            1 => "fr",
-            2 => "de",
-            3 => "es",
-            4 => "it",
-            5 => "ja",
-            6 => "zh-TW",
-            7 => "zh-CN",
-            8 => "ko",
-            _ => "unknown"
-        };
-
-        if (code != "unknown")
-        {
-            ActiveLanguageCode = code;
-            Plugin.Log.LogInfo($"[LanguageSelection] Language code updated via SelectLanguageButton({selectNo}): {ActiveLanguageCode}");
-        }
-
+        SyncFromTextMasterData($"TitlePanel.SelectLanguageButton({selectNo})");
         OnLanguageSelected?.Invoke(selectNo);
     }
 
@@ -206,28 +168,10 @@ public static class LanguageSelectionPatch
     public static void SelectLanguageName_Postfix(byte selectNo)
     {
         LastSelectedLanguageIndex = selectNo;
-        Plugin.Log.LogInfo($"[LanguageSelection] User confirmed language name byte: {selectNo}");
+        if (Plugin.Config?.DetailedLogs?.Value == true)
+            Plugin.Log.LogInfo($"[LanguageSelection] User confirmed language name byte: {selectNo}");
 
-        string code = selectNo switch
-        {
-            0 => "en",
-            1 => "fr",
-            2 => "de",
-            3 => "es",
-            4 => "it",
-            5 => "ja",
-            6 => "zh-TW",
-            7 => "zh-CN",
-            8 => "ko",
-            _ => "unknown"
-        };
-
-        if (code != "unknown")
-        {
-            ActiveLanguageCode = code;
-            Plugin.Log.LogInfo($"[LanguageSelection] Language code updated via SelectLanguageName({selectNo}): {ActiveLanguageCode}");
-        }
-
+        SyncFromTextMasterData($"TitlePanel.SelectLanguageName({selectNo})");
         OnLanguageSelected?.Invoke(selectNo);
     }
 
@@ -235,74 +179,9 @@ public static class LanguageSelectionPatch
     [HarmonyPostfix]
     public static void ShowScreen_Postfix(TitlePanel.ScreenType screenType)
     {
-        if (screenType == TitlePanel.ScreenType.LangageSelect)
+        if (screenType == TitlePanel.ScreenType.LangageSelect && Plugin.Config?.DetailedLogs?.Value == true)
         {
             Plugin.Log.LogInfo("[LanguageSelection] Language selection screen opened.");
-        }
-    }
-
-    private static void DetectLanguageFromText(string text, string sourceLabel)
-    {
-        if (string.IsNullOrEmpty(text)) return;
-
-        string newCode = "unknown";
-        string newName = "Unknown";
-
-        if (text.Contains("語言") || text.Contains("繁體") || text.Contains("畫廊"))
-        {
-            newCode = "zh-TW";
-            newName = "Traditional Chinese";
-        }
-        else if (text.Contains("语言") || text.Contains("简体") || text.Contains("画廊"))
-        {
-            newCode = "zh-CN";
-            newName = "Simplified Chinese";
-        }
-        else if (text.Contains("言語") || text.Contains("日本語") || text.Contains("ギャラリー"))
-        {
-            newCode = "ja";
-            newName = "Japanese";
-        }
-        else if (text.Contains("Sprachauswahl") || text.Contains("Einstellungen") || text.Contains("Galerie") || text.Contains("Sprache") || text.Contains("Deutsch"))
-        {
-            newCode = "de";
-            newName = "German";
-        }
-        else if (text.Contains("Idioma") || text.Contains("Ajustes") || text.Contains("Galería") || text.Contains("Español") || text.Contains("Confirma el idioma"))
-        {
-            newCode = "es";
-            newName = "Spanish";
-        }
-        else if (text.Contains("Langue") || text.Contains("Paramètres") || text.Contains("Français") || text.Contains("Confirmez la langue"))
-        {
-            newCode = "fr";
-            newName = "French";
-        }
-        else if (text.Contains("Lingua") || text.Contains("Impostazioni") || text.Contains("Galleria") || text.Contains("Italiano") || text.Contains("Conferma la lingua"))
-        {
-            newCode = "it";
-            newName = "Italian";
-        }
-        else if (text.Contains("언어") || text.Contains("한국어") || text.Contains("갤러리") || text.Contains("설정"))
-        {
-            newCode = "ko";
-            newName = "Korean";
-        }
-        else if (text.Contains("Language Settings") || text.Contains("English") || text.Contains("Settings") || text.Contains("Gallery") || text.Contains("Game Options"))
-        {
-            newCode = "en";
-            newName = "English";
-        }
-
-        if (newCode != "unknown" && (!string.Equals(ActiveLanguageCode, newCode, StringComparison.OrdinalIgnoreCase) || !_hasLoggedInitialLanguage))
-        {
-            ActiveLanguageCode = newCode;
-            ActiveLanguageName = newName;
-            _hasLoggedInitialLanguage = true;
-
-            if (Plugin.Config.DetailedLogs.Value)
-                Plugin.Log.LogInfo($"[LanguageSelection] Active launcher language detected via {sourceLabel}: {ActiveLanguageName} ({ActiveLanguageCode}) [Text: \"{text}\"]");
-            OnLanguageDetected?.Invoke(ActiveLanguageCode, ActiveLanguageName);
         }
     }
 }

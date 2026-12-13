@@ -63,19 +63,19 @@ Five gameplay/balance patches currently run periodic `Update()` loops (0.5s–3.
 
 ## 3. Replace Legacy Workarounds & Runtime Reflection with Typed Native Hooks
 
-- [ ] **[LanguageSelectionPatch.cs](../Patches/LanguageSelectionPatch.cs)**
+- [x] **[LanguageSelectionPatch.cs](../Patches/LanguageSelectionPatch.cs)**
   - **Current behavior**: Probes localized strings (`add_message:495`, `508`, `507`) and guesses the active language by text pattern matching.
   - **Improvement**: Use `TextMasterData.CurrentLanguage` directly as the single source of truth (already proven in `S2NewGamePlusPatch.cs`) and hook its change method directly.
 
-- [ ] **[WarAbilityPatch.cs](../Patches/WarAbilityPatch.cs)**
+- [x] **[WarAbilityPatch.cs](../Patches/WarAbilityPatch.cs)**
   - **Current behavior**: Marked `(Experimental)`, uses `FindTypeInAssemblies` + `AccessTools` runtime reflection, and hooks `WarChapter.Update` (per-frame).
   - **Improvement**: Switch to statically typed `extern alias GSD2;` references and hook the exact war-battle unit/table initialization method once per battle (verified via `sym.bat` / `disasm.bat`).
 
-- [ ] **[S2CustomObjectInsertionPatch.cs](../Patches/S2CustomObjectInsertionPatch.cs)**
+- [x] **[S2CustomObjectInsertionPatch.cs](../Patches/S2CustomObjectInsertionPatch.cs)**
   - **Current behavior**: Uses ~12 runtime reflection calls (`GetProperty`, `GetMethod`, `GetField`) to manipulate `MapBGManagerHD` (`sprites`, `eventObjects`, `HDScale`, `Pointer`).
   - **Improvement**: Replace reflection with direct typed `GSD2::` IL2CPP property/method access for better performance and compile-time safety.
 
-- [ ] **[EnableDebugMenu2.cs](../Patches/EnableDebugMenu2.cs)**
+- [x] **[EnableDebugMenu2.cs](../Patches/EnableDebugMenu2.cs)**
   - **Current behavior**: Traverses `UI_Root` on scene load trying to `SetActive(true)` on a `DebugMenu2` GameObject.
   - **Improvement**: Inspect native debug menu controllers in `GSD1`/`GSD2` via `sym.bat` / `disasm.bat` to see if `DebugMenu2` is gated by a code flag that can be cleanly toggled, or retire the patch if superseded by the ImGui overlay.
 
@@ -83,9 +83,9 @@ Five gameplay/balance patches currently run periodic `Update()` loops (0.5s–3.
 
 ## 4. Codebase Hygiene & Unfinished Stubs
 
-- [ ] **[RestoreBaseWindow.cs](../Patches/RestoreBaseWindow.cs)** — 0-byte empty file; remove from `Patches/`.
-- [ ] **[CustomTexturePatch.cs](../Patches/CustomTexturePatch.cs)** — Review remaining `TODO` stubs (`PreloadSavePointSprites`, `SpriteAtlasCache.Clear()`).
-- [ ] **[SavePointMonitor.cs](../Patches/SavePointMonitor.cs)** — Evaluate whether the per-frame `LateUpdate()` Animator-fighting fallback is still needed now that in-place texture replacement works on `t_obj_savePoint_ball`.
+- [x] **[RestoreBaseWindow.cs](../Patches/RestoreBaseWindow.cs)** — 0-byte empty file; remove from `Patches/`.
+- [x] **[CustomTexturePatch.cs](../Patches/CustomTexturePatch.cs)** — Review remaining `TODO` stubs (`PreloadSavePointSprites`, `SpriteAtlasCache.Clear()`).
+- [x] **[SavePointMonitor.cs](../Patches/SavePointMonitor.cs)** — Evaluate whether the per-frame `LateUpdate()` Animator-fighting fallback is still needed now that in-place texture replacement works on `t_obj_savePoint_ball`.
 
 ---
 

@@ -1,3 +1,5 @@
+extern alias GSD2;
+
 using BepInEx;
 using BepInEx.Logging;
 using HarmonyLib;
@@ -8,7 +10,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using UnityEngine.SceneManagement;
 
 namespace PKCore.Patches
@@ -17,12 +18,12 @@ namespace PKCore.Patches
     /// Patches war battle character abilities.
     /// Only active in Suikoden 2 (GSD2).
     /// </summary>
+    [HarmonyPatch]
     public class WarAbilityPatch
     {
         private static ManualLogSource Logger;
         private static bool isPatched = false;
         private static WarAbilityConfig Config;
-        private static bool hasModifiedThisBattle = false;
 
         // Configuration loaded from JSON file
         private static Dictionary<int, CharacterAbilityConfig> CharacterConfigs = new();
@@ -114,63 +115,14 @@ namespace PKCore.Patches
             try
             {
                 var harmony = new Harmony("faospark.pkcore.warability");
-                
-                // Manual patching to avoid HarmonyX assembly scanning warnings
-                
-                // 1. Patch WarChapter.Update
-                var warChapterType = FindTypeInAssemblies("WarChapter", new[] { "GSD2", "GSD1", "Assembly-CSharp" });
-                
-                if (warChapterType != null)
-                {
-                    var originalUpdate = AccessTools.Method(warChapterType, "Update");
-                    var postfixUpdate = AccessTools.Method(typeof(WarAbilityPatch), nameof(AfterWarChapterUpdate));
-                    
-                    if (originalUpdate != null && postfixUpdate != null)
-                    {
-                        harmony.Patch(originalUpdate, postfix: new HarmonyMethod(postfixUpdate));
-                    }
-                    else
-                    {
-                        Logger.LogWarning("[WarAbilityPatch] Could not find WarChapter.Update or patch method");
-                    }
-                }
-                else
-                {
-                    Logger.LogWarning("[WarAbilityPatch] Could not find type WarChapter");
-                }
-
-                // 2. Patch w_chara.charaInit
-                var charaInitMethod = AccessTools.Method(typeof(w_chara), nameof(w_chara.charaInit));
-                var postfixCharaInit = AccessTools.Method(typeof(WarAbilityPatch), nameof(AfterCharaInit));
-
-                if (charaInitMethod != null && postfixCharaInit != null)
-                {
-                    harmony.Patch(charaInitMethod, postfix: new HarmonyMethod(postfixCharaInit));
-                }
-                else
-                {
-                    Logger.LogWarning("[WarAbilityPatch] Could not find w_chara.charaInit or patch method");
-                }
-
-                // 3. Patch Butai.InitButai (Apple's Formation Menu in HQ)
-                var initButaiMethod = AccessTools.Method(typeof(Butai), nameof(Butai.InitButai));
-                var prefixInitButai = AccessTools.Method(typeof(WarAbilityPatch), nameof(BeforeInitButai));
-
-                if (initButaiMethod != null && prefixInitButai != null)
-                {
-                    harmony.Patch(initButaiMethod, prefix: new HarmonyMethod(prefixInitButai));
-                }
-                else
-                {
-                    Logger.LogWarning("[WarAbilityPatch] Could not find Butai.InitButai or patch method");
-                }
+                harmony.PatchAll(typeof(WarAbilityPatch));
 
                 // Immediately synchronize Butai roster table on GSD2 load
                 ModifyAllButaiCharacters();
-                
+
                 isPatched = true;
                 if (Plugin.Config.DetailedLogs.Value)
-                    Logger.LogInfo("[WarAbilityPatch] Applied successfully for GSD2");
+                    Logger.LogInfo("[WarAbilityPatch] Applied typed GSD2 war hooks successfully (zero reflection, zero Update polling).");
             }
             catch (Exception ex)
             {
@@ -179,28 +131,21 @@ namespace PKCore.Patches
         }
 
         /// <summary>
-        /// Patch WarChapter.Update - called every frame during war battle
+        /// Harmony postfix for WarChapter.Start - applies war abilities once when a war battle starts
+        /// (replaces per-frame WarChapter.Update hook).
         /// </summary>
-        public static void AfterWarChapterUpdate(int __result)
+        [HarmonyPatch(typeof(GSD2::WarChapter), nameof(GSD2::WarChapter.Start))]
+        [HarmonyPostfix]
+        public static void AfterWarChapterStart()
         {
-            // If result != 0, battle is ending/ended
-            if (__result != 0)
-            {
-                hasModifiedThisBattle = false;
-                return;
-            }
-            
-            // Battle is active, modify abilities on first frame
-            if (!hasModifiedThisBattle)
-            {
-                hasModifiedThisBattle = true;
-                ModifyAllWarCharacters();
-            }
+            ModifyAllWarCharacters();
         }
-        
+
         /// <summary>
         /// Harmony postfix for w_chara.charaInit - called when war characters are initialized
         /// </summary>
+        [HarmonyPatch(typeof(GSD2::w_chara), nameof(GSD2::w_chara.charaInit))]
+        [HarmonyPostfix]
         public static void AfterCharaInit()
         {
             ModifyAllWarCharacters();
@@ -209,6 +154,8 @@ namespace PKCore.Patches
         /// <summary>
         /// Harmony prefix for Butai.InitButai - called when opening Apple's formation roster menu in HQ
         /// </summary>
+        [HarmonyPatch(typeof(GSD2::Butai), nameof(GSD2::Butai.InitButai))]
+        [HarmonyPrefix]
         public static void BeforeInitButai()
         {
             ModifyAllButaiCharacters();
@@ -423,21 +370,6 @@ namespace PKCore.Patches
                 kaisuArray[abilitySlot] = DEFAULT_USES;
                 kaisuMaxArray[abilitySlot] = DEFAULT_USES;
             }
-        }
-
-        private static Type FindTypeInAssemblies(string typeName, string[] assemblyNames)
-        {
-            var assemblies = AppDomain.CurrentDomain.GetAssemblies();
-            foreach (var assembly in assemblies)
-            {
-                var name = assembly.GetName().Name;
-                if (assemblyNames.Contains(name))
-                {
-                    var type = assembly.GetType(typeName);
-                    if (type != null) return type;
-                }
-            }
-            return null;
         }
 
         private static string FormatAbilities(Il2CppStructArray<war_data_h.tagSPECIAL_ABILITY> abilities)

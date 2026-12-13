@@ -19,6 +19,97 @@ public partial class CustomTexturePatch
         "black", "blue", "cyan", "green", "navy", "pink", "purple", "red", "white", "yellow"
     };
 
+    private static readonly (string DisplayName, string ConfigValue)[] SavePointColorOptions =
+    {
+        ("Default", "default"),
+        ("Black", "black"),
+        ("Blue", "blue"),
+        ("Cyan", "cyan"),
+        ("Green", "green"),
+        ("Navy", "navy"),
+        ("Pink", "pink"),
+        ("Purple", "purple"),
+        ("Red", "red"),
+        ("White", "white"),
+        ("Yellow", "yellow"),
+        ("Random", "random"),
+    };
+
+    public static int SavePointColorOptionCount => SavePointColorOptions.Length;
+
+    public static string GetSavePointColorDisplayName(int index)
+    {
+        if (index < 0 || index >= SavePointColorOptions.Length)
+            return SavePointColorOptions[0].DisplayName;
+        return SavePointColorOptions[index].DisplayName;
+    }
+
+    public static int GetCurrentSavePointColorIndex()
+    {
+        string configured = Plugin.Config.SavePointColor.Value?.Trim();
+        if (string.IsNullOrEmpty(configured))
+            return 0;
+
+        if (configured.Equals("dark", StringComparison.OrdinalIgnoreCase))
+            configured = "black";
+
+        for (int i = 0; i < SavePointColorOptions.Length; i++)
+        {
+            if (SavePointColorOptions[i].ConfigValue.Equals(configured, StringComparison.OrdinalIgnoreCase))
+                return i;
+        }
+
+        return 0;
+    }
+
+    /// <summary>
+    /// Updates SavePointColor config, saves it, and clears save point caches so the new color applies cleanly.
+    /// </summary>
+    public static void ApplySavePointColorByIndex(int index)
+    {
+        if (index < 0 || index >= SavePointColorOptions.Length)
+            return;
+
+        var option = SavePointColorOptions[index];
+        Plugin.Config.SavePointColor.Value = option.ConfigValue;
+
+        try
+        {
+            Plugin.Config.SavePointColor.ConfigFile.Save();
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogWarning($"[SavePoint Color] Failed to save config: {ex.Message}");
+        }
+
+        _activeSavePointColorVariant = null;
+        _loggedSavePointColor = false;
+        ClearSavePointVariantCaches();
+
+        if (option.ConfigValue.Equals("random", StringComparison.OrdinalIgnoreCase))
+        {
+            SelectRandomSavePointColor();
+        }
+
+        // Re-enable any active SavePointSpriteMonitor in the current scene so nearby orbs update on resume
+        try
+        {
+            bool useCustom = !option.ConfigValue.Equals("default", StringComparison.OrdinalIgnoreCase);
+            var monitors = UnityEngine.Object.FindObjectsOfType<SavePointSpriteMonitor>(true);
+            foreach (var monitor in monitors)
+            {
+                if (monitor != null)
+                    monitor.enabled = useCustom;
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogWarning($"[SavePoint Color] Error refreshing save point monitors: {ex.Message}");
+        }
+
+        Plugin.Log.LogInfo($"[SavePoint Color] Switched to: {option.DisplayName}");
+    }
+
     /// <summary>
     /// Returns the currently active save point color variant.
     /// In Random mode this value is selected per room/scene entry.

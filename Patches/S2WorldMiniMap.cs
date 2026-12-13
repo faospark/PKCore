@@ -134,17 +134,25 @@ public class SuikozuPatch
 public class SuikozuTextureEnforcer : MonoBehaviour
 {
     private string _targetTextureName;
-    private float _checkInterval = 0.5f; // Check every 0.5 seconds
+    private MeshRenderer _cachedRenderer;
+    private float _checkInterval = 0.5f;
     private float _timeSinceLastCheck = 0f;
     private bool _isLocked = false;
 
     public void Initialize(string targetName)
     {
         _targetTextureName = targetName;
+        _cachedRenderer = null;
+        enabled = true;
         if (!string.IsNullOrEmpty(_targetTextureName))
         {
             _isLocked = true;
             _timeSinceLastCheck = _checkInterval; // Trigger immediate check next update
+        }
+        else
+        {
+            _isLocked = false;
+            _timeSinceLastCheck = _checkInterval;
         }
     }
 
@@ -154,24 +162,33 @@ public class SuikozuTextureEnforcer : MonoBehaviour
         if (_timeSinceLastCheck < _checkInterval) return;
         _timeSinceLastCheck = 0f;
 
-        var renderer = GetComponent<MeshRenderer>();
-        if (renderer == null) renderer = GetComponentInChildren<MeshRenderer>();
-        if (renderer == null) return;
+        if (_cachedRenderer == null)
+        {
+            _cachedRenderer = GetComponent<MeshRenderer>() ?? GetComponentInChildren<MeshRenderer>();
+            if (_cachedRenderer == null) return;
+        }
 
         // Auto-Detection Phase
         if (!_isLocked)
         {
-            if (renderer.material != null && renderer.material.mainTexture != null)
+            if (_cachedRenderer.material != null && _cachedRenderer.material.mainTexture != null)
             {
-                string texName = renderer.material.mainTexture.name;
+                string texName = _cachedRenderer.material.mainTexture.name;
                 if (!string.IsNullOrEmpty(texName) && texName.StartsWith("suikozu_", System.StringComparison.OrdinalIgnoreCase))
                 {
                     if (Plugin.Config.DetailedLogs.Value)
                         Plugin.Log.LogInfo($"[SuikozuEnforcer] Auto-Detected Game Map: {texName}");
                     _targetTextureName = texName;
                     _isLocked = true;
-                    // Immediately fix it
-                    ForceAssign(renderer);
+
+                    // If no custom texture exists for this map, stop polling
+                    if (!CustomTexturePatch.HasCustomTexture(_targetTextureName))
+                    {
+                        enabled = false;
+                        return;
+                    }
+
+                    ForceAssign(_cachedRenderer);
                 }
             }
             return;
@@ -180,45 +197,42 @@ public class SuikozuTextureEnforcer : MonoBehaviour
         // Enforcement Phase
         if (string.IsNullOrEmpty(_targetTextureName)) return;
 
-        // Check if fix needed
+        if (!CustomTexturePatch.HasCustomTexture(_targetTextureName))
+        {
+            enabled = false;
+            return;
+        }
+
         bool needsFix = false;
-        
-        if (renderer.material == null || renderer.material.mainTexture == null)
+
+        if (_cachedRenderer.material == null || _cachedRenderer.material.mainTexture == null)
         {
             needsFix = true;
         }
-        else
+        else if (_cachedRenderer.material.mainTexture.name != _targetTextureName)
         {
-            // Check name matching
-            // If the game swapped it back to original (non-custom), usually the name stays same in Unity?
-            // Actually, we need to check if it's OUR custom texture (Wrap Mode is a good proxy)
-            
-            if (renderer.material.mainTexture.name != _targetTextureName)
+            if (_cachedRenderer.material.mainTexture.name.StartsWith("suikozu_", System.StringComparison.OrdinalIgnoreCase))
             {
-                    // Name mismatch?
-                    // If it's another suikozu_XX, maybe the game switched maps? Update target?
-                    if (renderer.material.mainTexture.name.StartsWith("suikozu_", System.StringComparison.OrdinalIgnoreCase))
-                    {
-                        Plugin.Log.LogInfo($"[SuikozuEnforcer] Map switched from {_targetTextureName} to {renderer.material.mainTexture.name}. Updating target.");
-                        _targetTextureName = renderer.material.mainTexture.name;
-                        ForceAssign(renderer);
-                        return;
-                    }
-                    needsFix = true;
+                Plugin.Log.LogInfo($"[SuikozuEnforcer] Map switched from {_targetTextureName} to {_cachedRenderer.material.mainTexture.name}. Updating target.");
+                _targetTextureName = _cachedRenderer.material.mainTexture.name;
+                if (!CustomTexturePatch.HasCustomTexture(_targetTextureName))
+                {
+                    enabled = false;
+                    return;
+                }
+                ForceAssign(_cachedRenderer);
+                return;
             }
-            else if (renderer.material.mainTexture.wrapMode != TextureWrapMode.Repeat)
-            {
-                    // Texture matches name, but WrapMode implies it's the original asset (Clamp)
-                    // or we haven't touched it yet.
-                    needsFix = true; 
-            }
+            needsFix = true;
+        }
+        else if (_cachedRenderer.material.mainTexture.wrapMode != TextureWrapMode.Repeat)
+        {
+            needsFix = true;
         }
 
         if (needsFix)
         {
-             // We do check every interval anyway, but let's force log
-             // Plugin.Log.LogInfo($"[SuikozuEnforcer] Enforcing {_targetTextureName}...");
-             ForceAssign(renderer);
+            ForceAssign(_cachedRenderer);
         }
     }
 

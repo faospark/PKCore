@@ -140,6 +140,7 @@ public sealed class ModConfiguration
 
     // EXPERIMENTAL FEATURES (at end of config file)
     public ConfigEntry<bool> EnableDebugMenu2 { get; private set; }
+    public ConfigEntry<bool> EnableLiveMiniMap { get; private set; }
 
     // Hidden internal settings - not exposed in config file at all
     // These are hardcoded to false and cannot be changed by users
@@ -825,6 +826,13 @@ public sealed class ModConfiguration
             "EnableDebugMenu2",
             false,
             "[EXPERIMENTAL] Enable the DebugMenu2 object which is normally disabled in the game. This may provide access to developer debug features."
+        );
+
+        EnableLiveMiniMap = _config.Bind(
+            "zz - Experimental",
+            "EnableLiveMiniMap",
+            true,
+            "[EXPERIMENTAL] Display a live interactive corner minimap in towns and dungeons (both Suikoden I & II) using the game's preloaded minimap art. Automatically hides during battles, cutscenes, menus, and when the full Square map is open."
         );
 
         // ========================================

@@ -1,6 +1,7 @@
 using System;
 using HarmonyLib;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace PKCore.Patches;
 
@@ -8,6 +9,8 @@ namespace PKCore.Patches;
 /// Scales world camera rendering via an offscreen RenderTexture while keeping the
 /// swapchain/backbuffer and all UI (ScreenSpaceOverlay canvases and UI cameras)
 /// at 100% native resolution.
+/// Uses a native Unity CommandBuffer on a lightweight blit camera (zero IL2CPP
+/// render callbacks) so it works identically in both Suikoden I and Suikoden II.
 /// Supports both downscaling (&lt; 1.0x) and supersampling (&gt; 1.0x).
 /// </summary>
 public class ResolutionPatch
@@ -17,16 +20,14 @@ public class ResolutionPatch
 
     private static bool _enabled = false;
     private static float _resolutionScale = 1.0f;
-    private static bool _callbacksRegistered = false;
     private static bool _loggedFirstRedirect = false;
 
     private static RenderTexture _worldRT;
     private static int _worldRtWidth;
     private static int _worldRtHeight;
-    private static bool _worldRtHdr;
 
     private static Camera _blitCamera;
-    private static bool _renderedWorldThisFrame;
+    private static CommandBuffer _blitCmd;
 
     public static bool IsEnabled => _enabled;
 
@@ -38,7 +39,6 @@ public class ResolutionPatch
         if (!_enabled)
             return;
 
-        RegisterCameraCallbacks();
         EnsureBlitCamera();
 
         Plugin.Log.LogInfo($"[ResolutionScale] Enabled world-only render scaling at {_resolutionScale:F2}x (UI stays at native resolution)");
@@ -68,7 +68,6 @@ public class ResolutionPatch
         {
             if (_blitCamera != null && _blitCamera.enabled)
                 _blitCamera.enabled = false;
-            _renderedWorldThisFrame = false;
             return;
         }
 
@@ -76,7 +75,6 @@ public class ResolutionPatch
         float maxWorldDepth = float.MinValue;
         float minUiDepth = float.MaxValue;
         bool hasUiCamera = false;
-        bool anyWorldHdr = false;
 
         for (int i = 0; i < cameras.Length; i++)
         {
@@ -100,8 +98,6 @@ public class ResolutionPatch
                 worldCount++;
                 if (cam.depth > maxWorldDepth)
                     maxWorldDepth = cam.depth;
-                if (cam.allowHDR)
-                    anyWorldHdr = true;
             }
         }
 
@@ -109,13 +105,12 @@ public class ResolutionPatch
         {
             if (_blitCamera != null && _blitCamera.enabled)
                 _blitCamera.enabled = false;
-            _renderedWorldThisFrame = false;
             return;
         }
 
         int targetW = Mathf.Max(1, Mathf.RoundToInt(screenW * _resolutionScale));
         int targetH = Mathf.Max(1, Mathf.RoundToInt(screenH * _resolutionScale));
-        EnsureWorldRenderTexture(targetW, targetH, anyWorldHdr);
+        EnsureWorldRenderTexture(targetW, targetH);
 
         if (_worldRT == null)
             return;
@@ -132,7 +127,7 @@ public class ResolutionPatch
 
                 if (!_loggedFirstRedirect || Plugin.Config.DetailedLogs.Value)
                 {
-                    Plugin.Log.LogInfo($"[ResolutionScale] Redirected world camera '{cam.name}' (depth {cam.depth}) -> {_worldRtWidth}x{_worldRtHeight} RT (native {screenW}x{screenH})");
+                    Plugin.Log.LogInfo($"[ResolutionScale] Redirected world camera '{cam.name}' (depth {cam.depth}, mask 0x{cam.cullingMask:X}, clear {cam.clearFlags}) -> {_worldRtWidth}x{_worldRtHeight} RT (native {screenW}x{screenH})");
                     _loggedFirstRedirect = true;
                 }
             }
@@ -148,16 +143,6 @@ public class ResolutionPatch
             if (!_blitCamera.enabled)
                 _blitCamera.enabled = true;
         }
-    }
-
-    private static void RegisterCameraCallbacks()
-    {
-        if (_callbacksRegistered)
-            return;
-
-        Camera.onPreCull += (Camera.CameraCallback)OnCameraPreCull;
-        Camera.onPostRender += (Camera.CameraCallback)OnCameraPostRender;
-        _callbacksRegistered = true;
     }
 
     private static void EnsureBlitCamera()
@@ -178,20 +163,42 @@ public class ResolutionPatch
         _blitCamera.allowMSAA = false;
         _blitCamera.depth = 50f;
         _blitCamera.enabled = false;
+
+        _blitCmd = new CommandBuffer();
+        _blitCmd.name = "PKCore_BlitWorldToBackbuffer";
+        _blitCamera.AddCommandBuffer(CameraEvent.AfterEverything, _blitCmd);
+
+        if (_worldRT != null && _worldRT.IsCreated())
+        {
+            RebuildBlitCommandBuffer();
+        }
     }
 
-    private static void EnsureWorldRenderTexture(int width, int height, bool useHdr)
+    private static void RebuildBlitCommandBuffer()
+    {
+        if (_blitCmd == null)
+            return;
+
+        _blitCmd.Clear();
+        if (_worldRT != null && _worldRT.IsCreated())
+        {
+            _blitCmd.Blit(_worldRT, new RenderTargetIdentifier(BuiltinRenderTextureType.CameraTarget));
+        }
+    }
+
+    private static void EnsureWorldRenderTexture(int width, int height)
     {
         if (_worldRT != null && _worldRT.IsCreated() &&
-            _worldRtWidth == width && _worldRtHeight == height && _worldRtHdr == useHdr)
+            _worldRtWidth == width && _worldRtHeight == height)
         {
             return;
         }
 
         ReleaseWorldRenderTexture();
 
-        var format = useHdr ? RenderTextureFormat.DefaultHDR : RenderTextureFormat.ARGB32;
-        var rt = new RenderTexture(width, height, 24, format);
+        // Use ARGB32 to match the SDR backbuffer; PostProcessLayer still runs its internal
+        // HDR pipeline and outputs tone-mapped SDR into targetTexture.
+        var rt = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32);
         rt.name = "PKCore_WorldScaleRT";
         rt.filterMode = FilterMode.Bilinear;
         rt.wrapMode = TextureWrapMode.Clamp;
@@ -202,16 +209,20 @@ public class ResolutionPatch
         _worldRT = rt;
         _worldRtWidth = width;
         _worldRtHeight = height;
-        _worldRtHdr = useHdr;
+
+        RebuildBlitCommandBuffer();
 
         if (Plugin.Config.DetailedLogs.Value)
         {
-            Plugin.Log.LogInfo($"[ResolutionScale] Allocated world RenderTexture {width}x{height} (HDR={useHdr})");
+            Plugin.Log.LogInfo($"[ResolutionScale] Allocated world RenderTexture {width}x{height} (ARGB32)");
         }
     }
 
     private static void ReleaseWorldRenderTexture()
     {
+        if (_blitCmd != null)
+            _blitCmd.Clear();
+
         if (_worldRT == null)
             return;
 
@@ -265,38 +276,6 @@ public class ResolutionPatch
             return false;
 
         return true;
-    }
-
-    private static void OnCameraPreCull(Camera cam)
-    {
-        if (!_enabled || cam == null || cam == _blitCamera)
-            return;
-
-        if (_worldRT != null && _worldRT.IsCreated() && IsWorldCamera(cam) && cam.targetTexture == null)
-        {
-            cam.targetTexture = _worldRT;
-        }
-    }
-
-    private static void OnCameraPostRender(Camera cam)
-    {
-        if (!_enabled || cam == null)
-            return;
-
-        if (cam == _blitCamera)
-        {
-            if (_renderedWorldThisFrame && _worldRT != null && _worldRT.IsCreated())
-            {
-                Graphics.Blit(_worldRT, (RenderTexture)null);
-                _renderedWorldThisFrame = false;
-            }
-            return;
-        }
-
-        if (_worldRT != null && cam.targetTexture == _worldRT)
-        {
-            _renderedWorldThisFrame = true;
-        }
     }
 
     // Compensate WorldToScreenPoint for cameras rendering to the scaled RenderTexture

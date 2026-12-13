@@ -1,3 +1,4 @@
+extern alias GSD2;
 using HarmonyLib;
 using UnityEngine;
 using System;
@@ -5,9 +6,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using System.Linq;
-using System.Reflection;
-using Il2CppInterop.Runtime;
-using Il2CppInterop.Runtime.Injection;
 using PKCore.Models;
 using BepInEx;
 
@@ -23,7 +21,7 @@ public class S2CustomObjectInsertionPatch
     private static bool _configLoaded = false;
 
     // Cache for the current MapBGManagerHD instance
-    private static object _currentMapBGManager = null;
+    private static MapBGManagerHD _currentMapBGManager = null;
 
     // Path to the JSON file - trying multiple locations
     private static string GetConfigPath()
@@ -62,11 +60,12 @@ public class S2CustomObjectInsertionPatch
         // Apply patches
         harmony.PatchAll(typeof(S2CustomObjectRefleshPatch));
         harmony.PatchAll(typeof(S2CustomObjectSetMapPatch));
+        harmony.PatchAll(typeof(S2CustomObjectInitPatch));
         harmony.PatchAll(typeof(S2CustomObjectEventInitPatch));
     }
 
     // Called by MapBGManagerHDSetMapPostfix to cache the instance
-    internal static void SetMapBGManagerInstance(object instance)
+    internal static void SetMapBGManagerInstance(MapBGManagerHD instance)
     {
         _currentMapBGManager = instance;
     }
@@ -202,12 +201,21 @@ public class S2CustomObjectInsertionPatch
                 if (!_configLoaded) return;
             }
 
-            string mapId = sceneRoot.name.Replace("(Clone)", "");
+            string mapId = sceneRoot.name.Replace("(Clone)", "").Trim();
 
             if (!_loadedObjects.ContainsKey(mapId))
             {
-                // No objects for this map
-                return;
+                // Fallback to MACHICON CurrentMapId in case sceneRoot.name has a suffix/prefix
+                string currentMapId = MACHICON_OnMapInitPatch.CurrentMapId;
+                if (!string.IsNullOrEmpty(currentMapId) && _loadedObjects.ContainsKey(currentMapId))
+                {
+                    mapId = currentMapId;
+                }
+                else
+                {
+                    // No objects for this map
+                    return;
+                }
             }
 
             if (Plugin.Config.DetailedLogs.Value)
@@ -230,30 +238,19 @@ public class S2CustomObjectInsertionPatch
 
             Transform customFolder = customGroup.transform;
 
-            // Try to find the MapBGManagerHD directly from the scene root's parent
-            object activeManager = _currentMapBGManager;
+            // Use cached MapBGManagerHD or resolve directly via typed FindObjectOfType
+            MapBGManagerHD activeManager = _currentMapBGManager;
             if (activeManager == null)
             {
-                var managerType = FindMapBGManagerType();
-                if (managerType != null)
+                activeManager = UnityEngine.Object.FindObjectOfType<MapBGManagerHD>();
+                if (activeManager != null)
                 {
-                    var il2cppType = Il2CppType.From(managerType);
-                    var comp = UnityEngine.Object.FindObjectOfType(il2cppType);
-                    if (comp != null)
-                    {
-                        var ptrProperty = comp.GetType().GetProperty("Pointer");
-                        if (ptrProperty != null)
-                        {
-                            var ptr = (IntPtr)ptrProperty.GetValue(comp);
-                            activeManager = System.Activator.CreateInstance(managerType, ptr);
-                            if (Plugin.Config.DetailedLogs.Value)
-                                Plugin.Log.LogInfo($"[Custom Objects] Extracted MapBGManagerHD using FindObjectOfType");
-                        }
-                    }
-                    else
-                    {
-                        Plugin.Log.LogWarning($"[Custom Objects] Failed to find MapBGManagerHD in the scene!");
-                    }
+                    if (Plugin.Config.DetailedLogs.Value)
+                        Plugin.Log.LogInfo("[Custom Objects] Resolved MapBGManagerHD directly via FindObjectOfType<MapBGManagerHD>");
+                }
+                else
+                {
+                    Plugin.Log.LogWarning("[Custom Objects] Failed to find MapBGManagerHD in the scene!");
                 }
             }
 
@@ -302,7 +299,7 @@ public class S2CustomObjectInsertionPatch
         return null;
     }
 
-    private static void CreateCustomObjectsForMap(string mapId, Transform objectFolder, object mapBGManager)
+    private static void CreateCustomObjectsForMap(string mapId, Transform objectFolder, MapBGManagerHD mapBGManager)
     {
         List<DiscoveredObject> objects = _loadedObjects[mapId];
         if (Plugin.Config.DetailedLogs.Value)
@@ -378,6 +375,10 @@ public class S2CustomObjectInsertionPatch
                     obj.transform.localPosition = new Vector3(position.x, position.y, yBasedZ);
                     obj.transform.localScale = scale;
                     obj.transform.localRotation = rotation;
+
+                    var srCheck = obj.GetComponent<SpriteRenderer>();
+                    Plugin.Log.LogInfo($"[Custom Objects] Spawned '{obj.name}' on {mapId}: active={obj.activeInHierarchy}, layer={LayerMask.LayerToName(obj.layer)}({obj.layer}), sortLayer={srCheck?.sortingLayerName ?? "none"}({srCheck?.sortingOrder ?? 0}), sprite={srCheck?.sprite?.name ?? "NULL"}, localPos={obj.transform.localPosition}, scale={obj.transform.localScale}");
+
                     if (Plugin.Config.DetailedLogs.Value)
                     {
                         Plugin.Log.LogInfo($"[Custom Objects] ✓✓ FINAL transform re-application for {obj.name}:");
@@ -454,13 +455,29 @@ public class S2CustomObjectInsertionPatch
             sr = customObj.AddComponent<SpriteRenderer>();
             sr.sortingOrder = data.SortingOrder;
 
-            // Attempt to copy Sorting Layer AND Material from a sibling
-            // This is critical because the map might render on a specific layer (e.g. "Background")
-            // preventing our object from being seen if it's on "Default"
-            var siblingSr = parent.GetComponentInChildren<SpriteRenderer>();
-            if (siblingSr == null && parent.parent != null)
+            // Attempt to copy Layer, Sorting Layer, AND Material from a real map sibling.
+            // Must search parent.parent ("object" folder) and skip sr itself, because customObj
+            // is already a child of parent ("Custom") and GetComponentInChildren would return sr.
+            SpriteRenderer siblingSr = null;
+            Transform searchRoot = parent.parent != null ? parent.parent : parent;
+            foreach (var candidate in searchRoot.GetComponentsInChildren<SpriteRenderer>(true))
             {
-                siblingSr = parent.parent.GetComponentInChildren<SpriteRenderer>();
+                if (candidate != null && candidate != sr)
+                {
+                    siblingSr = candidate;
+                    break;
+                }
+            }
+            if (siblingSr == null && searchRoot.parent != null)
+            {
+                foreach (var candidate in searchRoot.parent.GetComponentsInChildren<SpriteRenderer>(true))
+                {
+                    if (candidate != null && candidate != sr)
+                    {
+                        siblingSr = candidate;
+                        break;
+                    }
+                }
             }
 
             if (siblingSr != null)
@@ -522,9 +539,15 @@ public class S2CustomObjectInsertionPatch
 
 
             // Handle texture - Load sprite but don't assign yet (assign after activation)
-            if (!string.IsNullOrEmpty(data.Texture) && data.Texture.ToLower() != "none" && data.Texture != "Native")
+            if (string.Equals(data.Texture, "DEBUG_MAGENTA", StringComparison.OrdinalIgnoreCase))
             {
-                spriteToAssign = LoadCustomSprite(data.Texture);
+                spriteToAssign = CreateDebugSprite();
+                spriteToAssign.name = "DEBUG_MAGENTA";
+                sr.color = Color.magenta;
+            }
+            else if (!string.IsNullOrEmpty(data.Texture) && data.Texture.ToLower() != "none" && data.Texture != "Native")
+            {
+                spriteToAssign = LoadCustomSprite(data.Texture, data.FilterMode);
                 if (spriteToAssign != null)
                 {
                     if (Plugin.Config.DetailedLogs.Value)
@@ -595,35 +618,13 @@ public class S2CustomObjectInsertionPatch
     {
         try
         {
-            var mapSpriteHDType = FindMapSpriteHDType();
-            if (mapSpriteHDType != null)
-            {
-                var il2cppType = Il2CppType.From(mapSpriteHDType);
+            // Component 1: visual sprite — linked to MapBGManagerHD.sprites
+            var mapSpriteComponent = obj.AddComponent<MapSpriteHD>();
+            mapSpriteComponent.hasSpriteRenderer = true;
+            mapSpriteComponent.spriteRenderer = sr;
 
-                // Component 1: visual sprite — linked to MapBGManagerHD.sprites
-                var mapSpriteComponent = obj.AddComponent(il2cppType);
-                SetProperty(mapSpriteComponent, "hasSpriteRenderer", true);
-                SetProperty(mapSpriteComponent, "spriteRenderer", sr);
-                SetProperty(mapSpriteComponent, "Size", new Vector3(100, 100, 0.2f));
-                SetProperty(mapSpriteComponent, "gameObject", obj);
-                SetProperty(mapSpriteComponent, "transform", obj.transform);
-            }
-
-            var mapEventObjectHDType = FindMapEventObjectHDType();
-            if (mapEventObjectHDType != null)
-            {
-                var il2cppTypeEvent = Il2CppType.From(mapEventObjectHDType);
-
-                // Component 2: event/collision object — linked to MapBGManagerHD.eventObjects
-                var mapEventComponent = obj.AddComponent(il2cppTypeEvent);
-                SetProperty(mapEventComponent, "positionSync", true);
-                SetProperty(mapEventComponent, "visibleSync", true);
-                SetProperty(mapEventComponent, "gameObject", obj);
-                SetProperty(mapEventComponent, "transform", obj.transform);
-
-                if (Plugin.Config.DetailedLogs.Value)
-                    Plugin.Log.LogInfo($"[Custom Objects] Added MapSpriteHD + MapEventObjectHD components to {obj.name}");
-            }
+            if (Plugin.Config.DetailedLogs.Value)
+                Plugin.Log.LogInfo($"[Custom Objects] Added MapSpriteHD component to {obj.name}");
         }
         catch (System.Exception ex)
         {
@@ -631,22 +632,34 @@ public class S2CustomObjectInsertionPatch
         }
     }
 
-    private static Sprite LoadCustomSprite(string textureName)
+    private static Sprite LoadCustomSprite(string textureName, string filterMode = null)
     {
         try
         {
-            if (textureName.EndsWith(".png")) textureName = textureName.Substring(0, textureName.Length - 4);
+            if (textureName.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ||
+                textureName.EndsWith(".dds", StringComparison.OrdinalIgnoreCase) ||
+                textureName.EndsWith(".tga", StringComparison.OrdinalIgnoreCase) ||
+                textureName.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase))
+            {
+                textureName = textureName.Substring(0, textureName.Length - 4);
+            }
+            else if (textureName.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase))
+            {
+                textureName = textureName.Substring(0, textureName.Length - 5);
+            }
 
-            // Use AssetLoader for unified and optimized loading
+            // Use AssetLoader for unified and optimized loading (supports .dds, .png, .tga, .jpg)
             Texture2D texture = AssetLoader.LoadTextureSync(textureName, "CustomObject");
 
             if (texture != null)
             {
+                ApplyTextureSettingsAndBleed(texture, filterMode);
+
                 Sprite sprite = Sprite.Create(
                     texture,
                     new Rect(0, 0, texture.width, texture.height),
                     new Vector2(0.5f, 0.5f),
-                    100f
+                    1f
                 );
                 sprite.name = textureName;
                 return sprite;
@@ -660,6 +673,89 @@ public class S2CustomObjectInsertionPatch
         return null;
     }
 
+    public static void ApplyTextureSettingsAndBleed(Texture2D texture, string filterMode)
+    {
+        if (texture == null) return;
+
+        texture.wrapMode = TextureWrapMode.Clamp;
+        if (string.Equals(filterMode, "Point", StringComparison.OrdinalIgnoreCase))
+        {
+            texture.filterMode = FilterMode.Point;
+            texture.anisoLevel = 0;
+        }
+        else if (string.Equals(filterMode, "Trilinear", StringComparison.OrdinalIgnoreCase))
+        {
+            texture.filterMode = FilterMode.Trilinear;
+        }
+        else
+        {
+            texture.filterMode = FilterMode.Bilinear;
+        }
+
+        // Prevent white halo/fringe on transparent edges under bilinear filtering by bleeding
+        // neighboring opaque RGB into adjacent alpha==0 pixels (readable uncompressed textures only).
+        try
+        {
+            if (!texture.isReadable) return;
+            var fmt = texture.format;
+            if (fmt != TextureFormat.RGBA32 && fmt != TextureFormat.ARGB32) return;
+
+            int w = texture.width;
+            int h = texture.height;
+            var pixels = texture.GetPixels32();
+            if (pixels == null || pixels.Length != w * h) return;
+
+            bool modified = false;
+            var copy = new Color32[pixels.Length];
+            for (int i = 0; i < pixels.Length; i++) copy[i] = pixels[i];
+
+            for (int y = 0; y < h; y++)
+            {
+                int row = y * w;
+                for (int x = 0; x < w; x++)
+                {
+                    int idx = row + x;
+                    if (pixels[idx].a != 0) continue;
+
+                    int rSum = 0, gSum = 0, bSum = 0, count = 0;
+                    for (int dy = -1; dy <= 1; dy++)
+                    {
+                        int ny = y + dy;
+                        if (ny < 0 || ny >= h) continue;
+                        int nrow = ny * w;
+                        for (int dx = -1; dx <= 1; dx++)
+                        {
+                            if (dx == 0 && dy == 0) continue;
+                            int nx = x + dx;
+                            if (nx < 0 || nx >= w) continue;
+                            var nb = pixels[nrow + nx];
+                            if (nb.a > 0)
+                            {
+                                rSum += nb.r;
+                                gSum += nb.g;
+                                bSum += nb.b;
+                                count++;
+                            }
+                        }
+                    }
+
+                    if (count > 0)
+                    {
+                        copy[idx] = new Color32((byte)(rSum / count), (byte)(gSum / count), (byte)(bSum / count), 0);
+                        modified = true;
+                    }
+                }
+            }
+
+            if (modified)
+            {
+                texture.SetPixels32(copy);
+                texture.Apply(false, false);
+            }
+        }
+        catch { }
+    }
+
     private static Sprite CreateDebugSprite()
     {
         Texture2D texture = new Texture2D(64, 64);
@@ -667,226 +763,22 @@ public class S2CustomObjectInsertionPatch
         for (int i = 0; i < pixels.Length; i++) pixels[i] = Color.white;
         texture.SetPixels(pixels);
         texture.Apply();
-        return Sprite.Create(texture, new Rect(0, 0, 64, 64), new Vector2(0.5f, 0.5f), 100f);
+        return Sprite.Create(texture, new Rect(0, 0, 64, 64), new Vector2(0.5f, 0.5f), 1f);
     }
 
-    private static System.Type FindMapSpriteHDType()
+    private static void RegisterWithMapBGManager(GameObject customObj, MapBGManagerHD mapBGManager)
     {
-        return FindTypeInGameAssemblies("MapSpriteHD");
-    }
+        if (customObj == null || mapBGManager == null) return;
 
-    private static System.Type FindMapEventObjectHDType()
-    {
-        return FindTypeInGameAssemblies("MapEventObjectHD");
-    }
-
-    private static System.Type FindMapBGManagerType()
-    {
-        return FindTypeInGameAssemblies("MapBGManagerHD");
-    }
-
-    private static System.Type FindTypeInGameAssemblies(string typeName)
-    {
-        foreach (var assembly in System.AppDomain.CurrentDomain.GetAssemblies())
-        {
-            var assemblyName = assembly.GetName().Name;
-            if (assemblyName == "GSD2" || assemblyName == "GSDShare" || assemblyName == "GSD1")
-            {
-                var type = assembly.GetType(typeName);
-                if (type != null) return type;
-            }
-        }
-        return null;
-    }
-
-    private static object FindMapBGManagerHD(GameObject sceneRoot)
-    {
         try
         {
-            // First, check if the PARENT is bgManagerHD (common structure: bgManagerHD/vk08_00(Clone))
-            if (sceneRoot.transform.parent != null && sceneRoot.transform.parent.name == "bgManagerHD")
-            {
-                var mapBGManagerType = FindMapBGManagerType();
-                if (mapBGManagerType != null)
-                {
-                    var il2cppType = Il2CppType.From(mapBGManagerType);
-                    // IMPORTANT: Return the component directly - it's already the IL2CPP wrapper
-                    var component = sceneRoot.transform.parent.gameObject.GetComponent(il2cppType);
-                    if (component != null)
-                    {
-                        if (Plugin.Config.DetailedLogs.Value)
-                            Plugin.Log.LogInfo($"[Custom Objects] Found MapBGManagerHD instance (parent of scene)");
-                        return component;
-                    }
-                }
-            }
-
-            // Fallback: Search for bgManagerHD as a child
-            Transform bgManager = sceneRoot.transform.Find("bgManagerHD");
-            if (bgManager == null)
-            {
-                // Try recursive search
-                bgManager = FindBgManagerRecursive(sceneRoot.transform);
-            }
-
-            if (bgManager != null)
-            {
-                // Get the MapBGManagerHD component
-                var mapBGManagerType = FindMapBGManagerType();
-                if (mapBGManagerType != null)
-                {
-                    var il2cppType = Il2CppType.From(mapBGManagerType);
-                    var component = bgManager.gameObject.GetComponent(il2cppType);
-                    if (component != null)
-                    {
-                        if (Plugin.Config.DetailedLogs.Value)
-                            Plugin.Log.LogInfo($"[Custom Objects] Found MapBGManagerHD instance (child of scene)");
-                        return component;
-                    }
-                }
-            }
-        }
-        catch (System.Exception ex)
-        {
-            Plugin.Log.LogWarning($"[Custom Objects] Error finding MapBGManagerHD: {ex.Message}");
-        }
-
-        return null;
-    }
-
-    private static Transform FindBgManagerRecursive(Transform parent)
-    {
-        if (parent.name == "bgManagerHD")
-        {
-            return parent;
-        }
-
-        for (int i = 0; i < parent.childCount; i++)
-        {
-            var result = FindBgManagerRecursive(parent.GetChild(i));
-            if (result != null)
-            {
-                return result;
-            }
-        }
-
-        return null;
-    }
-
-    private static void RegisterWithMapBGManager(GameObject customObj, object mapBGManager)
-    {
-        try
-        {
-            var managerType = mapBGManager.GetType();
-            if (Plugin.Config.DetailedLogs.Value)
-                Plugin.Log.LogInfo($"[Custom Objects] MapBGManager type: {managerType.FullName}");
-
-            var mapSpriteHDType = FindMapSpriteHDType();
-            var mapEventObjectHDType = FindMapEventObjectHDType();
-
-            if (mapSpriteHDType == null || mapEventObjectHDType == null)
-            {
-                Plugin.Log.LogWarning($"[Custom Objects] Could not find MapSpriteHD or MapEventObjectHD types");
-                return;
-            }
-
             // --- 1. Register to sprites list (visual) ---
-            var spriteIl2cppType = Il2CppType.From(mapSpriteHDType);
-            var spriteComponentPtr = customObj.GetComponent(spriteIl2cppType);
-
-            if (spriteComponentPtr != null)
+            var mapSpriteHD = customObj.GetComponent<MapSpriteHD>();
+            if (mapSpriteHD != null && mapBGManager.sprites != null)
             {
-                try
-                {
-                    var ptrProperty = spriteComponentPtr.GetType().GetProperty("Pointer");
-                    if (ptrProperty != null)
-                    {
-                        var ptr = (IntPtr)ptrProperty.GetValue(spriteComponentPtr);
-                        var mapSpriteHD = System.Activator.CreateInstance(mapSpriteHDType, ptr);
-
-                        var spritesProp = managerType.GetProperty("sprites");
-                        if (spritesProp != null)
-                        {
-                            var sprites = spritesProp.GetValue(mapBGManager);
-                            if (sprites != null)
-                            {
-                                var addMethod = sprites.GetType().GetMethod("Add");
-                                if (addMethod != null)
-                                {
-                                    addMethod.Invoke(sprites, new object[] { mapSpriteHD });
-                                    var countProp = sprites.GetType().GetProperty("Count");
-                                    var count = countProp?.GetValue(sprites) ?? 0;
-                                    if (Plugin.Config.DetailedLogs.Value)
-                                        Plugin.Log.LogInfo($"[Custom Objects] ✓ Registered {customObj.name} in sprites list (total: {count})");
-                                }
-                            }
-                        }
-                    }
-                }
-                catch (System.Exception ex)
-                {
-                    Plugin.Log.LogError($"[Custom Objects] Failed to register to sprites list: {ex.Message}");
-                }
-            }
-
-            // --- 2. Register to eventObjects list (physics/tangibility) ---
-            var eventIl2cppType = Il2CppType.From(mapEventObjectHDType);
-            var eventComponentPtr = customObj.GetComponent(eventIl2cppType);
-
-            if (eventComponentPtr != null)
-            {
-                try
-                {
-                    var ptrProperty = eventComponentPtr.GetType().GetProperty("Pointer");
-                    if (ptrProperty != null)
-                    {
-                        var ptr = (IntPtr)ptrProperty.GetValue(eventComponentPtr);
-                        var mapEventObjectHD = System.Activator.CreateInstance(mapEventObjectHDType, ptr);
-
-                        System.Reflection.MemberInfo eventObjectsProp = (System.Reflection.MemberInfo)managerType.GetField("eventObjects") ?? managerType.GetProperty("eventObjects");
-                        if (eventObjectsProp != null)
-                        {
-                            object eventObjects = null;
-                            if (eventObjectsProp is System.Reflection.PropertyInfo pi)
-                                eventObjects = pi.GetValue(mapBGManager);
-                            else if (eventObjectsProp is System.Reflection.FieldInfo fi)
-                                eventObjects = fi.GetValue(mapBGManager);
-
-                            if (eventObjects == null)
-                            {
-                                Plugin.Log.LogInfo($"[Custom Objects] 'eventObjects' list is null - initializing it ourselves");
-                                var listType = typeof(Il2CppSystem.Collections.Generic.List<>).MakeGenericType(mapEventObjectHDType);
-                                eventObjects = System.Activator.CreateInstance(listType);
-
-                                if (eventObjectsProp is System.Reflection.PropertyInfo piSet)
-                                    piSet.SetValue(mapBGManager, eventObjects);
-                                else if (eventObjectsProp is System.Reflection.FieldInfo fiSet)
-                                    fiSet.SetValue(mapBGManager, eventObjects);
-                            }
-
-                            if (eventObjects != null)
-                            {
-                                var addMethod = eventObjects.GetType().GetMethod("Add");
-                                if (addMethod != null)
-                                {
-                                    addMethod.Invoke(eventObjects, new object[] { mapEventObjectHD });
-                                    var countProp = eventObjects.GetType().GetProperty("Count");
-                                    var count = countProp?.GetValue(eventObjects) ?? 0;
-                                    if (Plugin.Config.DetailedLogs.Value)
-                                        Plugin.Log.LogInfo($"[Custom Objects] ✓ Registered {customObj.name} in eventObjects list (total: {count})");
-                                }
-                            }
-                        }
-                        else
-                        {
-                            Plugin.Log.LogWarning($"[Custom Objects] 'eventObjects' field/property not found on MapBGManagerHD");
-                        }
-                    }
-                }
-                catch (System.Exception ex)
-                {
-                    Plugin.Log.LogError($"[Custom Objects] Failed to register to eventObjects list: {ex.Message}");
-                }
+                mapBGManager.sprites.Add(mapSpriteHD);
+                if (Plugin.Config.DetailedLogs.Value)
+                    Plugin.Log.LogInfo($"[Custom Objects] ✓ Registered {customObj.name} in sprites list (total: {mapBGManager.sprites.Count})");
             }
         }
         catch (System.Exception ex)
@@ -896,14 +788,6 @@ public class S2CustomObjectInsertionPatch
             {
                 Plugin.Log.LogError($"[Custom Objects] Stack trace: {ex.StackTrace}");
             }
-        }
-    }
-    private static void SetProperty(object obj, string propertyName, object value)
-    {
-        var property = obj.GetType().GetProperty(propertyName, BindingFlags.Public | BindingFlags.Instance);
-        if (property != null && property.CanWrite)
-        {
-            property.SetValue(obj, value);
         }
     }
 
@@ -917,13 +801,11 @@ public class S2CustomObjectInsertionPatch
         if (_cachedHDScale > 0) return _cachedHDScale;
         try
         {
-            var type = FindMapBGManagerType();
-            if (type != null)
+            int scale = MapBGManagerHD.HDScale;
+            if (scale > 0)
             {
-                var prop = type.GetProperty("HDScale", BindingFlags.Public | BindingFlags.Static);
-                if (prop != null) { _cachedHDScale = (int)prop.GetValue(null); return _cachedHDScale; }
-                var field = type.GetField("HDScale", BindingFlags.Public | BindingFlags.Static);
-                if (field != null) { _cachedHDScale = (int)field.GetValue(null); return _cachedHDScale; }
+                _cachedHDScale = scale;
+                return _cachedHDScale;
             }
         }
         catch { }
@@ -956,7 +838,7 @@ public static class S2CustomObjectRefleshPatch
 public static class S2CustomObjectSetMapPatch
 {
     [HarmonyPostfix]
-    public static void Postfix(MapBGManagerHD __instance, object map, GameObject obj)
+    public static void Postfix(MapBGManagerHD __instance, GSD2::MAP map, GameObject obj)
     {
         S2CustomObjectInsertionPatch.SetMapBGManagerInstance(__instance);
         if (Plugin.Config.DetailedLogs.Value)
@@ -966,6 +848,27 @@ public static class S2CustomObjectSetMapPatch
         {
             if (Plugin.Config.DetailedLogs.Value)
                 Plugin.Log.LogInfo($"[Custom Objects] SetMap fired for: {obj.name}");
+
+            S2CustomObjectInsertionPatch.TryCreateCustomObjects(obj);
+        }
+    }
+}
+
+// MapBGManagerHD.<Load>d__29.MoveNext calls Init() (not SetMap) after instantiating __instance.asset.
+[HarmonyPatch(typeof(MapBGManagerHD), "Init")]
+public static class S2CustomObjectInitPatch
+{
+    [HarmonyPostfix]
+    public static void Postfix(MapBGManagerHD __instance)
+    {
+        if (__instance == null) return;
+        S2CustomObjectInsertionPatch.SetMapBGManagerInstance(__instance);
+
+        var obj = __instance.asset;
+        if (obj != null)
+        {
+            if (Plugin.Config.DetailedLogs.Value)
+                Plugin.Log.LogInfo($"[Custom Objects] MapBGManagerHD.Init fired for: {obj.name}");
 
             S2CustomObjectInsertionPatch.TryCreateCustomObjects(obj);
         }

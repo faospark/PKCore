@@ -89,6 +89,7 @@ public class Plugin : BasePlugin
     public void Update()
     {
         Patches.S2CookOffScorePatch.Update();
+        Patches.LiveMiniMapPatch.Update();
         AssetLoader.Update();
     }
 
@@ -601,6 +602,9 @@ public class Plugin : BasePlugin
             PSPGalleryEnhanced.Initialize();
             harmony.PatchAll(typeof(PSPGalleryEnhanced));
         }
+
+        Log.LogInfo($"Patching LiveMiniMapPatch (enabled: {Config.EnableLiveMiniMap.Value})...");
+        Patches.LiveMiniMapPatch.Initialize(harmony);
 
         Log.LogInfo("Patches applied!");
 

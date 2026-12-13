@@ -762,10 +762,8 @@ public partial class CustomTexturePatch
         // Register for scene loaded to clear caches
         UnityEngine.SceneManagement.SceneManager.sceneLoaded += (Action<UnityEngine.SceneManagement.Scene, UnityEngine.SceneManagement.LoadSceneMode>)OnSceneLoaded;
 
-        // Preload bath and save point sprites
+        // Preload bath sprites
         PreloadBathSprites();
-        // TODO: Implement PreloadSavePointSprites() - method not yet created
-        // PreloadSavePointSprites();
     }
 
     /// <summary>
@@ -870,9 +868,6 @@ public partial class CustomTexturePatch
         processedAtlases.Clear();
         replacedTextures.Clear();
         rawFileBytesCache.Clear();
-        
-        // TODO: SpriteAtlasCache not yet implemented - would clear atlas cache here
-        // SpriteAtlasCache.Clear();
     }
     
     #endregion

@@ -30,42 +30,44 @@ namespace PKCore.Patches
             if (!Plugin.Config.EnableDebugMenu2.Value)
                 return;
 
-            // Only enable in GSD1 or GSD2 scenes (when a save is loaded)
+            // Only enable in GSD1 or GSD2 scenes
             if (!scene.name.StartsWith("GSD1") && !scene.name.StartsWith("GSD2"))
                 return;
 
-            Plugin.Log.LogInfo($"[EnableDebugMenu2] Scene loaded: {scene.name}");
+            try
+            {
+                // 1. Toggle native Dbg.isDispMenu flag and DebugMenuRoot if present
+                Dbg.isDispMenu = true;
+                var debugRoot = UnityEngine.Object.FindObjectOfType<DebugMenuRoot>(true);
+                if (debugRoot != null)
+                {
+                    debugRoot.SetActive(true);
+                    if (Plugin.Config.DetailedLogs.Value)
+                        Plugin.Log.LogInfo($"[EnableDebugMenu2] Enabled native DebugMenuRoot + Dbg.isDispMenu in {scene.name}");
+                }
+            }
+            catch (System.Exception ex)
+            {
+                Plugin.Log.LogWarning($"[EnableDebugMenu2] Could not activate native DebugMenuRoot: {ex.Message}");
+            }
 
-            // Search for DebugMenu2 in the new scene
+            // 2. Also activate DebugMenu2 GameObject under UI_Root / UI_Canvas_Root if present
             GameObject[] rootObjects = scene.GetRootGameObjects();
-            Plugin.Log.LogInfo($"[EnableDebugMenu2] Found {rootObjects.Length} root objects");
-
             foreach (GameObject rootObj in rootObjects)
             {
-                Plugin.Log.LogInfo($"[EnableDebugMenu2] Checking root object: {rootObj.name}");
-                
-                // Check if this is the UI_Root or UI_Canvas_Root
                 if (rootObj.name.Contains("UI_Root") || rootObj.name.Contains("UI_Canvas_Root"))
                 {
-                    Plugin.Log.LogInfo($"[EnableDebugMenu2] Found UI root: {rootObj.name}, searching for DebugMenu2...");
-                    
-                    // Search for DebugMenu2 in children
                     Transform debugMenu2 = FindInChildren(rootObj.transform, "DebugMenu2");
                     if (debugMenu2 != null)
                     {
                         bool wasActive = debugMenu2.gameObject.activeSelf;
                         debugMenu2.gameObject.SetActive(true);
-                        Plugin.Log.LogInfo($"[EnableDebugMenu2] Found and enabled DebugMenu2 in scene: {scene.name} (was active: {wasActive})");
+                        if (Plugin.Config.DetailedLogs.Value)
+                            Plugin.Log.LogInfo($"[EnableDebugMenu2] Enabled DebugMenu2 in {scene.name} (was active: {wasActive})");
                         return;
-                    }
-                    else
-                    {
-                        Plugin.Log.LogInfo($"[EnableDebugMenu2] DebugMenu2 not found in {rootObj.name}");
                     }
                 }
             }
-            
-            Plugin.Log.LogInfo($"[EnableDebugMenu2] DebugMenu2 not found in scene: {scene.name}");
         }
 
         private static Transform FindInChildren(Transform parent, string name)

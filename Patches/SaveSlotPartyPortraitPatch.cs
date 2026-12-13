@@ -202,27 +202,25 @@ namespace PKCore.Patches
 
             private void CheckAndRefreshSlots()
             {
-                var slots = GetComponentsInChildren<UISaveLoadSlot>(false);
-                for (int i = 0; i < slots.Count; i++)
+                // Iterate tracked slot containers directly instead of allocating via GetComponentsInChildren every 0.5s
+                foreach (var kvp in slotPortraitContainers)
                 {
-                    var slot = slots[i];
-                    if (slot == null) continue;
+                    var slot = kvp.Key;
+                    var container = kvp.Value;
+                    if (slot == null || container == null) continue;
 
-                    if (slotPortraitContainers.TryGetValue(slot, out GameObject container) && container != null)
+                    if (container.layer != slot.gameObject.layer)
                     {
-                        if (container.layer != slot.gameObject.layer)
+                        container.layer = slot.gameObject.layer;
+                        foreach (Transform child in container.transform)
                         {
-                            container.layer = slot.gameObject.layer;
-                            foreach (Transform child in container.transform)
-                            {
-                                if (child != null) child.gameObject.layer = container.layer;
-                            }
+                            if (child != null) child.gameObject.layer = container.layer;
                         }
+                    }
 
-                        if (!container.activeSelf && slot.gameObject.activeInHierarchy)
-                        {
-                            container.SetActive(true);
-                        }
+                    if (!container.activeSelf && slot.gameObject.activeInHierarchy)
+                    {
+                        container.SetActive(true);
                     }
                 }
             }

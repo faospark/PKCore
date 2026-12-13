@@ -29,16 +29,24 @@ public class SavePointSpriteMonitor : MonoBehaviour
                 string textureName = spriteRenderer.sprite.texture.name;
                 // Plugin.Log.LogInfo($"[SavePoint Monitor] Original Texture Name: {textureName}");
 
-                if (textureName == "t_obj_savePoint_ball" && CustomTexturePatch.HasCustomTexture(textureName))
+                if (textureName == "t_obj_savePoint_ball")
                 {
-                    bool success = CustomTexturePatch.ReplaceTextureInPlace(spriteRenderer.sprite.texture, textureName);
-                    if (success)
+                    if (CustomTexturePatch.HasCustomTexture(textureName))
                     {
-                        if (Plugin.Config.DetailedLogs.Value)
+                        bool success = CustomTexturePatch.ReplaceTextureInPlace(spriteRenderer.sprite.texture, textureName);
+                        if (success)
                         {
-                            Plugin.Log.LogInfo("[SavePoint Monitor] ✓ Successfully replaced texture in-place. Disabling monitor.");
+                            if (Plugin.Config.DetailedLogs.Value)
+                            {
+                                Plugin.Log.LogInfo("[SavePoint Monitor] ✓ Successfully replaced texture in-place. Disabling monitor.");
+                            }
+                            enabled = false; // No need to monitor frames anymore!
                         }
-                        enabled = false; // No need to monitor frames anymore!
+                    }
+                    else if (!CustomTexturePatch.HasCustomTexture(spriteRenderer.sprite.name))
+                    {
+                        // Neither full sheet nor per-frame custom sprite exists — disable LateUpdate overhead
+                        enabled = false;
                     }
                 }
             }

@@ -28,6 +28,9 @@ public class DiscoveredObject
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Active { get; set; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string FilterMode { get; set; }
+
     // ─── Native EVENT_OBJ Fields ───────────────────────────────────────────────
     // These mirror the game's internal EVENT_OBJ struct from MAPEVDAT.eventobj.
     // Values are in native grid/tile space, NOT Unity world space.
