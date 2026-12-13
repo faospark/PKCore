@@ -6,13 +6,18 @@ All notable changes to PKCore (formerly PKextended) are documented in this file.
 
 ## [2026.12.12]
 
+### Suikoden II Quality of Life (`[05 Game : Suikoden 2]`)
+- **Rope Climbing Minigame Enhancements ([S2RopeClimbingPatch.cs](Patches/S2RopeClimbingPatch.cs))**: Added two independent toggles in [ModConfiguration.cs](ModConfiguration.cs) (registered in [Plugin.cs](Plugin.cs)) for the Suikoden II Rope Climbing (`kikori`) minigame:
+  - **Hold R1 to Always Roll 6 (`S2RopeClimbingHoldR1RollSix`, enabled by default)**: Tracks player turns via `EventOverlayClass.k_phase.KikoriPhasePlayer` and hooks `EventOverlayClass.dice.eval_dice` so holding `R1` (`GRInputManager.Type.R1`) while throwing or landing the die snaps the 3D die (`d.rpy`) to the 6-up orientation and evaluates to `6`, without affecting CPU climbers (`KikoriPhaseEnemy` / `KikoriPhaseComp`) or Chinchirorin.
+  - **1st Place Winner Takes All (`S2RopeClimbingWinnerTakesAll`, enabled by default)**: Hooks `EventOverlayClass.k_get.KikoriItemGet` and `KikoriItemGetLoop` so finishing in 1st place (`kikori.juni_no == 0`) queues the 2nd- and 3rd-place items from the active league's prize table (`lank1_prize` / `lank2_prize` / `lank3_prize`) and awards all three prizes in sequence via the native `AddItemWin` popup.
+
 ### User Interface (`[02 User Interface]`)
 - **Save/Load Screen Star Count Accuracy ([SaveSlotPartyPortraitPatch.cs](Patches/SaveSlotPartyPortraitPatch.cs))**: Fixed `GetSaveSlotStats` for both games to match native star-count logic:
   - **Suikoden I**: Now loops `member_flag[0..107]` (`< 0x6C`) and checks `(f & 0x01) != 0 && (f & 0x02) == 0` (matching `Event_c.get_member_sum`), instead of `1..108` without the dead/departed exclusion.
   - **Suikoden II**: Now checks `chara_flag[i] & 0x04` (matching `G2_SYS.Mem108Chk(1)` → `G2_SYS.G2_cha_flag(2, i)`) instead of `0x02`, fixing 108-star saves showing `105/108` when characters like Nanami (`18`), Kiba (`87`), or Ridley (`117`) have `0x04` set with `0x02` cleared.
 - **Classic PS1 Default Window Sets (`ClassicDefaultWindow`, enabled by default)**: Added [ClassicDefaultWindowPatch.cs](Patches/ClassicDefaultWindowPatch.cs) (registered in [Plugin.cs](Plugin.cs) and [ModConfiguration.cs](ModConfiguration.cs)) — non-destructively restores each game's original PS1 default window set without mutating save files:
-  - **Suikoden I (`GSD1`)**: Swaps `WindowManager.WindowFrameIndexTable[0]` (`1` / `UI_Com_Frame001`) ↔ `[3]` (`11` / `UI_Com_Frame011`, classic gold/green frame) and `WindowManager.WindowColorTable[0]` (Black) ↔ `[4]` (Dark Green `RGB(0, 0.2, 0)`), and remaps `UIColorSettings.GetWindowFrameColor` (`0 ↔ 3`) and legacy `Q_window_c.WindowFrameTextureName` (`winType 0 ↔ 3`, `winNo 0 ↔ 4`).
-  - **Suikoden II (`GSD2`)**: Remaps `winType` `0 ↔ 1` (`UI_Com_Frame001` ↔ `UI_Com_Frame002`, classic wooden rounded frame) across `WindowManager.LoadWindowFrame`, `GetWindowFrameSprite`, `GetWindowPanelSprite`, `GetWindowGrayoutSprite`, `UIColorSettings.GetWindowFrameColor`, and legacy `window.WindowFrameTextureName`.
+  - **Suikoden I (`GSD1`)**: Swaps `WindowManager.WindowFrameIndexTable[0]` (`1` / `UI_Com_Frame001`) ↔ `[3]` (`11` / `UI_Com_Frame011`, classic gold/green frame) and `WindowManager.WindowColorTable[0]` (Black) ↔ `[4]` (Dark Green `RGB(0, 0.2, 0)`), and remaps `UIColorSettings.GetWindowFrameColor` (`0 ↔ 3`) plus legacy `Q_window_c.WindowFrameTextureName` and `Q_window_c.UpdateWindowStyle` (`winType/style 0 ↔ 3`, `winNo/col 0 ↔ 4`).
+  - **Suikoden II (`GSD2`)**: Remaps `winType` `0 ↔ 1` (`UI_Com_Frame001` ↔ `UI_Com_Frame002`, classic wooden rounded frame) across `WindowManager.LoadWindowFrame`, `GetWindowFrameSprite`, `GetWindowPanelSprite`, `GetWindowGrayoutSprite`, `UIColorSettings.GetWindowFrameColor`, and legacy `window.WindowFrameTextureName` / `window.UpdateWindowStyle`.
 
 ---
 

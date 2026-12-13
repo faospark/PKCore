@@ -108,6 +108,20 @@ namespace PKCore.Patches
             ApplyS1WindowManagerTables(__instance);
         }
 
+        [HarmonyPatch(typeof(GSD1::WindowManager), nameof(GSD1::WindowManager.LoadWindowFrame))]
+        [HarmonyPrefix]
+        public static void GSD1_WindowManager_LoadWindowFrame_Prefix(GSD1::WindowManager __instance)
+        {
+            ApplyS1WindowManagerTables(__instance);
+        }
+
+        [HarmonyPatch(typeof(GSD1::WindowManager), nameof(GSD1::WindowManager.GetBGColor))]
+        [HarmonyPrefix]
+        public static void GSD1_WindowManager_GetBGColor_Prefix(GSD1::WindowManager __instance)
+        {
+            ApplyS1WindowManagerTables(__instance);
+        }
+
         [HarmonyPatch(typeof(GSD1::Q_window_c), nameof(GSD1::Q_window_c.WindowFrameTextureName))]
         [HarmonyPrefix]
         public static void GSD1_QWindow_WindowFrameTextureName_Prefix(ref byte winType, ref byte winNo)
@@ -115,6 +129,15 @@ namespace PKCore.Patches
             if (!IsEnabled) return;
             winType = (byte)SwapS1Frame(winType);
             winNo = (byte)SwapS1Color(winNo);
+        }
+
+        [HarmonyPatch(typeof(GSD1::Q_window_c), nameof(GSD1::Q_window_c.UpdateWindowStyle), new Type[] { typeof(GSD1::WIN), typeof(byte), typeof(byte) })]
+        [HarmonyPrefix]
+        public static void GSD1_QWindow_UpdateWindowStyle_Prefix(ref byte style, ref byte col)
+        {
+            if (!IsEnabled) return;
+            style = (byte)SwapS1Frame(style);
+            col = (byte)SwapS1Color(col);
         }
 
         // ====================================================================
@@ -205,6 +228,14 @@ namespace PKCore.Patches
         {
             if (!IsEnabled) return;
             winType = (byte)SwapS2Frame(winType);
+        }
+
+        [HarmonyPatch(typeof(GSD2::window), nameof(GSD2::window.UpdateWindowStyle), new Type[] { typeof(GSD2::WIN), typeof(int), typeof(int) })]
+        [HarmonyPrefix]
+        public static void GSD2_Window_UpdateWindowStyle_Prefix(ref int style)
+        {
+            if (!IsEnabled) return;
+            style = SwapS2Frame(style);
         }
 
         // ====================================================================

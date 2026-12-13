@@ -62,6 +62,10 @@ public sealed class ModConfiguration
     public ConfigEntry<CookOffCooldownMode> ReduceCookOffCooldown { get; private set; }
     public ConfigEntry<bool> ShowCookOffScoreHelper { get; private set; }
 
+    // Suikoden 2 Rope Climbing Settings
+    public ConfigEntry<bool> S2RopeClimbingHoldR1RollSix { get; private set; }
+    public ConfigEntry<bool> S2RopeClimbingWinnerTakesAll { get; private set; }
+
     // Suikoden 2 Replay, Post-Game & Guardian Blessing (reabsorbed from PKReplayPlus)
     public ConfigEntry<bool> LoopCliveQuest { get; private set; }
     public ConfigEntry<bool> LoopFinalBossGauntlet { get; private set; }
@@ -401,6 +405,20 @@ public sealed class ModConfiguration
             "ShowCookOffScoreHelper",
             true,
             "Displays real-time scoring predictions and optimal menu recommendations on screen during Suikoden 2 cook-off minigame battles."
+        );
+
+        S2RopeClimbingHoldR1RollSix = _config.Bind(
+            "05 Game : Suikoden 2",
+            "S2RopeClimbingHoldR1RollSix",
+            true,
+            "In Suikoden 2's rope climbing minigame, holding R1 while throwing or landing the player's die always rolls a 6 (CPU climbers are unaffected)."
+        );
+
+        S2RopeClimbingWinnerTakesAll = _config.Bind(
+            "05 Game : Suikoden 2",
+            "S2RopeClimbingWinnerTakesAll",
+            true,
+            "In Suikoden 2's rope climbing minigame, finishing in 1st place awards all three league prizes (1st, 2nd, and 3rd place) in sequence."
         );
 
         // Suikoden 2 Replay, Post-Game & Guardian Blessing

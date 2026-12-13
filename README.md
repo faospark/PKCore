@@ -37,6 +37,7 @@ Toggleable Options (Change them via "{gameroot}\BepInEx\config\faospark.pkcore.c
 - Infinite Cook-Off Match Loop & Cooldown Bypass (Suikoden II) [New]
 - Live Cook-Off Score Helper & Optimal Menu Recommendations (Suikoden II) [New]
 - Hai Yo's Kitchen All Seasonings Unlocked in Memory (Suikoden II) [New]
+- Rope Climbing Minigame Enhancements: Hold R1 to Always Roll 6 & 1st Place Winner Takes All League Prizes (Suikoden II) [New]
 - Native Title Screen New Game+ with Save-Slot Picker (Unlocks when a cleared save exists; carries over Potch, Warehouse, Character Levels/Stats/Weapons/Runes/Gear without Bright Shield or Black Sword, and Recipes detached from events) (Suikoden II) [New]
 - Clive's Pursuit Quest Replay Loop (Suikoden II) [New]
 - Final Boss Gauntlet Replay with Per-Boss Toggles (Suikoden II) [New]

@@ -453,6 +453,13 @@ public class Plugin : BasePlugin
         harmony.PatchAll(typeof(Patches.S2CookOffScorePatch));
         MACHICON_OnMapInitPatch.OnMapChangedEvent += () => Patches.S2CookOffLoopPatch.CheckAndResetCookOffs(MACHICON_OnMapInitPatch.CurrentMapId);
 
+        // Suikoden 2 Rope Climbing (Kikori) minigame enhancements
+        if (Config.S2RopeClimbingHoldR1RollSix.Value || Config.S2RopeClimbingWinnerTakesAll.Value)
+        {
+            Log.LogInfo("Patching S2RopeClimbingPatch...");
+            harmony.PatchAll(typeof(Patches.S2RopeClimbingPatch));
+        }
+
         // Suikoden 2 Soft Reset Battle PreRelease NullRef Guard
         Log.LogInfo("Patching S2SoftResetBattleFixPatch...");
         harmony.PatchAll(typeof(Patches.S2SoftResetBattleFixPatch));
