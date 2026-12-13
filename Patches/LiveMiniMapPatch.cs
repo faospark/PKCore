@@ -2,7 +2,6 @@ extern alias GSD1;
 extern alias GSD2;
 
 using System;
-using System.Text;
 using HarmonyLib;
 using Share.UI.Panel;
 using UnityEngine;
@@ -21,23 +20,28 @@ public static class LiveMiniMapPatch
     private const float DefaultZoom = 0.75f;
 
     private static MiniMapPanel _activePanel;
-    private static bool _dumpedPrefabTree;
 
     // Cloned native Set01 HUD (parented to MiniMapPanel's parent Canvas)
     private static GameObject _hudRoot;
+    private static CanvasGroup _hudCanvasGroup;
     private static RectTransform _mapContainer;
     private static RectTransform _playerMarkerRect;
     private static GameObject _clonedMapContent;
     private static string _clonedMapId;
     private static int _clonedSourceInstanceId;
+    private static float _hudFadeAlpha;
 
-    // S1 live village reference
+    // S1 live village reference & free-roam frame stamp (from Village_c.NewPlayerMove/OldPlayerMove)
     private static GSD1::Village_c _currentS1Village;
+    private static int _lastS1FreeRoamFrame = -999;
 
     // Smooth movement-based heading
     private static float _lastPlayerX = float.NaN;
     private static float _lastPlayerY = float.NaN;
     private static float _currentArrowAngleDeg = 180f;
+
+    // Square-button toggle state (overrides the vanilla static large map when LiveMiniMap is enabled)
+    private static int _suppressBuzzerFrame = -1;
 
     public static void Initialize(Harmony harmony)
     {
@@ -45,8 +49,9 @@ public static class LiveMiniMapPatch
         {
             harmony.PatchAll(typeof(MiniMapPanelHooks));
             harmony.PatchAll(typeof(S1VillageHooks));
+            harmony.PatchAll(typeof(SquareToggleHooks));
             GameDetection.OnGameChanged += OnGameChanged;
-            Plugin.Log.LogInfo("[LiveMiniMap] Hooks installed for Share.UI.Panel.MiniMapPanel (GSD1 + GSD2).");
+            Plugin.Log.LogInfo("[LiveMiniMap] Hooks installed for Share.UI.Panel.MiniMapPanel, GSD1.Village_c, and Square-button toggle (GSD1 + GSD2).");
         }
         catch (Exception ex)
         {
@@ -58,14 +63,17 @@ public static class LiveMiniMapPatch
     {
         _activePanel = null;
         _hudRoot = null;
+        _hudCanvasGroup = null;
         _mapContainer = null;
         _playerMarkerRect = null;
         _clonedMapContent = null;
         _clonedSourceInstanceId = 0;
         _clonedMapId = null;
         _currentS1Village = null;
+        _lastS1FreeRoamFrame = -999;
         _lastPlayerX = float.NaN;
         _lastPlayerY = float.NaN;
+        _hudFadeAlpha = 0f;
     }
 
     public static void Update()
@@ -85,12 +93,19 @@ public static class LiveMiniMapPatch
                 return;
             }
 
-            // Hide whenever no minimap is loaded or the full-screen Square map is open
+            // Hide immediately when no minimap is loaded or the full-screen Square map is open
             // Note: MiniMapPanel.IsSetMiniMap is leftover from the gutted SetMiniMapImage() and stays false;
             // IsMinimapEnableMap() (mapData != null) is the real loaded check.
             if (!_activePanel.IsMinimapEnableMap() || _activePanel.IsWholeMapShow)
             {
-                SetHudVisible(false);
+                SetHudVisible(false, instant: true);
+                return;
+            }
+
+            // Smart auto-hide during dialogue, choices, cutscenes, common dialogs, backlog/header UI, or user toggle
+            if (!Plugin.Config.ShowLiveMiniMap.Value || IsMessageOrCutsceneActive())
+            {
+                SetHudVisible(false, instant: false);
                 return;
             }
 
@@ -98,32 +113,35 @@ public static class LiveMiniMapPatch
             var mapData = _activePanel.MiniMapData;
             if (mapData == null || mapData.gameObject == null)
             {
-                SetHudVisible(false);
+                SetHudVisible(false, instant: true);
                 return;
             }
 
             // Read live player coordinates from S1 or S2
             if (!TryGetLivePlayerState(out float posX, out float posY, out int rawDir))
             {
-                SetHudVisible(false);
+                SetHudVisible(false, instant: false);
                 return;
             }
 
             // Ensure cloned native Set01 HUD root and map content are ready
             if (!EnsureHudRoot(_activePanel))
             {
-                SetHudVisible(false);
+                SetHudVisible(false, instant: true);
                 return;
             }
 
             EnsureMapContentCloned(_activePanel, mapData);
             if (_clonedMapContent == null)
             {
-                SetHudVisible(false);
+                SetHudVisible(false, instant: true);
                 return;
             }
 
-            SetHudVisible(true);
+            // Sync opacity with the game's area fade-in/fade-out filter so the minimap fades in
+            // smoothly with the scene instead of popping in over a black loading/transition screen.
+            float screenVisibility = GetScreenFadeVisibility();
+            SetHudVisible(screenVisibility > 0.01f, instant: false, maxAlpha: screenVisibility);
 
             // Compute exact player position in MiniMapPanel's local space (mirrors MiniMapPanel.ShowWholeMap)
             Vector2 wholeSize = _activePanel.wholeMapSize;
@@ -181,8 +199,15 @@ public static class LiveMiniMapPatch
             if (econ == null || econ.ehuman == null || econ.ehuman.Count == 0)
                 return false;
 
-            // Hide during active scripted events/cutscenes
-            if (econ.ewflg != 0)
+            // Exact S2 Square-button minimap guards (from MACHICON.MachiMain @ 0x1818C0EF8-0x1818C0FFA):
+            // - machist & 2: town input/menu lock
+            // - econ.syust & 0x8000 / 0x1000: cutscene & dialogue/event lock
+            // - econ.mstep < 2 / ewflg != 0: map init or event wait
+            if (econ.mstep < 2 || econ.ewflg != 0)
+                return false;
+            if ((machicon.machist & 2) != 0)
+                return false;
+            if ((econ.syust & 0x9000) != 0)
                 return false;
 
             var player = econ.ehuman[0];
@@ -212,6 +237,14 @@ public static class LiveMiniMapPatch
             if (_currentS1Village == null || _currentS1Village.Pointer == IntPtr.Zero)
                 return false;
 
+            // Exact S1 Square-button minimap guards (from Village_c.NewPlayerMove @ 0x181395247-0x181395284):
+            // NewPlayerMove / OldPlayerMove only run during free-roam (never during cutscenes, dialogue, menus, or battles).
+            if (Time.frameCount - _lastS1FreeRoamFrame > 2)
+                return false;
+
+            if (GSD1::Event_c.event_hensuu_chk((GSD1::G1_event_h.GMN)0x13))
+                return false;
+
             var player = _currentS1Village.player;
             if (player == null)
                 return false;
@@ -222,6 +255,45 @@ public static class LiveMiniMapPatch
             rawDir = player.dir;
             return true;
         }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Returns true whenever an in-game dialogue window, choice prompt, common dialog,
+    /// backlog, or header overlay is open. Only called after _activePanel is initialized
+    /// so WindowManager.Instance is guaranteed to already exist.
+    /// </summary>
+    private static bool IsMessageOrCutsceneActive()
+    {
+        try
+        {
+            if (GameDetection.IsGSD2())
+            {
+                var wm = GSD2::WindowManager.Instance;
+                if (wm == null) return false;
+
+                var msg = wm.hdMessageWindow;
+                if (msg != null && (msg.IsOpen || msg.IsOpening || msg.IsMessageDisplaying || msg.IsChoicesSelecting || msg.IsChoicesSelect))
+                    return true;
+
+                if (wm.IsOpenCommonDialogWindow() || wm.IsOpenBackLog() || wm.IsOpenHeaderUI())
+                    return true;
+            }
+            else if (GameDetection.IsGSD1())
+            {
+                var wm = GSD1::WindowManager.Instance;
+                if (wm == null) return false;
+
+                var msg = wm.hdMessageWindow;
+                if (msg != null && (msg.IsOpen || msg.IsOpening || msg.IsMessageDisplaying || msg.IsChoicesSelecting || msg.IsChoicesSelect))
+                    return true;
+
+                if (wm.GetIsOpen() || wm.GetIsOpening() || wm.GetIsMessageDisplaying() || wm.IsOpenCommonDialogWindow())
+                    return true;
+            }
+        }
+        catch { }
 
         return false;
     }
@@ -262,6 +334,11 @@ public static class LiveMiniMapPatch
         // Clone the official Set01 circular minimap onto the parent canvas
         _hudRoot = UnityEngine.Object.Instantiate(nativeSet01.gameObject, canvasParent, false);
         _hudRoot.name = "PKCore_LiveMiniMap_Set01";
+        _hudCanvasGroup = _hudRoot.GetComponent<CanvasGroup>() ?? _hudRoot.AddComponent<CanvasGroup>();
+        _hudCanvasGroup.alpha = 0f;
+        _hudCanvasGroup.interactable = false;
+        _hudCanvasGroup.blocksRaycasts = false;
+        _hudFadeAlpha = 0f;
         _hudRoot.SetActive(false);
 
         Transform imgMaskTr = _hudRoot.transform.Find("Img_Mask");
@@ -380,6 +457,9 @@ public static class LiveMiniMapPatch
         _clonedMapId = mapId;
         _lastPlayerX = float.NaN;
         _lastPlayerY = float.NaN;
+        _hudFadeAlpha = 0f;
+        if (_hudCanvasGroup != null && _hudCanvasGroup.Pointer != IntPtr.Zero)
+            _hudCanvasGroup.alpha = 0f;
 
         Plugin.Log.LogInfo($"[LiveMiniMap] Cloned map '{mapId}' (wholeMapSize={panel.wholeMapSize.x}x{panel.wholeMapSize.y}).");
     }
@@ -393,59 +473,59 @@ public static class LiveMiniMapPatch
         _clonedMapContent = null;
         _clonedSourceInstanceId = 0;
         _clonedMapId = null;
+        _hudFadeAlpha = 0f;
+        if (_hudCanvasGroup != null && _hudCanvasGroup.Pointer != IntPtr.Zero)
+            _hudCanvasGroup.alpha = 0f;
     }
 
-    private static void SetHudVisible(bool visible)
+    private static float GetScreenFadeVisibility()
     {
-        if (_hudRoot != null && _hudRoot.Pointer != IntPtr.Zero && _hudRoot.activeSelf != visible)
+        try
         {
-            _hudRoot.SetActive(visible);
+            if (GameDetection.IsGSD2())
+            {
+                int filterRgb = GSD2::G2_BACK.GetFilterRgb();
+                return 1f - Mathf.Clamp01(filterRgb / 255f);
+            }
+            else if (GameDetection.IsGSD1())
+            {
+                int backAlpha = GSD1::BackPoly.GetBackPolyAlpha();
+                return 1f - Mathf.Clamp01(backAlpha / 255f);
+            }
         }
+        catch { }
+
+        return 1f;
     }
 
-    private static void DumpPrefabHierarchy(GameObject root)
+    private static void SetHudVisible(bool visible, bool instant = true, float maxAlpha = 1f)
     {
-        if (root == null) return;
-        var sb = new StringBuilder();
-        sb.AppendLine("[LiveMiniMap] === UI_Com_MiniMap Prefab Hierarchy Dump ===");
-        AppendHierarchyRecursive(root.transform, 0, sb);
-        sb.AppendLine("[LiveMiniMap] === End Hierarchy Dump ===");
-        Plugin.Log.LogInfo(sb.ToString());
-    }
+        if (_hudRoot == null || _hudRoot.Pointer == IntPtr.Zero)
+            return;
 
-    private static void AppendHierarchyRecursive(Transform t, int depth, StringBuilder sb)
-    {
-        if (t == null) return;
-        string indent = new string(' ', depth * 2);
-        var go = t.gameObject;
-        var rt = go.GetComponent<RectTransform>();
-        var img = go.GetComponent<Image>();
-        var mask = go.GetComponent<Mask>();
-        var rectMask = go.GetComponent<RectMask2D>();
+        float target = visible ? Mathf.Clamp01(maxAlpha) : 0f;
+        if (instant)
+        {
+            _hudFadeAlpha = target;
+        }
+        else
+        {
+            float speed = target > _hudFadeAlpha ? 5f : 8f;
+            _hudFadeAlpha = Mathf.MoveTowards(_hudFadeAlpha, target, Time.unscaledDeltaTime * speed);
+            // Never exceed the current screen fade visibility during area fade-in/out
+            if (visible && _hudFadeAlpha > target)
+                _hudFadeAlpha = target;
+        }
 
-        sb.Append($"{indent}- {go.name} [active={go.activeSelf}]");
-        if (rt != null)
+        if (_hudCanvasGroup != null && _hudCanvasGroup.Pointer != IntPtr.Zero)
         {
-            sb.Append($" RT(pos={rt.anchoredPosition.x:F0},{rt.anchoredPosition.y:F0} size={rt.sizeDelta.x:F0}x{rt.sizeDelta.y:F0} anchor={rt.anchorMin.x:F1},{rt.anchorMin.y:F1}-{rt.anchorMax.x:F1},{rt.anchorMax.y:F1})");
+            _hudCanvasGroup.alpha = _hudFadeAlpha;
         }
-        if (img != null)
-        {
-            string spriteName = img.sprite != null ? img.sprite.name : "null";
-            sb.Append($" Image(sprite={spriteName}, en={img.enabled}, a={img.color.a:F2})");
-        }
-        if (mask != null)
-        {
-            sb.Append($" Mask(en={mask.enabled}, show={mask.showMaskGraphic})");
-        }
-        if (rectMask != null)
-        {
-            sb.Append($" RectMask2D(en={rectMask.enabled})");
-        }
-        sb.AppendLine();
 
-        for (int i = 0; i < t.childCount; i++)
+        bool shouldBeActive = _hudFadeAlpha > 0.005f;
+        if (_hudRoot.activeSelf != shouldBeActive)
         {
-            AppendHierarchyRecursive(t.GetChild(i), depth + 1, sb);
+            _hudRoot.SetActive(shouldBeActive);
         }
     }
 
@@ -457,12 +537,6 @@ public static class LiveMiniMapPatch
         {
             if (__instance == null || GameDetection.IsMain()) return;
             _activePanel = __instance;
-
-            if (!_dumpedPrefabTree)
-            {
-                _dumpedPrefabTree = true;
-                DumpPrefabHierarchy(__instance.gameObject);
-            }
         }
 
         [HarmonyPatch(typeof(MiniMapPanel), nameof(MiniMapPanel.ClearMap))]
@@ -487,8 +561,10 @@ public static class LiveMiniMapPatch
                     UnityEngine.Object.Destroy(_hudRoot);
                 }
                 _hudRoot = null;
+                _hudCanvasGroup = null;
                 _mapContainer = null;
                 _playerMarkerRect = null;
+                _hudFadeAlpha = 0f;
             }
         }
     }
@@ -507,7 +583,78 @@ public static class LiveMiniMapPatch
         public static void DeletePlayer_Postfix(GSD1::Village_c __instance)
         {
             if (_currentS1Village == __instance)
+            {
                 _currentS1Village = null;
+                _lastS1FreeRoamFrame = -999;
+            }
+        }
+
+        [HarmonyPatch(typeof(GSD1::Village_c), nameof(GSD1::Village_c.NewPlayerMove))]
+        [HarmonyPostfix]
+        public static void NewPlayerMove_Postfix(GSD1::Village_c __instance)
+        {
+            _currentS1Village = __instance;
+            _lastS1FreeRoamFrame = Time.frameCount;
+        }
+
+        [HarmonyPatch(typeof(GSD1::Village_c), nameof(GSD1::Village_c.OldPlayerMove))]
+        [HarmonyPostfix]
+        public static void OldPlayerMove_Postfix(GSD1::Village_c __instance)
+        {
+            _currentS1Village = __instance;
+            _lastS1FreeRoamFrame = Time.frameCount;
+        }
+    }
+
+    /// <summary>
+    /// Overrides the vanilla Square-button large minimap trigger in both S1 and S2 so pressing
+    /// Square toggles the live corner minimap on/off instead of opening the static full-screen map.
+    /// WindowManager.IsMinimapEnable() is called exclusively from the Square-button handler after
+    /// all engine cutscene/dialogue/lock guards pass.
+    /// </summary>
+    private static class SquareToggleHooks
+    {
+        [HarmonyPatch(typeof(GSD2::WindowManager), nameof(GSD2::WindowManager.IsMinimapEnable))]
+        [HarmonyPrefix]
+        public static bool S2_IsMinimapEnable_Prefix(ref bool __result)
+        {
+            return HandleSquareToggle(ref __result);
+        }
+
+        [HarmonyPatch(typeof(GSD1::WindowManager), nameof(GSD1::WindowManager.IsMinimapEnable))]
+        [HarmonyPrefix]
+        public static bool S1_IsMinimapEnable_Prefix(ref bool __result)
+        {
+            return HandleSquareToggle(ref __result);
+        }
+
+        private static bool HandleSquareToggle(ref bool __result)
+        {
+            if (Plugin.Config == null || !Plugin.Config.EnableLiveMiniMap.Value)
+                return true;
+
+            // Only intercept when a minimap is actually available on this map;
+            // otherwise let vanilla return false and play SD_BUZZER as normal.
+            if (_activePanel == null || _activePanel.Pointer == IntPtr.Zero || !_activePanel.IsMinimapEnableMap())
+                return true;
+
+            Plugin.Config.ShowLiveMiniMap.Value = !Plugin.Config.ShowLiveMiniMap.Value;
+            _suppressBuzzerFrame = Time.frameCount;
+            __result = false;
+            return false;
+        }
+
+        [HarmonyPatch(typeof(SoundManager), nameof(SoundManager.PlaySE), new[] { typeof(string), typeof(int), typeof(float), typeof(bool) })]
+        [HarmonyPrefix]
+        public static bool PlaySE_Prefix(string clip, ref int __result)
+        {
+            if (Time.frameCount == _suppressBuzzerFrame && clip == "SD_BUZZER")
+            {
+                _suppressBuzzerFrame = -1;
+                __result = -1;
+                return false;
+            }
+            return true;
         }
     }
 }
