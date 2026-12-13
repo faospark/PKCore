@@ -76,9 +76,18 @@ public static class S2BrightShieldEnhancementPatch
         return count;
     }
 
-    private static GSD2::ACTION_DATA GetLatestActionDataForMagic(GSD2::BattlePlayerCharacter caster, byte magiNo)
+    private static GSD2::ACTION_DATA GetLatestActionDataForMagic(GSD2::BATTLE_WORK bw, byte magiNo)
     {
-        var ad = caster.action_data;
+        if (bw == null)
+            return null;
+
+        // PM_DATA.GetActionData appends newly created actions to bw.action_top / bw.action_sp
+        // (caster.action_data is only assigned later during animation playback).
+        var tail = bw.action_sp;
+        if (tail != null && tail.data != null && tail.data.Length > 0 && tail.data[0] == magiNo)
+            return tail;
+
+        var ad = bw.action_top;
         GSD2::ACTION_DATA match = null;
         while (ad != null)
         {
@@ -183,11 +192,11 @@ public static class S2BrightShieldEnhancementPatch
                 if (magi_no != MagiGreatBlessing && magi_no != MagiBattleOath)
                     return;
 
-                var bw = GSD2::BATTLE_WORK.Instance;
+                var bw = __instance.battle_work ?? GSD2::BATTLE_WORK.Instance;
                 if (bw == null || bw.pm_data == null || bw.p_status_data == null)
                     return;
 
-                var actionData = GetLatestActionDataForMagic(__instance, magi_no);
+                var actionData = GetLatestActionDataForMagic(bw, magi_no);
                 if (actionData == null || actionData.reaction_data == null)
                     return;
 

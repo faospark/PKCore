@@ -38,7 +38,7 @@ Toggleable Options (Change them via "{gameroot}\BepInEx\config\faospark.pkcore.c
 - Live Cook-Off Score Helper & Optimal Menu Recommendations (Suikoden II) [New]
 - Hai Yo's Kitchen All Seasonings Unlocked in Memory (Suikoden II) [New]
 - Rope Climbing Minigame Enhancements: Hold R1 to Always Roll 6 & 1st Place Winner Takes All League Prizes (Suikoden II) [New]
-- Native Title Screen New Game+ with Save-Slot Picker (Unlocks when a cleared save exists; carries over Potch, Warehouse, Character Levels/Stats/Weapons/Runes/Gear without Bright Shield or Black Sword, and Recipes detached from events) (Suikoden II) [New]
+- Native Title Screen New Game+ with Save-Slot Picker (Unlocks when a cleared save exists; carries over Potch, Warehouse, Character Levels/Stats/Weapons/Runes/Gear without Bright Shield or Black Sword, Recipes detached from events, and Suggestion Box progress) (Suikoden II) [New]
 - Clive's Pursuit Quest Replay Loop (Suikoden II) [New]
 - Final Boss Gauntlet Replay with Per-Boss Toggles (Suikoden II) [New]
 - Epilogue Leona & Castle Minigames Restoration (Suikoden II) [New]
@@ -70,7 +70,7 @@ Toggleable Options (Change them via "{gameroot}\BepInEx\config\faospark.pkcore.c
 
 Performance Features
 - Smart Texture Memory Caching (Keeps RAM usage low)
-- Resolution Scaling (Use when you are playing in lower end machines)
+- World-Only Resolution Scaling (0.5x-2.0x; scales world rendering independently while keeping UI at 100% native resolution) [Updated]
 - Texture Manifest Cache (Only use when you are experiencing slow game boot up)
 - Native DDS Texture Compression (BC1 / BC3 / BC7 for lower VRAM and fast loading)
 
@@ -97,7 +97,7 @@ Baked-In Enhancements
 - Additional fixes and enhancements
 
 Utility
-- Floating Borderless Window Mode (EnableBorderlessWindow) with In-Game Display Settings UI Sync & Fullscreen Borderless via Unity's -popupwindow launch option [Updated]
+- Floating Borderless Window Mode (EnableBorderlessWindow) with Full-Monitor Taskbar Suppression & In-Game Display Settings UI Sync [Updated]
 - Show Mouse Cursor (Live Runtime Toggle) [Updated]
 - Clean Exit on ALT+F4
 - Modder & Developer Diagnostics (Text ID logging, TextDB dumping, JSON asset overrides, Battle/Tavern/Guardian Deity diagnostics) [Updated]

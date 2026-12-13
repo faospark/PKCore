@@ -4,8 +4,8 @@ using UnityEngine;
 namespace PKCore.Patches;
 
 /// <summary>
-/// Disables the UITips UI element (UI_Root/UI_Canvas_Root/UITips/).
-/// This hides the control/button tips overlay shown across battles, menus, and fields.
+/// Disables the UITips UI element (UI_Root/UI_Canvas_Root/UITips/) during battles.
+/// This hides the control/button tips overlay shown in Suikoden 1 and 2 battles.
 /// </summary>
 public static class DisableUITipsPatch
 {
@@ -17,15 +17,20 @@ public static class DisableUITipsPatch
     }
 
     /// <summary>
-    /// Only suppress UITips while inside Suikoden 1 or 2.
-    /// The Main launcher scene keeps its tips visible.
+    /// Only suppress UITips while in an active battle in Suikoden 1 or 2.
     /// </summary>
     private static bool ShouldDisable()
     {
         if (Plugin.Config == null || !Plugin.Config.DisableUITips.Value)
             return false;
 
-        return GameDetection.IsGSD1() || GameDetection.IsGSD2();
+        if (GameDetection.IsGSD1())
+            return BattleCameraZoomPatch.IsInBattleS1();
+
+        if (GameDetection.IsGSD2())
+            return BattleCameraZoomPatch.IsInBattleS2();
+
+        return false;
     }
 
     [HarmonyPatch(typeof(GameObject), nameof(GameObject.SetActive))]

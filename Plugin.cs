@@ -147,6 +147,8 @@ public class Plugin : BasePlugin
 
     public void LateUpdate()
     {
+        if (Patches.ResolutionPatch.IsEnabled)
+            Patches.ResolutionPatch.LateUpdate();
     }
 
     private void ApplyPatches()
@@ -242,8 +244,8 @@ public class Plugin : BasePlugin
             ResolutionPatch.Initialize();
         }
 
-        // Sync Settings UI with PKCore display mode / resolution overrides
-        if (Config.ResolutionScale.Value != 1.0f || Config.EnableBorderlessWindow.Value)
+        // Sync Settings UI with PKCore borderless window override
+        if (Config.EnableBorderlessWindow.Value)
         {
             Log.LogInfo("Patching DisplaySettingsUiPatch...");
             harmony.PatchAll(typeof(Patches.DisplaySettingsUiPatch));
@@ -464,11 +466,12 @@ public class Plugin : BasePlugin
         Log.LogInfo("Patching S2SoftResetBattleFixPatch...");
         harmony.PatchAll(typeof(Patches.S2SoftResetBattleFixPatch));
 
-        // Controller Button Prompt Overrides (reabsorbed from PKButtonPrompts)
-        if (!HasExternalButtonPrompts && Config.EnableButtonPrompts.Value)
+        // Controller Button Prompt Overrides & In-Game Settings Row (reabsorbed from PKButtonPrompts)
+        if (!HasExternalButtonPrompts)
         {
-            Log.LogInfo($"Patching GlobalControllerPromptPatch (type: {Config.ControllerPromptType.Value})...");
+            Log.LogInfo($"Patching GlobalControllerPromptPatch (enabled: {Config.EnableButtonPrompts.Value}, type: {Config.ControllerPromptType.Value}) & ButtonPromptSettingsUiPatch...");
             harmony.PatchAll(typeof(GlobalControllerPromptPatch));
+            harmony.PatchAll(typeof(Patches.ButtonPromptSettingsUiPatch));
         }
 
         // Suikoden 2 Replay, Epilogue & Guardian Blessing Patches (reabsorbed from PKReplayPlus)

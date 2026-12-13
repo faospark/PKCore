@@ -12,16 +12,12 @@ namespace PKCore.Patches;
 public class DisplaySettingsUiPatch
 {
     private static bool IsDisplayReinforcementActive =>
-        Plugin.Config.EnableBorderlessWindow.Value ||
-        !Mathf.Approximately(Plugin.Config.ResolutionScale.Value, 1.0f);
+        Plugin.Config.EnableBorderlessWindow.Value;
 
     private static FullScreenMode GetEnforcedMode()
     {
         if (Plugin.Config.EnableBorderlessWindow.Value)
             return FullScreenMode.Windowed;
-
-        if (!Mathf.Approximately(Plugin.Config.ResolutionScale.Value, 1.0f))
-            return FullScreenMode.FullScreenWindow;
 
         return Screen.fullScreenMode;
     }
@@ -32,20 +28,12 @@ public class DisplaySettingsUiPatch
         if (presets == null || presets.Length == 0)
             return fallbackIndex;
 
-        float scale = Plugin.Config.ResolutionScale.Value;
-        int baseWidth = !Mathf.Approximately(scale, 1.0f) && scale > 0f
-            ? Mathf.RoundToInt(activeWidth / scale)
-            : activeWidth;
-        int baseHeight = !Mathf.Approximately(scale, 1.0f) && scale > 0f
-            ? Mathf.RoundToInt(activeHeight / scale)
-            : activeHeight;
-
         for (int i = 0; i < presets.Length; i++)
         {
             var entry = presets[i];
             if (entry == null || entry.Length < 2) continue;
 
-            if (Mathf.Abs(entry[0] - baseWidth) <= 2 && Mathf.Abs(entry[1] - baseHeight) <= 2)
+            if (Mathf.Abs(entry[0] - activeWidth) <= 2 && Mathf.Abs(entry[1] - activeHeight) <= 2)
                 return i;
         }
 

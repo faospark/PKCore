@@ -281,7 +281,7 @@ public sealed class ModConfiguration
             "02 User Interface",
             "DisableUITips",
             false,
-            "Disable the UITips UI element (control/button tips overlay at UI_Root/UI_Canvas_Root/UITips/)."
+            "Disable the UITips control/button tips overlay during battles in Suikoden 1 and 2."
         );
 
         EnableButtonPrompts = _config.Bind(
@@ -724,7 +724,7 @@ public sealed class ModConfiguration
             "ResolutionScale",
             1.0f,
             new ConfigDescription(
-                "Resolution scale multiplier (0.5 to 2.0). 1.0 = off / native resolution, 0.5 = half resolution for performance, 1.5-2.0 = super-sampling for quality. Do not use if you are using the resolution changer from Suikoden Fix",
+                "World render scale multiplier (0.5 to 2.0). Scales world camera rendering independently while keeping UI at 100% native resolution. 1.0 = off / native, 0.5 = half world resolution for performance, 1.5-2.0 = world supersampling for quality.",
                 new AcceptableValueRange<float>(0.5f, 2.0f)
             )
         );

@@ -20,11 +20,153 @@ namespace PKCore.Patches
         private static readonly Dictionary<string, Sprite> spriteCache = new Dictionary<string, Sprite>(StringComparer.OrdinalIgnoreCase);
         private static readonly HashSet<string> missingSprites = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, string> customTextureFiles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<int, Sprite> originalSprites = new Dictionary<int, Sprite>();
         private static bool customTextureIndexBuilt = false;
+        private static bool isRefreshingPrompts = false;
 
         // Counter for cycling through PlayStation face buttons when Xbox uses generic sprite
         private static int xboxGenericButtonCounter = 0;
         private static readonly string[] psButtonCycle = { "05", "06", "07", "08" }; // Square, Triangle, Circle, Cross
+
+        private static readonly (string DisplayName, bool EnableOverride, string ConfigValue)[] PromptPresets =
+        {
+            ("Auto (Off)", false, null),
+            ("PlayStation", true, "PlayStation"),
+            ("PlayStation 5", true, "PlayStation 5"),
+            ("Xbox", true, "Xbox"),
+            ("Switch", true, "Switch"),
+            ("Custom", true, "Custom"),
+            ("Generic", true, "Generic"),
+        };
+
+        public static int PresetCount => PromptPresets.Length;
+
+        public static string GetPresetDisplayName(int index)
+        {
+            if (index < 0 || index >= PromptPresets.Length)
+                return PromptPresets[0].DisplayName;
+            return PromptPresets[index].DisplayName;
+        }
+
+        public static int GetCurrentPresetIndex()
+        {
+            if (!Plugin.Config.EnableButtonPrompts.Value)
+                return 0;
+
+            string suffix = GetControllerSuffix(Plugin.Config.ControllerPromptType.Value);
+            return suffix switch
+            {
+                "_01" => 1, // PlayStation
+                "_02" => 2, // PlayStation 5
+                "_03" => 3, // Xbox
+                "_04" => 4, // Switch
+                "_05" => 5, // Custom
+                "_00" => 6, // Generic
+                _ => 1,
+            };
+        }
+
+        public static void ApplyPresetByIndex(int index)
+        {
+            if (index < 0 || index >= PromptPresets.Length)
+                return;
+
+            var preset = PromptPresets[index];
+            Plugin.Config.EnableButtonPrompts.Value = preset.EnableOverride;
+            if (preset.EnableOverride && !string.IsNullOrEmpty(preset.ConfigValue))
+            {
+                Plugin.Config.ControllerPromptType.Value = preset.ConfigValue;
+            }
+
+            try
+            {
+                Plugin.Config.ControllerPromptType.ConfigFile.Save();
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning($"[GlobalControllerPromptPatch] Failed to save config: {ex.Message}");
+            }
+
+            Logger.LogInfo($"[GlobalControllerPromptPatch] Button prompts switched to: {preset.DisplayName}");
+            RefreshAllActivePrompts();
+        }
+
+        /// <summary>
+        /// Immediately re-applies the active button prompt style to all loaded UI Images in the scene.
+        /// </summary>
+        public static void RefreshAllActivePrompts()
+        {
+            if (isRefreshingPrompts)
+                return;
+
+            isRefreshingPrompts = true;
+            try
+            {
+                xboxGenericButtonCounter = 0;
+                bool enabled = Plugin.Config.EnableButtonPrompts.Value;
+                string desiredSuffix = GetControllerSuffix(Plugin.Config.ControllerPromptType.Value);
+
+                var images = UnityEngine.Object.FindObjectsOfType<Image>(true);
+                int updatedCount = 0;
+
+                foreach (var img in images)
+                {
+                    if (img == null)
+                        continue;
+
+                    int id = img.GetInstanceID();
+                    originalSprites.TryGetValue(id, out Sprite orig);
+
+                    Sprite current = img.sprite;
+                    string sourceName = null;
+                    if (orig != null && !string.IsNullOrEmpty(orig.name) && IsControllerSprite(orig.name))
+                    {
+                        sourceName = orig.name;
+                    }
+                    else if (current != null && !string.IsNullOrEmpty(current.name) && IsControllerSprite(current.name))
+                    {
+                        sourceName = current.name;
+                    }
+
+                    if (string.IsNullOrEmpty(sourceName))
+                        continue;
+
+                    if (!enabled)
+                    {
+                        if (orig != null && current != orig)
+                        {
+                            img.sprite = orig;
+                            updatedCount++;
+                        }
+                        continue;
+                    }
+
+                    string targetName = IsXboxGenericMinigameButton(sourceName) && desiredSuffix != "_00"
+                        ? GetCycledPlayStationButton(desiredSuffix)
+                        : ReplaceControllerSuffix(sourceName, desiredSuffix);
+
+                    if (current != null && string.Equals(current.name, targetName, StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    Sprite swapped = LoadSprite(targetName);
+                    if (swapped != null)
+                    {
+                        img.sprite = swapped;
+                        updatedCount++;
+                    }
+                }
+
+                Logger.LogDebug($"[GlobalControllerPromptPatch] Live-refreshed {updatedCount} button prompt image(s).");
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning($"[GlobalControllerPromptPatch] Error refreshing active prompts: {ex.Message}");
+            }
+            finally
+            {
+                isRefreshingPrompts = false;
+            }
+        }
 
         /// <summary>
         /// Intercept all Image.sprite setter calls to swap controller button sprites
@@ -33,7 +175,7 @@ namespace PKCore.Patches
         [HarmonyPrefix]
         public static void Image_set_sprite_Prefix(Image __instance, ref Sprite value)
         {
-            if (!Plugin.Config.EnableButtonPrompts.Value || value == null)
+            if (isRefreshingPrompts || value == null)
                 return;
 
             string originalName = value.name;
@@ -42,6 +184,15 @@ namespace PKCore.Patches
 
             // Check if this is a controller button sprite (ends with _00, _01, _02, _03, _04, or _05)
             if (!IsControllerSprite(originalName))
+                return;
+
+            // Remember the original vanilla sprite so Auto (Off) and live switching always have a clean baseline
+            if (__instance != null)
+            {
+                originalSprites[__instance.GetInstanceID()] = value;
+            }
+
+            if (!Plugin.Config.EnableButtonPrompts.Value)
                 return;
 
             // Determine desired controller suffix based on config
@@ -392,6 +543,7 @@ namespace PKCore.Patches
             spriteCache.Clear();
             missingSprites.Clear();
             customTextureFiles.Clear();
+            originalSprites.Clear();
             customTextureIndexBuilt = false;
             Logger.LogInfo("Controller sprite cache cleared");
         }

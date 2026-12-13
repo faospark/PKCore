@@ -20,7 +20,8 @@ namespace PKCore.Patches;
 /// - Injects a native "NEW GAME+" TitleMenuItem above MenuNewgameItem in Share.UI.Panel.TitlePanel.
 /// - Opens UISaveLoad2 as a save-slot picker when "NEW GAME+" is selected, then enters Difficulty -> New Game.
 /// - On BootProgram.BoNewGameSet(), imports Potch, Warehouse items, Character levels/stats/weapon levels/runes/gear
-///   (excluding the story-granted Bright Shield Rune #13), and unlocked Recipes (detached from story events).
+///   (excluding the story-granted Bright Shield Rune #13), unlocked Recipes (detached from story events),
+///   and Suggestion Box letter progress (meyasu_data).
 /// </summary>
 public static class S2NewGamePlusPatch
 {
@@ -142,15 +143,15 @@ public static class S2NewGamePlusPatch
 
     private static string GetNgPlusConfirmPrompt() => GetActiveLanguageCode() switch
     {
-        "ja" => "このセーブデータでニューゲーム+を開始しますか？\n（ポッチ・倉庫・能力/武器/紋章/装備・レシピを引き継ぎます）\n※既存のセーブデータは上書きされません。",
-        "fr" => "Commencer une Nouvelle Partie+ avec cette sauvegarde ?\n(Potch, Entrepôt, Stats/Armes/Runes/Équipement et Recettes)\nLes sauvegardes existantes ne seront PAS écrasées.",
-        "de" => "Neues Spiel+ mit diesem Spielstand starten?\n(Potch, Lager, Werte/Waffen/Runen/Ausrüstung & Rezepte)\nVorhandene Spielstände werden NICHT überschrieben.",
-        "es" => "¿Iniciar Nueva Partida+ con los datos de esta partida?\n(Potch, Almacén, Estadísticas/Armas/Runas/Equipo y Recetas)\nLas partidas guardadas NO se sobrescribirán.",
-        "it" => "Iniziare una Nuova Partita+ con questi dati?\n(Potch, Magazzino, Statistiche/Armi/Rune/Equipaggiamento e Ricette)\nI salvataggi esistenti NON verranno sovrascritti.",
-        "ko" => "이 저장 데이터로 새 게임+를 시작하시겠습니까?\n(포치, 창고, 능력치/무기/문장/장비 및 레시피 계승)\n기존 저장 데이터는 덮어쓰지 않습니다.",
-        "zh-TW" => "要使用此存檔開始新遊戲+嗎？\n（繼承波奇、倉庫、能力/武器/紋章/裝備與食譜）\n現有存檔不會被覆寫。",
-        "zh-CN" => "要使用此存档开始新游戏+吗？\n（继承波奇、仓库、能力/武器/纹章/装备与食谱）\n现有存档不会被覆盖。",
-        _ => "Start New Game+ using this save's data?\n(Potch, Warehouse, Stats/Weapons/Runes/Gear & Recipes)\nExisting saves will NOT be overwritten."
+        "ja" => "このセーブデータでニューゲーム+を開始しますか？\n（ポッチ・倉庫・能力/武器/紋章/装備・レシピ・目安箱を引き継ぎます）\n※既存のセーブデータは上書きされません。",
+        "fr" => "Commencer une Nouvelle Partie+ avec cette sauvegarde ?\n(Potch, Entrepôt, Stats/Armes/Runes/Équipement, Recettes et Boîte à idées)\nLes sauvegardes existantes ne seront PAS écrasées.",
+        "de" => "Neues Spiel+ mit diesem Spielstand starten?\n(Potch, Lager, Werte/Waffen/Runen/Ausrüstung, Rezepte & Kummerkasten)\nVorhandene Spielstände werden NICHT überschrieben.",
+        "es" => "¿Iniciar Nueva Partida+ con los datos de esta partida?\n(Potch, Almacén, Estadísticas/Armas/Runas/Equipo, Recetas y Buzón de sugerencias)\nLas partidas guardadas NO se sobrescribirán.",
+        "it" => "Iniziare una Nuova Partita+ con questi dati?\n(Potch, Magazzino, Statistiche/Armi/Rune/Equipaggiamento, Ricette e Cassetta dei suggerimenti)\nI salvataggi esistenti NON verranno sovrascritti.",
+        "ko" => "이 저장 데이터로 새 게임+를 시작하시겠습니까?\n(포치, 창고, 능력치/무기/문장/장비, 레시피 및 건의함 계승)\n기존 저장 데이터는 덮어쓰지 않습니다.",
+        "zh-TW" => "要使用此存檔開始新遊戲+嗎？\n（繼承波奇、倉庫、能力/武器/紋章/裝備、食譜與意見箱）\n現有存檔不會被覆寫。",
+        "zh-CN" => "要使用此存档开始新游戏+吗？\n（继承波奇、仓库、能力/武器/纹章/装备、食谱与意见箱）\n现有存档不会被覆盖。",
+        _ => "Start New Game+ using this save's data?\n(Potch, Warehouse, Stats/Weapons/Runes/Gear, Recipes & Suggestion Box)\nExisting saves will NOT be overwritten."
     };
 
     public static void Initialize(Harmony harmony)
@@ -925,6 +926,7 @@ public static class S2NewGamePlusPatch
         int importedCharCount = 0;
         int strippedBrightShieldCount = 0;
         int importedRecipeBytes = 0;
+        int importedMeyasuBytes = 0;
 
         if (gameWork.party_data != null &&
             root.TryGetProperty("party_data", out var partyData) &&
@@ -969,6 +971,19 @@ public static class S2NewGamePlusPatch
                 {
                     destRecipes[i] = (byte)(destRecipes[i] | (byte)recipeArr[i].GetInt32());
                     importedRecipeBytes++;
+                }
+            }
+
+            if (gameWork.game_data.meyasu_data != null &&
+                gameData.TryGetProperty("meyasu_data", out var meyasuArr) &&
+                meyasuArr.ValueKind == JsonValueKind.Array)
+            {
+                var destMeyasu = gameWork.game_data.meyasu_data;
+                int count = Math.Min(meyasuArr.GetArrayLength(), destMeyasu.Length);
+                for (int i = 0; i < count; i++)
+                {
+                    destMeyasu[i] = (byte)meyasuArr[i].GetInt32();
+                    importedMeyasuBytes++;
                 }
             }
         }
@@ -1053,7 +1068,7 @@ public static class S2NewGamePlusPatch
             $"[S2NewGamePlus] Applied NG+ from '{sourceName}': " +
             $"Potch={importedGold}, WarehouseItems={importedWarehouseCount}, " +
             $"Characters={importedCharCount}, RecipeBytes={importedRecipeBytes}, " +
-            $"StrippedBrightShield={strippedBrightShieldCount}");
+            $"MeyasuBytes={importedMeyasuBytes}, StrippedBrightShield={strippedBrightShieldCount}");
     }
 
     private static void CopyByteArray(JsonElement srcObj, string propertyName, Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<byte> dest)

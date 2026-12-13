@@ -14,8 +14,27 @@ namespace PKCore.Patches;
 public class BorderlessWindowPatch
 {
     private static bool _enabled = false;
+    private static IntPtr _cachedHwnd = IntPtr.Zero;
 
     #region Win32 API
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MONITORINFO
+    {
+        public int cbSize;
+        public RECT rcMonitor;
+        public RECT rcWork;
+        public uint dwFlags;
+    }
+
     [DllImport("user32.dll")]
     private static extern IntPtr GetActiveWindow();
 
@@ -28,17 +47,30 @@ public class BorderlessWindowPatch
     [DllImport("user32.dll")]
     private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
 
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
+
     private const int GWL_STYLE = -16;
+    private const int GWL_EXSTYLE = -20;
+    private const int WS_POPUP = unchecked((int)0x80000000);
     private const int WS_CAPTION = 0x00C00000;
     private const int WS_THICKFRAME = 0x00040000;
     private const int WS_SYSMENU = 0x00080000;
     private const int WS_MINIMIZEBOX = 0x00020000;
     private const int WS_MAXIMIZEBOX = 0x00010000;
+    private const int WS_EX_DLGMODALFRAME = 0x00000001;
+    private const int WS_EX_WINDOWEDGE = 0x00000100;
+    private const int WS_EX_CLIENTEDGE = 0x00000200;
+    private const int WS_EX_STATICEDGE = 0x00020000;
     private const uint SWP_FRAMECHANGED = 0x0020;
     private const uint SWP_NOMOVE = 0x0002;
     private const uint SWP_NOSIZE = 0x0001;
     private const uint SWP_NOZORDER = 0x0004;
     private const uint SWP_SHOWWINDOW = 0x0040;
+    private const uint MONITOR_DEFAULTTONEAREST = 2;
     #endregion
 
     public static void Initialize()
@@ -77,21 +109,74 @@ public class BorderlessWindowPatch
         }
     }
 
+    private static IntPtr ResolveGameWindowHandle()
+    {
+        IntPtr hWnd = GetActiveWindow();
+        if (hWnd != IntPtr.Zero)
+        {
+            _cachedHwnd = hWnd;
+            return hWnd;
+        }
+
+        if (_cachedHwnd != IntPtr.Zero)
+            return _cachedHwnd;
+
+        try
+        {
+            hWnd = System.Diagnostics.Process.GetCurrentProcess().MainWindowHandle;
+            if (hWnd != IntPtr.Zero)
+                _cachedHwnd = hWnd;
+        }
+        catch { }
+
+        return _cachedHwnd;
+    }
+
     public static void ApplyBorderlessStyle()
     {
         try
         {
-            IntPtr hWnd = GetActiveWindow();
+            IntPtr hWnd = ResolveGameWindowHandle();
             if (hWnd == IntPtr.Zero) return;
 
             int style = GetWindowLong(hWnd, GWL_STYLE);
 
-            // Remove caption, sizing border, system menu, and min/max buttons
+            // Remove caption, sizing border, system menu, and min/max buttons; mark as WS_POPUP
             style &= ~(WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX);
-
+            style |= WS_POPUP;
             SetWindowLong(hWnd, GWL_STYLE, style);
 
-            // Trigger window frame refresh without altering position or size
+            int exStyle = GetWindowLong(hWnd, GWL_EXSTYLE);
+            exStyle &= ~(WS_EX_DLGMODALFRAME | WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE);
+            SetWindowLong(hWnd, GWL_EXSTYLE, exStyle);
+
+            // If the game window matches full monitor dimensions, snap it to the full rcMonitor
+            // bounds (including behind any taskbar/sidebar) so Windows suppresses the taskbar.
+            // Otherwise keep compact floating borderless window position & size intact.
+            IntPtr hMonitor = MonitorFromWindow(hWnd, MONITOR_DEFAULTTONEAREST);
+            var monitorInfo = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+            if (hMonitor != IntPtr.Zero && GetMonitorInfo(hMonitor, ref monitorInfo))
+            {
+                int monitorW = monitorInfo.rcMonitor.Right - monitorInfo.rcMonitor.Left;
+                int monitorH = monitorInfo.rcMonitor.Bottom - monitorInfo.rcMonitor.Top;
+
+                if (Screen.width >= monitorW - 2 && Screen.height >= monitorH - 2)
+                {
+                    SetWindowPos(
+                        hWnd,
+                        IntPtr.Zero,
+                        monitorInfo.rcMonitor.Left,
+                        monitorInfo.rcMonitor.Top,
+                        monitorW,
+                        monitorH,
+                        SWP_NOZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+
+                    Plugin.Log.LogInfo($"Applied Win32 borderless fullscreen style ({monitorW}x{monitorH} at {monitorInfo.rcMonitor.Left},{monitorInfo.rcMonitor.Top}).");
+                    return;
+                }
+            }
+
+            // Trigger window frame refresh without altering position or size for compact windows
             SetWindowPos(hWnd, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
 
             Plugin.Log.LogInfo("Applied Win32 borderless window style.");

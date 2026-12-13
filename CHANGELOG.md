@@ -4,6 +4,20 @@ All notable changes to PKCore (formerly PKextended) are documented in this file.
 
 ---
 
+## [2026.12.13]
+
+### Performance & Display (`[Performance]`, `[Utilty]`)
+- **World-Only Render Scaling with Native UI (`ResolutionScale`) ([ResolutionPatch.cs](Patches/ResolutionPatch.cs), [Plugin.cs](Plugin.cs), [DisplaySettingsUiPatch.cs](Patches/DisplaySettingsUiPatch.cs), [ModConfiguration.cs](ModConfiguration.cs))**: Refactored `ResolutionScale` (`0.5`–`2.0`) to decouple world rendering from UI rendering instead of overriding `Screen.SetResolution`:
+  - Keeps the swapchain/backbuffer and all UI (`ScreenSpaceOverlay` canvases, menus, portraits, and UI cameras) at 100% native resolution while redirecting active world cameras (`CameraManager.ActiveCamera`, `noFilterCamera`, battle cameras) to a scaled offscreen `RenderTexture` and blitting it back via a lightweight `PKCore_WorldBlitCamera` positioned between world and UI camera depths.
+  - Added `Camera.WorldToScreenPoint` postfixes for redirected cameras so floating world-anchored battle UI (damage numbers, status icons, cursors) aligns cleanly to native screen coordinates.
+  - Scoped `DisplaySettingsUiPatch` to `EnableBorderlessWindow` only, eliminating resolution conflicts with in-game display presets and Suikoden Fix.
+- **Borderless Fullscreen Taskbar/Sidebar Fix (`EnableBorderlessWindow`) ([BorderlessWindowPatch.cs](Patches/BorderlessWindowPatch.cs))**: Updated `ApplyBorderlessStyle()` to apply `WS_POPUP`, strip extended frame edges (`WS_EX_DLGMODALFRAME`, `WS_EX_WINDOWEDGE`, `WS_EX_CLIENTEDGE`, `WS_EX_STATICEDGE`), cache the game window handle (`GetActiveWindow` / `Process.MainWindowHandle`), and query `MonitorFromWindow` / `GetMonitorInfo` so full-monitor borderless windows snap to `rcMonitor` bounds (allowing Windows to hide vertical/horizontal taskbars automatically) while smaller custom borderless windows stay floating.
+
+### Suikoden II Quality of Life (`[05 Game : Suikoden 2]`)
+- **Suikoden II New Game+ — Suggestion Box Progress Carry-Over (`EnableS2NewGamePlus`) ([S2NewGamePlusPatch.cs](Patches/S2NewGamePlusPatch.cs))**: Updated `ApplyNewGamePlus` to carry over `game_data.meyasu_data` (32 bytes, packed 2-bit per-character Suggestion Box letter progress levels `0–3`) while intentionally leaving `meyasu_time`, `b_meyasu`, and `unread_letter` reset so the play-clock cooldown and unread box state initialize cleanly on NG+. Updated the localized NG+ confirmation prompt across all 9 languages.
+
+---
+
 ## [2026.12.12]
 
 ### Suikoden II Quality of Life (`[05 Game : Suikoden 2]`)
