@@ -103,7 +103,7 @@ public class S2CustomObjectInsertionPatch
         }
     }
 
-    internal static List<DiscoveredObject> GetObjectsForMap(string mapId)
+    public static List<DiscoveredObject> GetObjectsForMap(string mapId)
     {
         if (!_configLoaded || _loadedObjects == null) return null;
         if (_loadedObjects.TryGetValue(mapId, out var objects)) return objects;
@@ -335,8 +335,10 @@ public class S2CustomObjectInsertionPatch
                         }
                     }
 
-                    // Register with MapBGManagerHD if available
-                    if (mapBGManager != null)
+                    // Register with MapBGManagerHD ONLY when SortingOrder == 0 (Auto Y-Sort).
+                    // When a manual SortingOrder != 0 is specified, skip sprites registration so
+                    // MapBGManagerHD.SetSpriteSortingOrder(py) does not overwrite the fixed order every frame.
+                    if (mapBGManager != null && objData.SortingOrder == 0)
                     {
                         RegisterWithMapBGManager(obj, mapBGManager);
                     }
@@ -368,11 +370,8 @@ public class S2CustomObjectInsertionPatch
                         }
                     }
 
-                    // RE-APPLY TRANSFORM AFTER ALL INITIALIZATION
-                    // Use negative Y-based Z so objects are pushed further from the camera
-                    // (positive Z = closer to camera = always on top; negative Z = behind).
-                    var yBasedZ = position.y * -0.01f;
-                    obj.transform.localPosition = new Vector3(position.x, position.y, yBasedZ);
+                    // RE-APPLY TRANSFORM AFTER ALL INITIALIZATION (Z = 0 matches native map sprites)
+                    obj.transform.localPosition = new Vector3(position.x, position.y, 0f);
                     obj.transform.localScale = scale;
                     obj.transform.localRotation = rotation;
 
@@ -530,12 +529,9 @@ public class S2CustomObjectInsertionPatch
             else
                 sr.sortingOrder = -(int)(pixelY / 3.25f);
 
-            // Y-based Z: negative so objects are pushed behind the camera plane.
-            // Positive Z brings things closer to camera (on top); negative pushes them back.
-            // Native objects use Z=0 or very slightly negative (-0.1, -0.2).
-            // We use a stronger offset so the character (Z~0) always renders in front.
+            // Keep Z = 0 to match native map objects and let 2D sortingOrder control depth cleanly.
             var pos = customObj.transform.localPosition;
-            customObj.transform.localPosition = new Vector3(pos.x, pos.y, pos.y * -0.01f);
+            customObj.transform.localPosition = new Vector3(pos.x, pos.y, 0f);
 
 
             // Handle texture - Load sprite but don't assign yet (assign after activation)
