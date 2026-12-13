@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using HarmonyLib;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace PKCore.Patches;
 
@@ -20,23 +21,22 @@ public static class CharacterRangePatch
     // Maps character ID -> Range (0 = Short, 1 = Medium, 2 = Long)
     private static readonly Dictionary<int, int> RangeOverrides = new();
 
-    // Character mapping for the targeted characters and their internal party/catalog IDs
+    // Verified exact Suikoden II chara_id mappings (no overlapping IDs)
     private static readonly Dictionary<string, int[]> KnownCharacterIds = new(StringComparer.OrdinalIgnoreCase)
     {
-        { "kasumi", new[] { 72, 73 } }, { "ksm", new[] { 72, 73 } },
-        { "luc", new[] { 53, 139 } }, { "ruk", new[] { 53, 139 } }, { "luk", new[] { 53, 139 } },
-        { "mazus", new[] { 50, 61 } }, { "msm", new[] { 50, 61 } },
-        { "viki", new[] { 4, 55 } }, { "wig", new[] { 4, 55 } }, { "wiki", new[] { 4, 55 } },
-        { "gantetsu", new[] { 60, 70, 71, 137 } }, { "gentetsu", new[] { 60, 70, 71, 137 } }, { "jij", new[] { 60, 70, 71, 137 } }, { "gsu", new[] { 60, 70, 71, 137 } },
-        { "badeaux", new[] { 51, 52, 71, 72 } }, { "uni", new[] { 51, 52, 71, 72 } },
-        { "sierra", new[] { 44, 45, 46 } }, { "siera", new[] { 44, 45, 46 } }, { "sie", new[] { 44, 45, 46 } },
+        { "kasumi", new[] { 73 } }, { "ksm", new[] { 73 } },
+        { "luc", new[] { 53 } }, { "ruk", new[] { 53 } }, { "luk", new[] { 53 } },
+        { "mazus", new[] { 61 } }, { "msm", new[] { 61 } },
+        { "viki", new[] { 4 } }, { "wig", new[] { 4 } }, { "wiki", new[] { 4 } },
+        { "gantetsu", new[] { 70 } }, { "gentetsu", new[] { 70 } }, { "jij", new[] { 70 } }, { "gsu", new[] { 70 } },
+        { "badeaux", new[] { 51 } }, { "uni", new[] { 51 } },
+        { "sierra", new[] { 45 } }, { "siera", new[] { 45 } }, { "sie", new[] { 45 } },
         { "freed", new[] { 35 } }, { "freed y", new[] { 35 } }, { "freedy", new[] { 35 } }, { "fre", new[] { 35 } },
         { "chuchara", new[] { 79 } }, { "chu", new[] { 79 } }
     };
 
     private static readonly string[] RangeLetters = { "S", "M", "L" };
     public static bool IsLoaded { get; private set; }
-    private static float _lastMemorySyncTime = 0f;
 
     public static void Initialize(Harmony harmony)
     {
@@ -60,11 +60,16 @@ public static class CharacterRangePatch
 
             harmony.PatchAll(typeof(G2ArmsRangePatch));
             harmony.PatchAll(typeof(UIStatusWindowUpdateStatusDataPatch));
+            harmony.PatchAll(typeof(BattleCharaInitRangePatch));
+            harmony.PatchAll(typeof(BoNewGameSetRangePatch));
+
+            SceneManager.sceneLoaded += (UnityEngine.Events.UnityAction<Scene, LoadSceneMode>)OnSceneLoaded;
+            MACHICON_OnMapInitPatch.OnMapChangedEvent += ApplyArmsDataOverrides;
 
             ApplyArmsDataOverrides();
 
             if (Plugin.Config.DetailedLogs.Value)
-                Plugin.Log.LogInfo("[CharacterRangePatch] Registered character battle range hooks successfully.");
+                Plugin.Log.LogInfo("[CharacterRangePatch] Registered character battle range hooks (event-driven, zero polling).");
         }
         catch (Exception ex)
         {
@@ -72,17 +77,10 @@ public static class CharacterRangePatch
         }
     }
 
-    public static void Update()
+    private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        if (GSD2::fcommand.range == null)
-            return;
-
-        // Periodically sync weapon data in memory every 3 seconds to keep UI and menus updated
-        if (Time.time - _lastMemorySyncTime > 3.0f)
-        {
-            _lastMemorySyncTime = Time.time;
-            ApplyArmsDataOverrides();
-        }
+        if (!scene.name.Contains("GSD2")) return;
+        ApplyArmsDataOverrides();
     }
 
     private static void LoadConfiguration()
@@ -351,6 +349,26 @@ public static class CharacterRangePatch
             {
                 Plugin.Log.LogError($"[CharacterRangePatch:UIStatusWindow] Postfix error: {ex}");
             }
+        }
+    }
+
+    [HarmonyPatch(typeof(GSD2::BattleManager), nameof(GSD2::BattleManager.BattleCharaInit))]
+    public static class BattleCharaInitRangePatch
+    {
+        [HarmonyPostfix]
+        public static void Postfix()
+        {
+            ApplyArmsDataOverrides();
+        }
+    }
+
+    [HarmonyPatch(typeof(GSD2::BootProgram), nameof(GSD2::BootProgram.BoNewGameSet))]
+    public static class BoNewGameSetRangePatch
+    {
+        [HarmonyPostfix]
+        public static void Postfix()
+        {
+            ApplyArmsDataOverrides();
         }
     }
 }

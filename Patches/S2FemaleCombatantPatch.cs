@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using HarmonyLib;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace PKCore.Patches;
 
@@ -56,8 +57,6 @@ public static class S2FemaleCombatantPatch
 
     private static readonly byte[] NanamiTarget = { 6, 3, 4, 5, 6, 7, 5, 5 };
 
-    private static float _lastSyncTime;
-
     private static bool IsEnabled => Plugin.Config?.EnhanceFemaleCombatants?.Value == true;
 
     public static void Initialize(Harmony harmony)
@@ -65,12 +64,17 @@ public static class S2FemaleCombatantPatch
         try
         {
             harmony.PatchAll(typeof(G2KoteiDatPatch));
+            harmony.PatchAll(typeof(BattleCharaInitFemalePatch));
+            harmony.PatchAll(typeof(BoNewGameSetFemalePatch));
+
+            SceneManager.sceneLoaded += (UnityEngine.Events.UnityAction<Scene, LoadSceneMode>)OnSceneLoaded;
+            MACHICON_OnMapInitPatch.OnMapChangedEvent += SyncAll;
 
             if (Plugin.Config?.EnhanceFemaleCombatants != null)
                 Plugin.Config.EnhanceFemaleCombatants.SettingChanged += (_, _) => SyncAll();
 
             if (Plugin.Config?.DetailedLogs?.Value == true)
-                Plugin.Log.LogInfo($"[S2FemaleCombatantPatch] Initialized for {VanillaFemale.Count} characters.");
+                Plugin.Log.LogInfo($"[S2FemaleCombatantPatch] Initialized for {VanillaFemale.Count} characters (event-driven, zero polling).");
         }
         catch (Exception ex)
         {
@@ -78,15 +82,9 @@ public static class S2FemaleCombatantPatch
         }
     }
 
-    public static void Update()
+    private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        if (!GameDetection.IsGSD2())
-            return;
-
-        if (Time.unscaledTime - _lastSyncTime < 1.5f)
-            return;
-
-        _lastSyncTime = Time.unscaledTime;
+        if (!scene.name.Contains("GSD2")) return;
         SyncAll();
     }
 
@@ -235,5 +233,19 @@ public static class S2FemaleCombatantPatch
 
             Apply(chano, __result);
         }
+    }
+
+    [HarmonyPatch(typeof(GSD2::BattleManager), nameof(GSD2::BattleManager.BattleCharaInit))]
+    private static class BattleCharaInitFemalePatch
+    {
+        [HarmonyPostfix]
+        public static void Postfix() => SyncAll();
+    }
+
+    [HarmonyPatch(typeof(GSD2::BootProgram), nameof(GSD2::BootProgram.BoNewGameSet))]
+    private static class BoNewGameSetFemalePatch
+    {
+        [HarmonyPostfix]
+        public static void Postfix() => SyncAll();
     }
 }

@@ -88,22 +88,7 @@ public class Plugin : BasePlugin
 
     public void Update()
     {
-        Patches.S2CookOffLoopPatch.Update();
         Patches.S2CookOffScorePatch.Update();
-        // Patches.S2WarReplayMenu.Update();
-        if (!HasExternalBattlePatch)
-        {
-            if (Config.EnableCharacterRangeOverrides.Value)
-                Patches.CharacterRangePatch.Update();
-            if (Config.RemoveCommandRuneSelfUnbalance.Value)
-                Patches.CommandRuneSelfUnbalancePatch.Update();
-            if (Config.RemoveCommandRuneUseLimit.Value)
-                Patches.CommandRuneReusePatch.Update();
-        }
-        if (Config.EnhanceLowTierStatGrowth.Value)
-            Patches.S2LowTierStatGrowthPatch.Update();
-        if (Config.EnhanceFemaleCombatants.Value)
-            Patches.S2FemaleCombatantPatch.Update();
         AssetLoader.Update();
     }
 

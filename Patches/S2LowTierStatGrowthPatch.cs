@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using HarmonyLib;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace PKCore.Patches;
 
@@ -74,7 +75,6 @@ public static class S2LowTierStatGrowthPatch
     };
 
     private static readonly Dictionary<int, byte[]> OriginalSeicyoBytes = new();
-    private static float _lastSyncTime;
 
     public static void Initialize(Harmony harmony)
     {
@@ -83,6 +83,11 @@ public static class S2LowTierStatGrowthPatch
             harmony.PatchAll(typeof(G2KoteiDatPatch));
             harmony.PatchAll(typeof(GetParaSeicyoIndexPatch));
             harmony.PatchAll(typeof(G2ParaIncreasePatch));
+            harmony.PatchAll(typeof(BattleCharaInitStatPatch));
+            harmony.PatchAll(typeof(BoNewGameSetStatPatch));
+
+            SceneManager.sceneLoaded += (UnityEngine.Events.UnityAction<Scene, LoadSceneMode>)OnSceneLoaded;
+            MACHICON_OnMapInitPatch.OnMapChangedEvent += () => SyncAll(force: false);
 
             if (Plugin.Config?.EnhanceLowTierStatGrowth != null)
             {
@@ -93,7 +98,7 @@ public static class S2LowTierStatGrowthPatch
             }
 
             if (Plugin.Config?.DetailedLogs?.Value == true)
-                Plugin.Log.LogInfo($"[S2LowTierStatGrowthPatch] Initialized for {Profiles.Count} characters.");
+                Plugin.Log.LogInfo($"[S2LowTierStatGrowthPatch] Initialized for {Profiles.Count} characters (event-driven, zero polling).");
         }
         catch (Exception ex)
         {
@@ -101,15 +106,9 @@ public static class S2LowTierStatGrowthPatch
         }
     }
 
-    public static void Update()
+    private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        if (!GameDetection.IsGSD2())
-            return;
-
-        if (Time.unscaledTime - _lastSyncTime < 1.5f)
-            return;
-
-        _lastSyncTime = Time.unscaledTime;
+        if (!scene.name.Contains("GSD2")) return;
         SyncAll(force: false);
     }
 
@@ -355,5 +354,19 @@ public static class S2LowTierStatGrowthPatch
                 return true;
             }
         }
+    }
+
+    [HarmonyPatch(typeof(GSD2::BattleManager), nameof(GSD2::BattleManager.BattleCharaInit))]
+    private static class BattleCharaInitStatPatch
+    {
+        [HarmonyPostfix]
+        public static void Postfix() => SyncAll(force: false);
+    }
+
+    [HarmonyPatch(typeof(GSD2::BootProgram), nameof(GSD2::BootProgram.BoNewGameSet))]
+    private static class BoNewGameSetStatPatch
+    {
+        [HarmonyPostfix]
+        public static void Postfix() => SyncAll(force: false);
     }
 }

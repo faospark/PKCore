@@ -58,7 +58,6 @@ public static class CommandRuneSelfUnbalancePatch
     };
 
     public static bool IsLoaded { get; private set; }
-    private static float _lastSyncTime = 0f;
     private static bool _loggedInitialPatch = false;
 
     public static void Initialize(Harmony harmony)
@@ -79,11 +78,12 @@ public static class CommandRuneSelfUnbalancePatch
             harmony.PatchAll(typeof(CommandRuneSelfUnbalancePatch));
 
             SceneManager.sceneLoaded += (UnityEngine.Events.UnityAction<Scene, LoadSceneMode>)OnSceneLoaded;
+            MACHICON_OnMapInitPatch.OnMapChangedEvent += ApplyRuneOverrides;
 
             ApplyRuneOverrides();
 
             if (Plugin.Config.DetailedLogs.Value)
-                Plugin.Log.LogInfo("[CommandRuneSelfUnbalancePatch] Initialized rune unbalance removal system successfully with all runtime hooks.");
+                Plugin.Log.LogInfo("[CommandRuneSelfUnbalancePatch] Initialized rune unbalance removal system (event-driven, zero polling).");
         }
         catch (Exception ex)
         {
@@ -93,28 +93,15 @@ public static class CommandRuneSelfUnbalancePatch
 
     private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        var ovit = GSD2::G2_SYS.Get_ovit_data();
-        if (ovit == null || ovit.embl_data == null)
-            return;
-
+        if (!scene.name.Contains("GSD2")) return;
         ApplyRuneOverrides();
     }
 
-    public static void Update()
+    [HarmonyPatch(typeof(GSD2::BattleManager), nameof(GSD2::BattleManager.BattleCharaInit))]
+    [HarmonyPostfix]
+    public static void BattleManager_BattleCharaInit_Postfix()
     {
-        if (Plugin.Config != null && !Plugin.Config.RemoveCommandRuneSelfUnbalance.Value)
-            return;
-
-        var ovit = GSD2::G2_SYS.Get_ovit_data();
-        if (ovit == null || ovit.embl_data == null)
-            return;
-
-        // Periodic sync to keep in-memory botch overrides intact across save loads or asset reloads
-        if (Time.time - _lastSyncTime > 3.0f)
-        {
-            _lastSyncTime = Time.time;
-            ApplyRuneOverrides();
-        }
+        ApplyRuneOverrides();
     }
 
     private static void LoadConfiguration()

@@ -39,23 +39,23 @@ Older patches that predate `symbols.db` and `MACHICON_OnMapInitPatch` still poll
 
 Five gameplay/balance patches currently run periodic `Update()` loops (0.5s–3.0s) in `Plugin.Update()`, and two rely on pre-tooling heuristics that can be replaced with exact native data IDs.
 
-- [ ] **[CommandRuneReusePatch.cs](../Patches/CommandRuneReusePatch.cs)**
+- [x] **[CommandRuneReusePatch.cs](../Patches/CommandRuneReusePatch.cs)**
   - **Current issues**:
     1. Identifies target command runes via English/Japanese localized name substrings (`"trick"`, `"groundhog"`, `"spider"`, `"angry dragon"`, etc.), which fails on French, German, Spanish, Italian, Chinese, and Korean installs.
     2. Polls `RefreshCommandRunes()` every 0.5s in `Update()`.
   - **Improvement**: Resolve exact `embl_data` IDs via `suikotool` (language-independent) and hook the exact battle rune-consumption / turn-reset routine (found via `disasm.bat` / `binary_scanner.bat`) so uses reset cleanly with zero polling.
 
-- [ ] **[CharacterRangePatch.cs](../Patches/CharacterRangePatch.cs)**
+- [x] **[CharacterRangePatch.cs](../Patches/CharacterRangePatch.cs)**
   - **Current issues**:
     1. `KnownCharacterIds` contains overlapping/ambiguous IDs from early reverse engineering (e.g., ID `71` mapped to both `gantetsu` and `badeaux`, ID `72` to both `kasumi` and `badeaux`, ID `60` under `gantetsu` while `60` is Lo Wen in `S2FemaleCombatantPatch`).
     2. Polls `ApplyArmsDataOverrides()` every 3.0s in `Update()`.
   - **Improvement**: Ground exact `chara_data` / `arms_data` character IDs via `suikotool` and hook the weapon-table load / battle-init path once instead of polling.
 
-- [ ] **[CommandRuneSelfUnbalancePatch.cs](../Patches/CommandRuneSelfUnbalancePatch.cs), [S2LowTierStatGrowthPatch.cs](../Patches/S2LowTierStatGrowthPatch.cs), & [S2FemaleCombatantPatch.cs](../Patches/S2FemaleCombatantPatch.cs)**
+- [x] **[CommandRuneSelfUnbalancePatch.cs](../Patches/CommandRuneSelfUnbalancePatch.cs), [S2LowTierStatGrowthPatch.cs](../Patches/S2LowTierStatGrowthPatch.cs), & [S2FemaleCombatantPatch.cs](../Patches/S2FemaleCombatantPatch.cs)**
   - **Current behavior**: Each runs a periodic 1.5s–3.0s `Update()` loop to re-apply in-memory table overrides in case a save load or data reload resets them.
   - **Improvement**: Use `sym.bat` / `binary_scanner.bat` to pinpoint the exact save-load / `ovit_data` / `c_kotei_dat` initialization entry points and hook them directly, eliminating all three polling loops.
 
-- [ ] **[S2CookOffLoopPatch.cs](../Patches/S2CookOffLoopPatch.cs)**
+- [x] **[S2CookOffLoopPatch.cs](../Patches/S2CookOffLoopPatch.cs)**
   - **Current behavior**: In `Instant` cooldown mode, runs a 1.0s timer loop in `Update()` to saturate Timers 8 & 10.
   - **Improvement**: Apply on `vk05`/`vk06` map entry via `MACHICON_OnMapInitPatch.OnMapChangedEvent`, or hook `EVENTCON`'s Opcode 37 timer check directly.
 

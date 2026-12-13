@@ -45,7 +45,6 @@ public static class S2CookOffLoopPatch
     private const ushort SATURATED_TIMER_SECONDS = 7200; // 2 hours (bypasses all 30-60 min thresholds)
     private const int MENU_BOARD_BODY_TEXT_ID = 1664; // "We are preparing the menu right now..."
     private const int MENU_BOARD_TITLE_TEXT_ID = 1666; // "Today's Special"
-    private static float _cooldownTimerThrottle = 0f;
     private static float _lastMenuBoardTriggerTime = -10f;
 
     /// <summary>
@@ -71,21 +70,16 @@ public static class S2CookOffLoopPatch
     };
 
     /// <summary>
-    /// Periodic tick called by PkCoreMainLoop.Update() to maintain cooldown saturation in GSD2.
-    /// Only runs automatically when ReduceCookOffCooldown is set to Instant.
+    /// Called immediately before MACHICON.EventInit runs so Timers 8 &amp; 10 are saturated
+    /// before vk05/vk06 evaluates Opcode 37. Replaces per-frame Update() polling.
     /// </summary>
-    public static void Update()
+    public static void OnBeforeMapEventInit()
     {
         if (!GameDetection.IsGSD2())
             return;
 
         if (Plugin.Config?.ReduceCookOffCooldown?.Value != CookOffCooldownMode.Instant)
             return;
-
-        _cooldownTimerThrottle += Time.unscaledDeltaTime;
-        if (_cooldownTimerThrottle < 1.0f)
-            return;
-        _cooldownTimerThrottle = 0f;
 
         ApplyCooldownReduction();
     }

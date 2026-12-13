@@ -20,25 +20,31 @@ namespace PKCore.Patches;
 public static class CommandRuneReusePatch
 {
     public static bool IsLoaded { get; private set; }
-    private static float _lastSyncTime = 0f;
-    private static bool _loggedRuneDump = false;
 
-    // Track identified rune indices
-    private static readonly HashSet<int> CommandRuneIndices = new();
+    // Exact database embl_data IDs for the 4 single-use-per-battle command runes (language-independent)
+    private static readonly HashSet<int> CommandRuneIndices = new()
+    {
+        39, // Trick / Gadget (Meg & Gadget)
+        45, // Groundhog (Millie & Bonaparte)
+        51, // Spider Slay (Shin)
+        52  // Angry Dragon (Oulan)
+    };
+
+    private const int OulanCharaId = 46;
 
     public static void Initialize(Harmony harmony)
     {
         try
         {
             if (Plugin.Config.DetailedLogs.Value)
-                Plugin.Log.LogInfo("[CommandRuneReusePatch] Initializing reusable command runes patch for Suikoden 2...");
+                Plugin.Log.LogInfo($"[CommandRuneReusePatch] Initializing reusable command runes patch for Suikoden 2 ({CommandRuneIndices.Count} exact rune IDs)...");
+
             harmony.PatchAll(typeof(CommandRuneReusePatch));
             SceneManager.sceneLoaded += (UnityEngine.Events.UnityAction<Scene, LoadSceneMode>)OnSceneLoaded;
             IsLoaded = true;
+
             if (Plugin.Config.DetailedLogs.Value)
                 Plugin.Log.LogInfo("[CommandRuneReusePatch] Initialized reusable command runes patch successfully.");
-
-            DumpAndIdentifyRunes();
         }
         catch (Exception ex)
         {
@@ -48,112 +54,47 @@ public static class CommandRuneReusePatch
 
     private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        var ovit = GSD2::G2_SYS.Get_ovit_data();
-        if (ovit == null || ovit.embl_data == null)
-            return;
-
         if (!scene.name.Contains("GSD2")) return;
-        DumpAndIdentifyRunes();
+        if (Plugin.Config != null && !Plugin.Config.RemoveCommandRuneUseLimit.Value) return;
         RefreshCommandRunes();
     }
 
-    public static void Update()
+    private static bool IsOulan(GSD2::PM_DATA pm)
     {
-        if (Plugin.Config != null && !Plugin.Config.RemoveCommandRuneUseLimit.Value)
-            return;
-
-        var ovit = GSD2::G2_SYS.Get_ovit_data();
-        if (ovit == null || ovit.embl_data == null)
-            return;
-
-        if (!_loggedRuneDump)
+        if (pm == null) return false;
+        try
         {
-            DumpAndIdentifyRunes();
+            int chano = GSD2::G2_SYS.G2_p_chano_get(pm.chara_no);
+            if (chano <= 0)
+                chano = pm.chara_id;
+            return chano == OulanCharaId;
         }
-
-        // Periodic sync to ensure special command rune uses and MP slots are replenished during battle
-        if (Time.time - _lastSyncTime > 0.5f)
+        catch
         {
-            _lastSyncTime = Time.time;
-            RefreshCommandRunes();
+            return pm.chara_id == OulanCharaId;
         }
     }
 
     /// <summary>
-    /// Scans ovit_data, identifies target command runes, and dumps database info to the log.
+    /// Replenishes command rune uses at battle initialization and at the start of each command turn.
+    /// Replaces per-frame Update() polling.
     /// </summary>
-    public static void DumpAndIdentifyRunes()
+    [HarmonyPatch(typeof(GSD2::BattleManager), nameof(GSD2::BattleManager.BattleCharaInit))]
+    [HarmonyPostfix]
+    public static void BattleManager_BattleCharaInit_Postfix()
     {
+        if (Plugin.Config == null || !Plugin.Config.RemoveCommandRuneUseLimit.Value)
+            return;
+        RefreshCommandRunes();
+    }
 
-        try
-        {
-            var ovit = GSD2::G2_SYS.Get_ovit_data();
-            if (ovit == null || ovit.embl_data == null)
-                return;
-
-            CommandRuneIndices.Clear();
-            var sb = new StringBuilder();
-            sb.AppendLine("[CommandRuneReusePatch] === SUIKODEN 2 RUNE DATABASE DUMP ===");
-
-            int count = ovit.embl_data.Length;
-            for (int i = 0; i < count; i++)
-            {
-                var embl = ovit.embl_data[i];
-                if (embl == null)
-                    continue;
-
-                string runeName = string.Empty;
-                try
-                {
-                    runeName = GSD2::G2_SYS.G2_item_name(ovit, 2, i);
-                }
-                catch { }
-
-                string lower = runeName.ToLowerInvariant();
-                bool isTarget = lower.Contains("trick") || lower.Contains("gadget") || lower.Contains("からくり") ||
-                                lower.Contains("groundhog") || lower.Contains("モグラ") || lower.Contains("bonaparte") ||
-                                lower.Contains("spider") || lower.Contains("八房") || lower.Contains("蜘蛛") ||
-                                lower.Contains("angry dragon") || lower.Contains("狂竜") || lower.Contains("怒竜") || lower.Contains("激怒");
-
-                if (isTarget)
-                {
-                    CommandRuneIndices.Add(i);
-                }
-
-                string magiInfo = string.Empty;
-                if (embl.magic_no != null && embl.magic_no.Length > 0)
-                {
-                    var magList = new List<string>();
-                    for (int m = 0; m < embl.magic_no.Length; m++)
-                    {
-                        byte mNo = embl.magic_no[m];
-                        if (mNo > 0)
-                        {
-                            var magi = GSD2::G2_SYS.G2_magi_data(mNo);
-                            string magName = magi != null ? $"Magi #{mNo} (Atrb:{magi.atrb}, Eff:{magi.eff_val})" : $"Magi #{mNo}";
-                            magList.Add(magName);
-                        }
-                    }
-                    magiInfo = string.Join(", ", magList);
-                }
-
-                if (isTarget || !_loggedRuneDump)
-                {
-                    sb.AppendLine($"  {(isTarget ? "[TARGET] " : "")}Rune #{i:D2}: '{runeName}' | Potch:{embl.botch} | Bonus:{embl.bonus} | Spells: [{magiInfo}]");
-                }
-            }
-
-            if (!_loggedRuneDump && CommandRuneIndices.Count > 0)
-            {
-                _loggedRuneDump = true;
-                if (Plugin.Config.DetailedLogs.Value)
-                    Plugin.Log.LogInfo($"[CommandRuneReusePatch] Identified {CommandRuneIndices.Count} reusable command rune(s) in Suikoden 2 database.");
-            }
-        }
-        catch (Exception ex)
-        {
-            Plugin.Log.LogWarning($"[CommandRuneReusePatch] Error dumping runes: {ex.Message}");
-        }
+    [HarmonyPatch(typeof(GSD2::BattleManager), nameof(GSD2::BattleManager.init_player_command))]
+    [HarmonyPostfix]
+    public static void BattleManager_init_player_command_Postfix()
+    {
+        if (Plugin.Config == null || !Plugin.Config.RemoveCommandRuneUseLimit.Value)
+            return;
+        RefreshCommandRunes();
     }
 
     /// <summary>
@@ -354,13 +295,10 @@ public static class CommandRuneReusePatch
             return;
 
         // Status bit 0x20 = Fury / Ikari (怒り)
-        if ((status & 0x20u) != 0 && __instance != null)
+        if ((status & 0x20u) != 0 && IsOulan(__instance))
         {
-            if (__instance.chara_no == 22 || __instance.chara_no == 47)
-            {
-                Plugin.Log.LogDebug($"[CommandRuneReusePatch] PM_DATA.StatusCheck for Oulan Fury (0x20) (Original: {__result}) -> forcing 1.");
-                __result = 1;
-            }
+            Plugin.Log.LogDebug($"[CommandRuneReusePatch] PM_DATA.StatusCheck for Oulan Fury (0x20) (Original: {__result}) -> forcing 1.");
+            __result = 1;
         }
     }
 
@@ -423,17 +361,14 @@ public static class CommandRuneReusePatch
         if (Plugin.Config == null || !Plugin.Config.AlwaysAvailableAngryDragon.Value)
             return;
 
-        if ((status & 0x20) != 0 && __instance != null)
+        if ((status & 0x20) != 0 && IsOulan(__instance))
         {
-            if (__instance.chara_no == 22 || __instance.chara_no == 47)
+            __result = true;
+            try
             {
-                __result = true;
-                try
-                {
-                    __instance.SetIkariVal(100);
-                }
-                catch { }
+                __instance.SetIkariVal(100);
             }
+            catch { }
         }
     }
 }

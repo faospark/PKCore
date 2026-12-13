@@ -135,6 +135,8 @@ public static class MachiLoader_Load_Patch
             string machiName = __instance.GetMapName();
             string mapId = MACHICON_OnMapInitPatch.ParseMapIdFromMachiName(machiName) ?? machiName;
 
+            S2CookOffLoopPatch.OnBeforeMapEventInit();
+
             if (!Plugin.HasExternalReplayPlus)
             {
                 S2CliveQuestReplayPatch.CheckAndResetCliveQuest(mapId);
