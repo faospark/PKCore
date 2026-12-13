@@ -13,23 +13,23 @@ This document catalogs opportunities to modernize, optimize, and harden existing
 
 Older patches that predate `symbols.db` and `MACHICON_OnMapInitPatch` still poll the Unity scene graph in `Update()`. Replacing them with event-driven Harmony hooks removes unnecessary per-frame work and makes them less fragile.
 
-- [ ] **[MenuScale.cs](../Patches/MenuScale.cs) & [Plugin.cs](../Plugin.cs)**
+- [x] **[MenuScale.cs](../Patches/MenuScale.cs) & [Plugin.cs](../Plugin.cs)**
   - **Current behavior**: `MenuScalePatch.ApplyLauncherConfigScaling()` is called unconditionally every frame in `Plugin.Update()`, running `GameObject.Find("Launcher_Root_Variant(Clone)/Launcher_Root_UI/UI_Canvas")` even during Suikoden I & II gameplay.
   - **Improvement**: Hook the launcher config / language-select window open method directly (via `sym.bat`), or gate strictly to the `Main` scene and window `OnEnable`.
 
-- [ ] **[CovertMissionPortraitMonitor.cs](../Patches/CovertMissionPortraitMonitor.cs)**
+- [x] **[CovertMissionPortraitMonitor.cs](../Patches/CovertMissionPortraitMonitor.cs)**
   - **Current behavior**: Spawns a persistent `DontDestroyOnLoad` `MonoBehaviour` that calls `GameObject.Find("vc30_01(Clone)")` and `GameObject.Find("vc08_00(Clone)")` every 1.0s across the entire game.
   - **Improvement**: Remove the polling `MonoBehaviour` and subscribe to `MACHICON_OnMapInitPatch.OnMapChangedEvent`, checking `CurrentMapId` (and optionally the exact covert-mission `event_flag` verified via `mobo_query.bat`).
 
-- [ ] **[S2CookOffPortraitMonitor.cs](../Patches/S2CookOffPortraitMonitor.cs)**
+- [x] **[S2CookOffPortraitMonitor.cs](../Patches/S2CookOffPortraitMonitor.cs)**
   - **Current behavior**: Polls `GameObject.Find("AppRoot/Map/MapChara/r_action")` and `GameObject.Find("UI_Root/UI_Canvas_Root")` every 100ms (10×/sec) across both games and all maps.
   - **Improvement**: Gate strictly to cook-off maps via `MACHICON_OnMapInitPatch.CurrentMapId` and hook the `Overlay_rbattle` / reaction-window lifecycle directly instead of polling.
 
-- [ ] **[PSPLaucherPatch.cs](../Patches/PSPLaucherPatch.cs) & [PSPGalleryEnhanced.cs](../Patches/PSPGalleryEnhanced.cs)**
+- [x] **[PSPLaucherPatch.cs](../Patches/PSPLaucherPatch.cs) & [PSPGalleryEnhanced.cs](../Patches/PSPGalleryEnhanced.cs)**
   - **Current behavior**: Together execute ~13 `GameObject.Find` / `transform.Find` calls every frame while in the `Main` scene.
   - **Improvement**: Use `sym.bat` to locate and hook the launcher and gallery UI panel `Init`/`Open` methods once on activation instead of polling every frame.
 
-- [ ] **[GameDetection.cs](../Patches/GameDetection.cs)**
+- [x] **[GameDetection.cs](../Patches/GameDetection.cs)**
   - **Current behavior**: Already listens to `SceneManager.sceneLoaded`, but `GameDetection.Update()` is still called every frame from `Plugin.Update()` calling `SceneManager.GetActiveScene()`.
   - **Improvement**: Add `SceneManager.activeSceneChanged` and remove the per-frame `Plugin.Update()` call.
 

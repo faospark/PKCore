@@ -21,11 +21,12 @@ namespace PKCore.Patches
         
         // State
         private GameObject triggerObject;
+        private GameObject cachedCanvasRoot;
         private GameObject overlayRoot;
         private Image overlayImage; // The purple background
         private Image portraitImage; // The "fu" portrait
         
-        private float checkInterval = 0.1f; // Check more frequently (100ms) for UI sync
+        private float checkInterval = 0.1f; // Check frequently (100ms) only while on cook-off map (vk30)
         private float timer = 0f;
         private bool wasTriggerActive = false;
         private bool wasWindowActive = false;
@@ -36,19 +37,49 @@ namespace PKCore.Patches
         {
             if (instance != null) return;
 
-            // Create a hidden GameObject to host this script
+            // Create a hidden GameObject to host this script (disabled until entering cook-off map vk30)
             GameObject host = new GameObject("PKCore_S2CookOffPortraitMonitor");
             UnityEngine.Object.DontDestroyOnLoad(host);
             host.hideFlags = HideFlags.HideAndDontSave;
             
             instance = host.AddComponent<S2CookOffPortraitMonitor>();
+            instance.enabled = false;
+
+            MACHICON_OnMapInitPatch.OnMapChangedEvent += RefreshMapGate;
+            GameDetection.OnGameChanged += _ => RefreshMapGate();
+            RefreshMapGate();
+
             if (Plugin.Config.DetailedLogs.Value)
-                Logger.LogInfo("[S2CookOffPortraitMonitor] Initialized");
+                Logger.LogInfo("[S2CookOffPortraitMonitor] Initialized (gated to GSD2 vk30 cook-off maps)");
+        }
+
+        private static void RefreshMapGate()
+        {
+            if (instance == null) return;
+
+            string mapId = MACHICON_OnMapInitPatch.CurrentMapId ?? "";
+            bool isCookOffMap = GameDetection.IsGSD2() &&
+                                mapId.StartsWith("vk30", StringComparison.OrdinalIgnoreCase);
+
+            if (instance.enabled == isCookOffMap)
+                return;
+
+            instance.enabled = isCookOffMap;
+            instance.timer = 0f;
+
+            if (!isCookOffMap)
+            {
+                instance.triggerObject = null;
+                instance.cachedCanvasRoot = null;
+                instance.wasTriggerActive = false;
+                instance.wasWindowActive = false;
+                instance.HideOverlay();
+            }
         }
 
         private void Update()
         {
-            // Throttle checks
+            // Throttle checks (only executes while on vk30)
             timer += Time.unscaledDeltaTime;
             if (timer < checkInterval) return;
             timer = 0f;
@@ -95,15 +126,17 @@ namespace PKCore.Patches
 
         private bool CheckWindowActive()
         {
-            // Look for "window_big_hd(Clone)" in UI_Root/UI_Canvas_Root/
-            // Since we can't easily find clones by path, we'll find the root and iterate children
-            GameObject canvasRoot = GameObject.Find("UI_Root/UI_Canvas_Root");
-            if (canvasRoot == null) return false;
+            // Cache UI_Root/UI_Canvas_Root while on vk30 instead of calling GameObject.Find every 100ms
+            if (cachedCanvasRoot == null)
+            {
+                cachedCanvasRoot = GameObject.Find("UI_Root/UI_Canvas_Root");
+                if (cachedCanvasRoot == null) return false;
+            }
 
-            int childCount = canvasRoot.transform.childCount;
+            int childCount = cachedCanvasRoot.transform.childCount;
             for (int i = 0; i < childCount; i++)
             {
-                Transform child = canvasRoot.transform.GetChild(i);
+                Transform child = cachedCanvasRoot.transform.GetChild(i);
                 if (child.gameObject.activeInHierarchy && child.name.StartsWith("window_big_hd(Clone)"))
                 {
                     return true;

@@ -8,24 +8,19 @@ using BepInEx.Logging;
 namespace PKCore.Patches
 {
     /// <summary>
-    /// Monitors the covert mission state by checking for specific background elements.
-    /// Redirects Hero and Jowy portraits to their disguised versions when active.
+    /// Tracks the Suikoden II covert mission state via MACHICON map transitions.
+    /// Redirects Hero and Jowy portraits to their disguised versions on vc30_01 and vc08_00.
     /// </summary>
     [HarmonyPatch]
-    public class CovertMissionPortraitMonitor : MonoBehaviour
+    public static class CovertMissionPortraitMonitor
     {
         private static ManualLogSource Logger => Plugin.Log;
-        private static CovertMissionPortraitMonitor instance;
+        private static bool _initialized = false;
 
-        // Configuration
-        // The background objects that indicate the covert mission is active
-        private const string COVERT_BG_NAME_1 = "vc30_01(Clone)"; 
-        private const string COVERT_BG_NAME_2 = "vc08_00(Clone)"; 
-        // We might need a more specific path if simple name check is too broad, 
-        // but finding by name is safer if hierarchy changes.
-        // User provided: "bgManagerHD/vc30_01(Clone)" -> implying checking parent might be good if possible,
-        // but GameObject.Find(name) is standard.
-        
+        // Map IDs where the covert mission disguise portraits are active
+        private const string COVERT_MAP_ID_1 = "vc30_01";
+        private const string COVERT_MAP_ID_2 = "vc08_00";
+
         // Portrait filenames
         private const string HERO_PORTRAIT_ORIGINAL = "fp_001";
         private const string HERO_PORTRAIT_DISGUISE = "s2_hero_disguise";
@@ -34,60 +29,63 @@ namespace PKCore.Patches
 
         // State
         public static bool IsCovertMissionActive { get; private set; } = false;
-        
-        private float checkInterval = 1.0f; 
-        private float timer = 0f;
-        
-        // Caching sprites to avoid reloading every frame/call
+
+        // Caching sprites to avoid reloading on each dialog open
         private static Sprite cachedHeroDisguise;
         private static Sprite cachedJowyDisguise;
 
         public static void Initialize()
         {
-            if (instance != null) return;
+            if (_initialized) return;
+            _initialized = true;
 
-            GameObject host = new GameObject("PKCore_CovertMissionPortraitMonitor");
-            UnityEngine.Object.DontDestroyOnLoad(host);
-            host.hideFlags = HideFlags.HideAndDontSave;
-            
-            instance = host.AddComponent<CovertMissionPortraitMonitor>();
+            MACHICON_OnMapInitPatch.OnMapChangedEvent += RefreshMissionState;
+            GameDetection.OnGameChanged += OnGameChanged;
+
+            RefreshMissionState();
+
             if (Plugin.Config.DetailedLogs.Value)
-                Logger.LogInfo("[CovertMissionPortraitMonitor] Initialized");
+                Logger.LogInfo("[CovertMissionPortraitMonitor] Initialized (event-driven via MACHICON_OnMapInitPatch)");
         }
 
-        private void Update()
+        private static void OnGameChanged(string gameId)
         {
-            // Check less frequently to save performance
-            timer += Time.unscaledDeltaTime;
-            if (timer < checkInterval) return;
-            timer = 0f;
-
-            CheckMissionState();
-        }
-
-        private void CheckMissionState()
-        {
-            // Logic: Check if "vc30_01(Clone)" exists and is active
-            // The user specified "bgManagerHD/vc30_01(Clone)". 
-            // We'll search for the objects.
-            
-            GameObject bgObj1 = GameObject.Find(COVERT_BG_NAME_1);
-            GameObject bgObj2 = GameObject.Find(COVERT_BG_NAME_2);
-            
-            // If strictly needed to be under bgManagerHD, we could check parent, 
-            // but usually unique name + active is enough.
-            bool isActive = (bgObj1 != null && bgObj1.activeInHierarchy) || (bgObj2 != null && bgObj2.activeInHierarchy);
-            
-            if (isActive != IsCovertMissionActive)
+            if (gameId != "GSD2")
             {
-                IsCovertMissionActive = isActive;
-                Logger.LogInfo($"[CovertMissionPortraitMonitor] Covert Mission State Changed: {IsCovertMissionActive}");
-                
-                // Preload sprites if we just became active
-                if (IsCovertMissionActive)
-                {
-                    PreloadSprites();
-                }
+                SetMissionActive(false);
+            }
+            else
+            {
+                RefreshMissionState();
+            }
+        }
+
+        private static void RefreshMissionState()
+        {
+            if (!GameDetection.IsGSD2())
+            {
+                SetMissionActive(false);
+                return;
+            }
+
+            string mapId = MACHICON_OnMapInitPatch.CurrentMapId ?? "";
+            bool isActive = mapId.StartsWith(COVERT_MAP_ID_1, StringComparison.OrdinalIgnoreCase) ||
+                            mapId.StartsWith(COVERT_MAP_ID_2, StringComparison.OrdinalIgnoreCase);
+
+            SetMissionActive(isActive);
+        }
+
+        private static void SetMissionActive(bool isActive)
+        {
+            if (isActive == IsCovertMissionActive)
+                return;
+
+            IsCovertMissionActive = isActive;
+            Logger.LogInfo($"[CovertMissionPortraitMonitor] Covert Mission State Changed: {IsCovertMissionActive} (Map: {MACHICON_OnMapInitPatch.CurrentMapId})");
+
+            if (IsCovertMissionActive)
+            {
+                PreloadSprites();
             }
         }
         

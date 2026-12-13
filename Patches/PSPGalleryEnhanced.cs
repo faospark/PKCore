@@ -1,17 +1,21 @@
+using HarmonyLib;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace PKCore.Patches;
 
 /// <summary>
-/// Enhances the launcher gallery screens (Movies, Events, Sounds) with custom backgrounds.
+/// Enhances the launcher gallery screens (Movies, Events, Sounds, Endings, Staffroll) with custom backgrounds.
 /// Controlled by the EnhancedGallery config option (independent of PSPLauncher).
+/// Event-driven via Harmony hooks on UIGalleryTop01, UIGallery01, UIGallery02, and UISoundList01.
 /// </summary>
+[HarmonyPatch]
 public static class PSPGalleryEnhanced
 {
+    private static bool _initialized = false;
     private static bool _soundsBgCreated = false;
     private static string _currentMoviesBgName = null;
+    private static GSDTitleSelect.State _lastGallery01State = GSDTitleSelect.State.NONE;
     private static Texture2D _moviesBgTex = null;
     private static Texture2D _eventsBgTex = null;
     private static Texture2D _gallery02ImgPicTex01 = null;
@@ -19,199 +23,334 @@ public static class PSPGalleryEnhanced
     private static Texture2D _gallery02ImgPicTex03 = null;
     private static Texture2D _gallery02ImgPicTex04 = null;
 
-    private const string Gallery02ImgPicPath = "UI_Root/UI_Canvas_Root/GalleryParent/UI_Gallery_02(Clone)/Img_Pic";
-    private const string Gallery02Button1SelectPath = "UI_Root/UI_Canvas_Root/GalleryParent/UI_Gallery_02(Clone)/Btn_Set01/Button_1/Img_Select";
-    private const string Gallery02Button2SelectPath = "UI_Root/UI_Canvas_Root/GalleryParent/UI_Gallery_02(Clone)/Btn_Set01/Button_2/Img_Select";
-    private const string GalleryTopButton3SelectPath = "UI_Root/UI_Canvas_Root/GalleryParent/UI_Gallery_Top01(Clone)/Scroll View/Viewport/Content/UI_Gallery_Button_Set (3)/Img_Select";
-    private const string GalleryTopButton4SelectPath = "UI_Root/UI_Canvas_Root/GalleryParent/UI_Gallery_Top01(Clone)/Scroll View/Viewport/Content/UI_Gallery_Button_Set (4)/Img_Select";
+    private static bool IsEnabled => Plugin.Config?.EnhancedGallery?.Value == true;
 
-    public static void Update()
+    public static void Initialize()
     {
-        if (SceneManager.GetActiveScene().name != "Main")
-        {
-            _soundsBgCreated = false;
-            _currentMoviesBgName = null;
-            _moviesBgTex = null;
-            _eventsBgTex = null;
-            _gallery02ImgPicTex01 = null;
-            _gallery02ImgPicTex02 = null;
-            _gallery02ImgPicTex03 = null;
-            _gallery02ImgPicTex04 = null;
-            return;
-        }
+        if (_initialized) return;
+        _initialized = true;
 
-        TryReplaceGallery02ImgPicSprite();
+        GameDetection.OnGameChanged += gameId =>
+        {
+            if (gameId != "Main")
+                ResetState();
+        };
+    }
+
+    private static void ResetState()
+    {
+        _soundsBgCreated = false;
+        _currentMoviesBgName = null;
+        _lastGallery01State = GSDTitleSelect.State.NONE;
+        _moviesBgTex = null;
+        _eventsBgTex = null;
+        _gallery02ImgPicTex01 = null;
+        _gallery02ImgPicTex02 = null;
+        _gallery02ImgPicTex03 = null;
+        _gallery02ImgPicTex04 = null;
+    }
+
+    // ── UIGalleryTop01 hooks ──────────────────────────────────────────────
+
+    [HarmonyPatch(typeof(UIGalleryTop01), nameof(UIGalleryTop01.Init))]
+    [HarmonyPostfix]
+    public static void UIGalleryTop01_Init_Postfix(UIGalleryTop01 __instance)
+    {
+        if (!IsEnabled || __instance == null) return;
+        ApplyGalleryChrome(__instance.transform);
+    }
+
+    [HarmonyPatch(typeof(UIGalleryTop01), nameof(UIGalleryTop01.SetSelect))]
+    [HarmonyPostfix]
+    public static void UIGalleryTop01_SetSelect_Postfix(UIGalleryTop01 __instance)
+    {
+        if (!IsEnabled || __instance == null) return;
+        ApplyGalleryChrome(__instance.transform);
+
+        Transform galleryParent = __instance.transform.parent;
+        if (galleryParent == null) return;
+
+        Transform gallery02Transform = galleryParent.Find("UI_Gallery_02(Clone)");
+        if (gallery02Transform != null && gallery02Transform.gameObject.activeInHierarchy)
+        {
+            var gallery02 = gallery02Transform.GetComponent<UIGallery02>();
+            if (gallery02 != null)
+                TryReplaceGallery02ImgPicSprite(gallery02);
+        }
+    }
+
+    // ── UISoundList01 hooks (Sound Gallery) ───────────────────────────────
+
+    [HarmonyPatch(typeof(UISoundList01), nameof(UISoundList01.Init))]
+    [HarmonyPostfix]
+    public static void UISoundList01_Init_Postfix(UISoundList01 __instance)
+    {
+        if (!IsEnabled || __instance == null) return;
+        ApplyGalleryChrome(__instance.transform);
+        ApplySoundGalleryBg(__instance.transform);
+    }
+
+    [HarmonyPatch(typeof(UISoundList01), nameof(UISoundList01.OnEnable))]
+    [HarmonyPostfix]
+    public static void UISoundList01_OnEnable_Postfix(UISoundList01 __instance)
+    {
+        if (!IsEnabled || __instance == null) return;
+        ApplyGalleryChrome(__instance.transform);
+        ApplySoundGalleryBg(__instance.transform);
+    }
+
+    // ── UIGallery01 hooks (Movies / Events Gallery) ───────────────────────
+
+    [HarmonyPatch(typeof(UIGallery01), nameof(UIGallery01.Init))]
+    [HarmonyPostfix]
+    public static void UIGallery01_Init_Postfix(UIGallery01 __instance, GSDTitleSelect.State _state)
+    {
+        if (!IsEnabled || __instance == null) return;
+        _lastGallery01State = _state;
+        ApplyGalleryChrome(__instance.transform);
+        ApplyGallery01Bg(__instance.transform, _state);
+    }
+
+    [HarmonyPatch(typeof(UIGallery01), nameof(UIGallery01.OnEnable))]
+    [HarmonyPostfix]
+    public static void UIGallery01_OnEnable_Postfix(UIGallery01 __instance)
+    {
+        if (!IsEnabled || __instance == null) return;
+        ApplyGalleryChrome(__instance.transform);
+        ApplyGallery01Bg(__instance.transform, _lastGallery01State);
+    }
+
+    // ── UIGallery02 hooks (Endings / Staffroll Gallery) ───────────────────
+
+    [HarmonyPatch(typeof(UIGallery02), nameof(UIGallery02.Init))]
+    [HarmonyPostfix]
+    public static void UIGallery02_Init_Postfix(UIGallery02 __instance)
+    {
+        if (!IsEnabled || __instance == null) return;
+        ApplyGalleryChrome(__instance.transform);
+        TryReplaceGallery02ImgPicSprite(__instance);
+    }
+
+    [HarmonyPatch(typeof(UIGallery02), nameof(UIGallery02.OnEnable))]
+    [HarmonyPostfix]
+    public static void UIGallery02_OnEnable_Postfix(UIGallery02 __instance)
+    {
+        if (!IsEnabled || __instance == null) return;
+        ApplyGalleryChrome(__instance.transform);
+        TryReplaceGallery02ImgPicSprite(__instance);
+    }
+
+    [HarmonyPatch(typeof(UIGallery02), nameof(UIGallery02.SetSelect))]
+    [HarmonyPostfix]
+    public static void UIGallery02_SetSelect_Postfix(UIGallery02 __instance)
+    {
+        if (!IsEnabled || __instance == null) return;
+        TryReplaceGallery02ImgPicSprite(__instance);
+    }
+
+    // ── Shared Styling Helpers (Zero GameObject.Find) ─────────────────────
+
+    private static Transform FindCanvasRoot(Transform from)
+    {
+        Transform current = from;
+        while (current != null)
+        {
+            if (current.name == "UI_Canvas_Root")
+                return current;
+            current = current.parent;
+        }
+        return null;
+    }
+
+    private static void ApplyGalleryChrome(Transform anyGalleryTransform)
+    {
+        Transform canvasRoot = FindCanvasRoot(anyGalleryTransform);
+        if (canvasRoot == null) return;
 
         // UI_Bg_02(Clone): disable Line and bg_gradation, recolor bg
-        GameObject uiBg02 = GameObject.Find("UI_Root/UI_Canvas_Root/UI_Bg_02(Clone)");
+        Transform uiBg02 = canvasRoot.Find("UI_Bg_02(Clone)");
         if (uiBg02 != null)
         {
-            Transform line = uiBg02.transform.Find("Line");
-            if (line != null)
-            {
+            Transform line = uiBg02.Find("Line");
+            if (line != null && line.gameObject.activeSelf)
                 line.gameObject.SetActive(false);
-            }
 
-            Transform bgGradation = uiBg02.transform.Find("bg_gradation");
-            if (bgGradation != null)
-            {
+            Transform bgGradation = uiBg02.Find("bg_gradation");
+            if (bgGradation != null && bgGradation.gameObject.activeSelf)
                 bgGradation.gameObject.SetActive(false);
-            }
 
-            Transform bg = uiBg02.transform.Find("bg");
+            Transform bg = uiBg02.Find("bg");
             if (bg != null)
             {
                 Image bgImage = bg.GetComponent<Image>();
                 if (bgImage != null)
-                {
                     bgImage.color = new Color(0.1f, 0.345f, 0.922f, 1f);
-                }
             }
         }
 
         // Handle UI_Com_Footer
-        GameObject uiFooter = GameObject.Find("UI_Root/UI_Canvas_Root/UI_Com_Footer(Clone)");
+        Transform uiFooter = canvasRoot.Find("UI_Com_Footer(Clone)");
         if (uiFooter != null)
         {
-            Transform imgBg = uiFooter.transform.Find("Img_Bg");
+            Transform imgBg = uiFooter.Find("Img_Bg");
             if (imgBg != null)
             {
-                // Disable the original Img_Bg Image component but keep the GameObject active for hierarchy
                 Image originalBgImg = imgBg.GetComponent<Image>();
                 if (originalBgImg != null && originalBgImg.enabled)
-                {
                     originalBgImg.enabled = false;
-                }
 
-                // Disable child Img_Bg object inside Img_Bg
                 Transform nestedImgBg = imgBg.Find("Img_Bg");
                 if (nestedImgBg != null && nestedImgBg.gameObject.activeSelf)
-                {
                     nestedImgBg.gameObject.SetActive(false);
-                }
 
                 if (imgBg.Find("footerbg") == null)
                 {
                     GameObject footerBgGO = new GameObject("footerbg");
                     footerBgGO.transform.SetParent(imgBg, false);
-                    footerBgGO.transform.SetSiblingIndex(0); // Put it behind everything
+                    footerBgGO.transform.SetSiblingIndex(0);
 
                     RectTransform footerBgRt = footerBgGO.AddComponent<RectTransform>();
                     footerBgRt.anchorMin = new Vector2(0f, 0f);
-                    footerBgRt.anchorMax = new Vector2(1f, 0f); // Stretch horizontally, pivot to bottom vertical
+                    footerBgRt.anchorMax = new Vector2(1f, 0f);
                     footerBgRt.pivot = new Vector2(0.5f, 0f);
-                    footerBgRt.sizeDelta = new Vector2(0f, 105f); // 150f is the height. Change this number to adjust height!
+                    footerBgRt.sizeDelta = new Vector2(0f, 105f);
                     footerBgRt.anchoredPosition = Vector2.zero;
 
                     Image footerBgImg = footerBgGO.AddComponent<Image>();
-                    footerBgImg.color = new Color(0f, 0f, 0f, 0.7f); // Black with 50% alpha
+                    footerBgImg.color = new Color(0f, 0f, 0f, 0.7f);
                     footerBgImg.raycastTarget = false;
                 }
             }
         }
+    }
 
-        // ── Sound gallery background ───────────────────────────────────────────
-        if (!_soundsBgCreated)
+    private static void ApplySoundGalleryBg(Transform soundListRoot)
+    {
+        Transform soundList = soundListRoot.Find("Window01");
+        if (soundList == null) return;
+
+        if (!_soundsBgCreated || soundList.Find("PSPGallerySoundsBg") == null)
         {
-            var soundList = GameObject.Find("UI_Root/UI_Canvas_Root/GalleryParent/UI_SoundList_01(Clone)/Window01");
-            if (soundList != null)
-            {
-                TryInsertGalleryBg(soundList, "PSPGallerySoundsBg", ref _soundsBgCreated, new Vector2(1920, 1080), new Vector2(0, 54));
-
-                var titleArea = soundList.transform.Find("Title_Area");
-                if (titleArea != null)
-                {
-                    var fontBehavior = titleArea.Find("Font_Behavior");
-                    if (fontBehavior != null) fontBehavior.gameObject.SetActive(true);
-
-                    var title1 = titleArea.Find("Text_Title (1)");
-                    if (title1 != null)
-                    {
-                        var tmp1 = title1.GetComponent<TMPro.TextMeshProUGUI>();
-                        if (tmp1 != null) tmp1.color = new Color(1f, 1f, 1f, 1f);
-                    }
-
-                    var title2 = titleArea.Find("Text_Title (2)");
-                    if (title2 != null)
-                    {
-                        var tmp2 = title2.GetComponent<TMPro.TextMeshProUGUI>();
-                        if (tmp2 != null) tmp2.color = new Color(1f, 1f, 1f, 1f);
-                    }
-                }
-            }
+            TryInsertGalleryBg(soundList.gameObject, "PSPGallerySoundsBg", ref _soundsBgCreated, new Vector2(1920, 1080), new Vector2(0, 54));
         }
 
-        // ── Movies / Events gallery background (tab-switching, runs every frame) ──
+        Transform titleArea = soundList.Find("Title_Area");
+        if (titleArea != null)
         {
-            var galleryMovies = GameObject.Find("UI_Root/UI_Canvas_Root/GalleryParent/UI_Gallery_01(Clone)/Window01");
-            if (galleryMovies != null)
+            Transform fontBehavior = titleArea.Find("Font_Behavior");
+            if (fontBehavior != null) fontBehavior.gameObject.SetActive(true);
+
+            Transform title1 = titleArea.Find("Text_Title (1)");
+            if (title1 != null)
             {
-                var imgSelectMovies = GameObject.Find("UI_Root/UI_Canvas_Root/GalleryParent/UI_Gallery_Top01(Clone)/Scroll View/Viewport/Content/UI_Gallery_Button_Set (1)/Img_Select");
-                var imgSelectEvents = GameObject.Find("UI_Root/UI_Canvas_Root/GalleryParent/UI_Gallery_Top01(Clone)/Scroll View/Viewport/Content/UI_Gallery_Button_Set (2)/Img_Select");
+                var tmp1 = title1.GetComponent<TMPro.TextMeshProUGUI>();
+                if (tmp1 != null) tmp1.color = new Color(1f, 1f, 1f, 1f);
+            }
 
-                string desired = null;
-                Texture2D desiredTex = null;
+            Transform title2 = titleArea.Find("Text_Title (2)");
+            if (title2 != null)
+            {
+                var tmp2 = title2.GetComponent<TMPro.TextMeshProUGUI>();
+                if (tmp2 != null) tmp2.color = new Color(1f, 1f, 1f, 1f);
+            }
+        }
+    }
 
-                if (imgSelectMovies != null && imgSelectMovies.activeSelf)
+    private static void ApplyGallery01Bg(Transform gallery01Root, GSDTitleSelect.State state)
+    {
+        Transform galleryMovies = gallery01Root.Find("Window01");
+        if (galleryMovies == null) return;
+
+        string desired = null;
+        Texture2D desiredTex = null;
+
+        if (state == GSDTitleSelect.State.GalleryMovie)
+        {
+            desired = "PSPGalleryMoviesBg";
+            if (_moviesBgTex == null) _moviesBgTex = CustomTexturePatch.LoadCustomTexture(desired);
+            desiredTex = _moviesBgTex;
+        }
+        else if (state == GSDTitleSelect.State.GalleryEvent)
+        {
+            desired = "PSPGalleryEventsBg";
+            if (_eventsBgTex == null) _eventsBgTex = CustomTexturePatch.LoadCustomTexture(desired);
+            desiredTex = _eventsBgTex;
+        }
+        else if (gallery01Root.parent != null)
+        {
+            // Fallback: inspect sibling UIGalleryTop01 selection if OnEnable fired before Init
+            Transform top01 = gallery01Root.parent.Find("UI_Gallery_Top01(Clone)");
+            if (top01 != null)
+            {
+                Transform imgSelectMovies = top01.Find("Scroll View/Viewport/Content/UI_Gallery_Button_Set (1)/Img_Select");
+                Transform imgSelectEvents = top01.Find("Scroll View/Viewport/Content/UI_Gallery_Button_Set (2)/Img_Select");
+                if (imgSelectMovies != null && imgSelectMovies.gameObject.activeSelf)
                 {
                     desired = "PSPGalleryMoviesBg";
                     if (_moviesBgTex == null) _moviesBgTex = CustomTexturePatch.LoadCustomTexture(desired);
                     desiredTex = _moviesBgTex;
                 }
-                else if (imgSelectEvents != null && imgSelectEvents.activeSelf)
+                else if (imgSelectEvents != null && imgSelectEvents.gameObject.activeSelf)
                 {
                     desired = "PSPGalleryEventsBg";
                     if (_eventsBgTex == null) _eventsBgTex = CustomTexturePatch.LoadCustomTexture(desired);
                     desiredTex = _eventsBgTex;
                 }
-
-                if (desired != null && desired != _currentMoviesBgName)
-                {
-                    if (_currentMoviesBgName != null)
-                    {
-                        var old = galleryMovies.transform.Find(_currentMoviesBgName);
-                        if (old != null) UnityEngine.Object.Destroy(old.gameObject);
-                    }
-                    bool dummy = false;
-                    TryInsertGalleryBg(galleryMovies, desired, ref dummy, new Vector2(1920, 1080), new Vector2(0, 12f), desiredTex);
-                    _currentMoviesBgName = desired;
-                }
-
-                var imgBg = galleryMovies.transform.Find("Img_bg");
-                if (imgBg != null) imgBg.localScale = new Vector3(0.89f, 0.8f, 1f);
-
-                var imgFlame = galleryMovies.transform.Find("Img_Flame");
-                if (imgFlame != null) imgFlame.localScale = new Vector3(0.89f, 0.8f, 1f);
-
-                var scrollView = galleryMovies.transform.Find("Scroll View");
-                if (scrollView != null) scrollView.localScale = new Vector3(0.8f, 0.8f, 1f);
             }
         }
+
+        if (desired != null && (desired != _currentMoviesBgName || galleryMovies.Find(desired) == null))
+        {
+            if (_currentMoviesBgName != null && _currentMoviesBgName != desired)
+            {
+                Transform old = galleryMovies.Find(_currentMoviesBgName);
+                if (old != null) UnityEngine.Object.Destroy(old.gameObject);
+            }
+            bool dummy = false;
+            TryInsertGalleryBg(galleryMovies.gameObject, desired, ref dummy, new Vector2(1920, 1080), new Vector2(0, 12f), desiredTex);
+            _currentMoviesBgName = desired;
+        }
+
+        Transform imgBg = galleryMovies.Find("Img_bg");
+        if (imgBg != null) imgBg.localScale = new Vector3(0.89f, 0.8f, 1f);
+
+        Transform imgFlame = galleryMovies.Find("Img_Flame");
+        if (imgFlame != null) imgFlame.localScale = new Vector3(0.89f, 0.8f, 1f);
+
+        Transform scrollView = galleryMovies.Find("Scroll View");
+        if (scrollView != null) scrollView.localScale = new Vector3(0.8f, 0.8f, 1f);
     }
 
-    private static void TryReplaceGallery02ImgPicSprite()
+    private static void TryReplaceGallery02ImgPicSprite(UIGallery02 gallery02)
     {
-        GameObject imgPicObj = GameObject.Find(Gallery02ImgPicPath);
-        if (imgPicObj == null)
+        if (gallery02 == null) return;
+
+        Transform imgPicTransform = gallery02.transform.Find("Img_Pic");
+        if (imgPicTransform == null)
             return;
 
-        Image img = imgPicObj.GetComponent<Image>();
+        Image img = imgPicTransform.GetComponent<Image>();
         if (img == null)
             return;
 
-        GameObject topButton3Select = GameObject.Find(GalleryTopButton3SelectPath);
-        GameObject topButton4Select = GameObject.Find(GalleryTopButton4SelectPath);
+        Transform galleryParent = gallery02.transform.parent;
+        Transform top01 = galleryParent != null ? galleryParent.Find("UI_Gallery_Top01(Clone)") : null;
+        if (top01 == null)
+            return;
 
-        bool isTopButton3Active = topButton3Select != null && topButton3Select.activeSelf;
-        bool isTopButton4Active = topButton4Select != null && topButton4Select.activeSelf;
+        Transform topButton3Select = top01.Find("Scroll View/Viewport/Content/UI_Gallery_Button_Set (3)/Img_Select");
+        Transform topButton4Select = top01.Find("Scroll View/Viewport/Content/UI_Gallery_Button_Set (4)/Img_Select");
+
+        bool isTopButton3Active = topButton3Select != null && topButton3Select.gameObject.activeSelf;
+        bool isTopButton4Active = topButton4Select != null && topButton4Select.gameObject.activeSelf;
         if (!isTopButton3Active && !isTopButton4Active)
             return;
 
-        GameObject button1Select = GameObject.Find(Gallery02Button1SelectPath);
-        GameObject button2Select = GameObject.Find(Gallery02Button2SelectPath);
+        Transform button1Select = gallery02.transform.Find("Btn_Set01/Button_1/Img_Select");
+        Transform button2Select = gallery02.transform.Find("Btn_Set01/Button_2/Img_Select");
 
-        bool isButton1Active = button1Select != null && button1Select.activeSelf;
-        bool isButton2Active = button2Select != null && button2Select.activeSelf;
+        bool isButton1Active = button1Select != null && button1Select.gameObject.activeSelf;
+        bool isButton2Active = button2Select != null && button2Select.gameObject.activeSelf;
 
         string targetTextureName = null;
         Texture2D targetTexture = null;
@@ -259,7 +398,9 @@ public static class PSPGalleryEnhanced
         if (currentName == targetTextureName)
             return;
 
-        img.sprite = Sprite.Create(targetTexture, new Rect(0, 0, targetTexture.width, targetTexture.height), new Vector2(0.5f, 0.5f), 100f);
+        Sprite newSprite = Sprite.Create(targetTexture, new Rect(0, 0, targetTexture.width, targetTexture.height), new Vector2(0.5f, 0.5f), 100f);
+        newSprite.name = targetTextureName;
+        img.sprite = newSprite;
 
         if (Plugin.Config.DetailedLogs.Value)
             Plugin.Log.LogInfo($"[PSPGalleryEnhanced] Replaced Img_Pic sprite to {targetTextureName}");

@@ -1,12 +1,13 @@
 using DG.Tweening;
 using DG.Tweening.Core;
 using DG.Tweening.Plugins.Options;
+using HarmonyLib;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace PKCore.Patches;
 
+[HarmonyPatch]
 public static class PSPLauncherPatch
 {
     private static bool _bgCreated = false;
@@ -14,27 +15,55 @@ public static class PSPLauncherPatch
     // How long (seconds) it takes the overlay to travel across the screen
     private const float OverlayScrollDuration = 12f;
 
-    public static void Update()
+    [HarmonyPatch(typeof(LauncherView), nameof(LauncherView.Initialize))]
+    [HarmonyPostfix]
+    public static void LauncherView_Initialize_Postfix(LauncherView __instance)
     {
-        if (SceneManager.GetActiveScene().name != "Main")
-        {
-            _bgCreated = false;
-            return;
-        }
+        ApplyToLauncherView(__instance);
+    }
 
-        var waterObject = GameObject.Find("Launcher_Root_Variant(Clone)/Launcher_Root_3d_bg/model_water");
-        if (waterObject != null && waterObject.activeSelf)
+    [HarmonyPatch(typeof(LauncherView), nameof(LauncherView.Start))]
+    [HarmonyPostfix]
+    public static void LauncherView_Start_Postfix(LauncherView __instance)
+    {
+        ApplyToLauncherView(__instance);
+    }
+
+    [HarmonyPatch(typeof(LauncherView), nameof(LauncherView.SetLauncherUIDisp))]
+    [HarmonyPostfix]
+    public static void LauncherView_SetLauncherUIDisp_Postfix(LauncherView __instance, bool dispOn)
+    {
+        if (dispOn)
+            ApplyToLauncherView(__instance);
+    }
+
+    [HarmonyPatch(typeof(LauncherView), nameof(LauncherView.OnDestroy))]
+    [HarmonyPostfix]
+    public static void LauncherView_OnDestroy_Postfix()
+    {
+        _bgCreated = false;
+    }
+
+    private static void ApplyToLauncherView(LauncherView view)
+    {
+        if (view == null || Plugin.Config?.PSPLauncher?.Value != true)
+            return;
+
+        Transform root = view.transform.root;
+        Transform waterTransform = root.Find("Launcher_Root_3d_bg/model_water")
+                                   ?? view.transform.Find("Launcher_Root_3d_bg/model_water");
+        if (waterTransform != null && waterTransform.gameObject.activeSelf)
         {
-            waterObject.SetActive(false);
+            waterTransform.gameObject.SetActive(false);
         }
 
         if (!_bgCreated)
         {
-            var launcherUI = GameObject.Find("Launcher_Root_Variant(Clone)/Launcher_Root_UI/UI_Canvas");
-            if (launcherUI != null)
-                TryInsertBackground(launcherUI);
+            Transform uiCanvas = view.transform.Find("Launcher_Root_UI/UI_Canvas")
+                                 ?? root.Find("Launcher_Root_UI/UI_Canvas");
+            if (uiCanvas != null)
+                TryInsertBackground(uiCanvas.gameObject);
         }
-
     }
 
     private static void TryInsertBackground(GameObject launcherRoot)

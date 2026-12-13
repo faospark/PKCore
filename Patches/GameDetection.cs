@@ -28,7 +28,11 @@ public static class GameDetection
         {
             SceneManager.sceneLoaded += (UnityEngine.Events.UnityAction<Scene, LoadSceneMode>)((scene, mode) =>
             {
-                Update();
+                UpdateFromScene(scene.name);
+            });
+            SceneManager.activeSceneChanged += (UnityEngine.Events.UnityAction<Scene, Scene>)((prevScene, nextScene) =>
+            {
+                UpdateFromScene(nextScene.name);
             });
         }
         catch { }
@@ -37,13 +41,18 @@ public static class GameDetection
     }
 
     /// <summary>
-    /// Frame update called by PkCoreMainLoop and SceneManager.sceneLoaded.
+    /// Refreshes the cached game context from the active Unity scene.
+    /// Event-driven via SceneManager.sceneLoaded and SceneManager.activeSceneChanged.
     /// </summary>
     public static void Update()
     {
         string sceneName = "";
         try { sceneName = SceneManager.GetActiveScene().name; } catch { }
+        UpdateFromScene(sceneName);
+    }
 
+    private static void UpdateFromScene(string sceneName)
+    {
         if (string.IsNullOrEmpty(sceneName) || sceneName == _lastSceneName)
             return;
 

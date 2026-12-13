@@ -2,6 +2,7 @@ using HarmonyLib;
 using UnityEngine;
 using ShareUI.Menu;
 using ShareUI.Battle;
+using Share.UI.Window;
 using DG.Tweening;
 
 namespace PKCore.Patches;
@@ -231,27 +232,98 @@ public class MenuScalePatch
     }
     
     /// <summary>
-    /// Applies config/lang-select scaling for the PSP Launcher scene.
-    /// Called each frame from PSPLauncherPatch.Update() while in the Main scene.
+    /// Scales launcher config and language-select windows when LauncherView initializes.
+    /// Replaces per-frame GameObject.Find polling.
     /// </summary>
-    public static void ApplyLauncherConfigScaling()
+    [HarmonyPatch(typeof(LauncherView), nameof(LauncherView.Initialize))]
+    [HarmonyPostfix]
+    public static void LauncherView_Initialize_Postfix(LauncherView __instance)
     {
-        if (Plugin.Config.ScaledDownMenu.Value.ToLower() != "true") return;
+        ApplyLauncherConfigScaling(__instance);
+    }
 
+    [HarmonyPatch(typeof(LauncherView), nameof(LauncherView.LangWindowFade))]
+    [HarmonyPrefix]
+    public static void LauncherView_LangWindowFade_Prefix(LauncherView __instance)
+    {
+        if (__instance == null || !IsScaledDownMenuEnabled()) return;
+        if (__instance.langWindowCG != null)
+        {
+            ApplyLauncherWindowTransform(__instance.langWindowCG.transform);
+        }
+        else
+        {
+            ApplyLauncherConfigScaling(__instance);
+        }
+    }
+
+    [HarmonyPatch(typeof(UIConfigWindow), nameof(UIConfigWindow.Open))]
+    [HarmonyPostfix]
+    public static void UIConfigWindow_Open_Postfix(UIConfigWindow __instance)
+    {
+        if (__instance == null || !IsScaledDownMenuEnabled() || !GameDetection.IsMain()) return;
+        ApplyLauncherWindowTransform(__instance.transform);
+    }
+
+    [HarmonyPatch(typeof(UIConfig2Window), nameof(UIConfig2Window.Open))]
+    [HarmonyPostfix]
+    public static void UIConfig2Window_Open_Postfix(UIConfig2Window __instance)
+    {
+        if (__instance == null || !IsScaledDownMenuEnabled() || !GameDetection.IsMain()) return;
+        ApplyLauncherWindowTransform(__instance.transform);
+    }
+
+    private static bool IsScaledDownMenuEnabled()
+    {
+        return Plugin.Config?.ScaledDownMenu?.Value?.Equals("true", System.StringComparison.OrdinalIgnoreCase) == true;
+    }
+
+    private static void ApplyLauncherWindowTransform(Transform windowTransform)
+    {
+        if (windowTransform == null) return;
+        windowTransform.localScale = new Vector3(0.8f, 0.8f, 1f);
+        windowTransform.localPosition = new Vector3(windowTransform.localPosition.x, 86.4f, windowTransform.localPosition.z);
+    }
+
+    /// <summary>
+    /// Applies config/lang-select scaling for the LauncherView UI hierarchy.
+    /// </summary>
+    public static void ApplyLauncherConfigScaling(LauncherView launcherView = null)
+    {
+        if (!IsScaledDownMenuEnabled()) return;
+
+        if (launcherView != null)
+        {
+            if (launcherView.uiConfigWindow != null)
+                ApplyLauncherWindowTransform(launcherView.uiConfigWindow.transform);
+            if (launcherView.uiConfig2Window != null)
+                ApplyLauncherWindowTransform(launcherView.uiConfig2Window.transform);
+            if (launcherView.langWindowCG != null)
+                ApplyLauncherWindowTransform(launcherView.langWindowCG.transform);
+
+            Transform canvas = launcherView.transform.Find("Launcher_Root_UI/UI_Canvas") ?? launcherView.transform;
+            ApplyLauncherCanvasChildren(canvas);
+            return;
+        }
+
+        if (!GameDetection.IsMain()) return;
         var launcherCanvas = GameObject.Find("Launcher_Root_Variant(Clone)/Launcher_Root_UI/UI_Canvas");
+        if (launcherCanvas != null)
+            ApplyLauncherCanvasChildren(launcherCanvas.transform);
+    }
+
+    private static void ApplyLauncherCanvasChildren(Transform launcherCanvas)
+    {
         if (launcherCanvas == null) return;
 
-        var config01 = launcherCanvas.transform.Find("UI_Config_01");
-        if (config01 == null) config01 = launcherCanvas.transform.Find("UI_Config_01(Clone)");
-        if (config01 != null) { config01.localScale = new Vector3(0.8f, 0.8f, 1f); config01.localPosition = new Vector3(config01.localPosition.x, 86.4f, config01.localPosition.z); }
+        var config01 = launcherCanvas.Find("UI_Config_01") ?? launcherCanvas.Find("UI_Config_01(Clone)");
+        ApplyLauncherWindowTransform(config01);
 
-        var config02 = launcherCanvas.transform.Find("UI_Config_02");
-        if (config02 == null) config02 = launcherCanvas.transform.Find("UI_Config_02(Clone)");
-        if (config02 != null) { config02.localScale = new Vector3(0.8f, 0.8f, 1f); config02.localPosition = new Vector3(config02.localPosition.x, 86.4f, config02.localPosition.z); }
+        var config02 = launcherCanvas.Find("UI_Config_02") ?? launcherCanvas.Find("UI_Config_02(Clone)");
+        ApplyLauncherWindowTransform(config02);
 
-        var langSelect = launcherCanvas.transform.Find("LangSelectWindow");
-        if (langSelect == null) langSelect = launcherCanvas.transform.Find("LangSelectWindow(Clone)");
-        if (langSelect != null) { langSelect.localScale = new Vector3(0.8f, 0.8f, 1f); langSelect.localPosition = new Vector3(langSelect.localPosition.x, 86.4f, langSelect.localPosition.z); }
+        var langSelect = launcherCanvas.Find("LangSelectWindow") ?? launcherCanvas.Find("LangSelectWindow(Clone)");
+        ApplyLauncherWindowTransform(langSelect);
     }
 
     /// <summary>

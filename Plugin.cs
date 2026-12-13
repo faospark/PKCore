@@ -50,7 +50,6 @@ public class Plugin : BasePlugin
         {
             Il2CppInterop.Runtime.Injection.ClassInjector.RegisterTypeInIl2Cpp<SavePointSpriteMonitor>();
             Il2CppInterop.Runtime.Injection.ClassInjector.RegisterTypeInIl2Cpp<S2CookOffPortraitMonitor>();
-            Il2CppInterop.Runtime.Injection.ClassInjector.RegisterTypeInIl2Cpp<CovertMissionPortraitMonitor>();
             Il2CppInterop.Runtime.Injection.ClassInjector.RegisterTypeInIl2Cpp<SaveSlotPartyPortraitPatch.SaveSlotPortraitMonitor>();
             Il2CppInterop.Runtime.Injection.ClassInjector.RegisterTypeInIl2Cpp<SaveSlotScreenshotPatch.SaveSlotScreenshotMonitor>();
 
@@ -89,12 +88,6 @@ public class Plugin : BasePlugin
 
     public void Update()
     {
-        Patches.GameDetection.Update();
-        if (Config.PSPLauncher.Value)
-            Patches.PSPLauncherPatch.Update();
-        if (Config.EnhancedGallery.Value)
-            Patches.PSPGalleryEnhanced.Update();
-        Patches.MenuScalePatch.ApplyLauncherConfigScaling();
         Patches.S2CookOffLoopPatch.Update();
         Patches.S2CookOffScorePatch.Update();
         // Patches.S2WarReplayMenu.Update();
@@ -613,18 +606,21 @@ public class Plugin : BasePlugin
         }
 
         if (Config.PSPLauncher.Value)
+        {
             Log.LogInfo("Patching PSPLauncherPatch...");
+            harmony.PatchAll(typeof(PSPLauncherPatch));
+        }
         if (Config.EnhancedGallery.Value)
+        {
             Log.LogInfo("Patching PSPGalleryEnhanced...");
+            PSPGalleryEnhanced.Initialize();
+            harmony.PatchAll(typeof(PSPGalleryEnhanced));
+        }
 
         Log.LogInfo("Patches applied!");
 
         // Suikoden 2 War Battle Replay Sidequest (Archived in forlater/WarBattleReplay)
         // harmony.PatchAll(typeof(Patches.S2WarReplayPatch));
-
-
-        // PSP Launcher Patch
-        // Now handled by Update loop instead of Harmony postfix
     }
 }
 
