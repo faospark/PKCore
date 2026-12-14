@@ -10,11 +10,20 @@ Every entry below was verified directly against the shipped HD Remaster files ra
 
 ## 1. Leftover Programmer Debug Overlays & Test Harnesses (`GSD2.dll`)
 
-### Orphaned Kyaro Town Debug Overlay (`Overlay_A12_Debug`)
+### Kyaro Town Kitchen Debug Cheat Overlay (`Overlay_A12_Debug`)
 
 * **Source**: `Suisource/GSD2/GSD2/EventOverlayClass/Overlay_A12_Debug.cs`
-* **Entry VA**: `0x181F73010` (0 direct relative callers in `GameAssembly.dll`; string literals `"Overlay_A12_Debug_Init"` at `0x383ACD8` and `"Overlay_a12_Debug_Init"` at `0x383B2F0` remain in metadata).
-* **Behavior**: Loops across all 30 party inventory slots (`0..29`), checks `G2_SYS.PIT_KIND(slot) == 2` for item IDs `13` (`0xD`) and `14` (`0xE`) via `G2_SYS.PIT_NO(slot)`, and moves matching items via `G2_SYS.G2_min_item_move`.
+* **Entry VA**: `0x181F73010` (virtual override of `OverlayClassBase.Entry`, resolved dynamically via `area_func.GetEventOverlayFunction(27)` at `VA 0x181AC9EB0`; string literals `"Overlay_A12_Debug_Init"` at `0x383ACD8` and `"Overlay_a12_Debug_Init"` at `0x383B2F0` remain in metadata).
+* **Map Wiring (`va12` — Genkaku's House, Kitchen)**:
+  * Wired to **`va12` Submap 0, Event `19`** (`Obj [11]` at tile `(67, 20)` — the **"Hidden Stash of Snacks"** interactable next to the stove/Foot-Washing Pail, `message:1001120177`), with `va12.overlay_func = [26, 27]` (`26` = `"OverlayAddItem2Init"`, `27` = `"Overlay_a12_Debug_Init"`).
+  * `eventForm`: `[03 3C 04 05 13 FF FE]` (`FlgOnAnd(flag=60/0x3C, bit=0x04)` + interact with `Obj [11]`, since `05 XX` object IDs are offset by `+8`). When `event_flag[0x3C] & 0x04 == 0`, interacting triggers `Ev [20]` (`"Hidden Stash of Snacks"`).
+* **Why It Is Double-Locked / Unreachable in Vanilla HD Remaster**:
+  1. **Flag Gate**: `event_flag[0x3C] & 0x04` is never set during normal gameplay.
+  2. **HD Remaster Case-Sensitivity Bug**: In `area_func..cctor` (`VA 0x181AA3B80`), `eventOverlayFuncTbl` is a default case-sensitive `Dictionary<string, Type>` registering `typeof(Overlay_A12_Debug)` under **`"Overlay_A12_Debug_Init"`** (uppercase `A`, `0x181AA87CA`), while `g_area_func_name[27]` stores **`"Overlay_a12_Debug_Init"`** (lowercase `a`, `0x181AB3138`). Calling `GetEventOverlayFunction(27)` therefore fails `ContainsKey` and falls back to `DummyOverlayFunc` unless patched.
+* **Verified Runtime Behavior (Live-Tested via `PKDev` Patch)**:
+  1. `Ev [19]` calls `OverlayAddItem2Init` twice, displaying **"Obtained Bright Shield Orb."** (`kind = 2, id = 13 / 0x0D`) and **"Obtained Dark Sword Orb."** (`kind = 2, id = 14 / 0x0E`) and placing both into the party bag.
+  2. `Ev [19]` then invokes `ECOverlayGo(1)` → `Overlay_A12_Debug.Entry()`, which loops across all 30 party bag slots (`0..29`) via `G2_SYS.PIT_KIND(slot)` / `G2_SYS.PIT_NO(slot)` and removes both orbs from the party bag via `G2_SYS.G2_min_item_move(null, null, place: 8, chano, kind: 2, no, f_place: 0, f_no: slot)` — moving **Bright Shield Orb** (`0x0D`) to **`chano = 1` (Riou)** and **Dark Sword Orb** (`0x0E`) to **`chano = 80 / 0x50` (Jowy)** (dest `place = 8`, character rune/slot storage rather than the party bag).
+  3. Finally, `Ev [19]` clears `event_flag[0x3C] & 0x04` (`0A 3C 04` → `Byte 0x3C &= ~0x04`), reverting the spot to **"Hidden Stash of Snacks"**.
 
 ### Compiled Developer Test Harnesses
 
@@ -126,10 +135,6 @@ These features are **fully functional** in the shipped game, though easy to miss
     * `EventOverlayClass.ff_event` (`CheckFuroEvent00`–`06`, `VA 0x1820023C0`–`0x182002700`) triggers the 7 antique bathhouse effects (6× Hex Doll, 6× Octopus Pot + Abizboah/Rulodia, 3× Knight Statue + 3× Goddess Statue, 6× Flower Vase + 2× Flower Painting, Peeing Boy in `furo_item[6]`, 6× Blue Dragon Urn + 2× Landscape Scroll, and 6× Persian Lamp).
     * **Nested Hex Dolls + Graffiti Bloody-Tears Phase (`ff_event.FE00_Func02`, `VA 0x1820033A1`)**: `CheckFuroEvent00` only checks **6× Hex Doll** (`TRADE #10`), which is why naive trigger-table audits miss the second half. Inside `FE00_Func02`, step 2 performs a nested `CheckFuroItemNum(0x12, 0x40) == 2` check for **2× Graffiti** (`TRADE #18`, `TR_KAIGA1`), switching both Graffiti paintings to animation `0x24` and firing `blood_anime`, `HDFuroEffectManager.SetActiveCurse2EffectGS2`, `SetCurse2EyePositionGS2`, and `SetBloodyTears` (in contrast to Suikoden I's `D_bath_c.DollCheck`, `VA 0x18128DD30`, which requires all 8 slots — 6× Hex Doll `0x7B` + 2× Graffiti `0x82` — simultaneously).
   * `GAME_DATA.ero_lv` (`GAME_DATA + 0x48`) is preserved in the save struct; note that `f_phase.FuroPhaseLookEvent` (`VA 0x18201F180`) is the normal bathhouse "Look" camera mode, not a peeping handler.
-* **All-Female Party Check (`EventOverlayClass.is_all_girls`) — Oulan Recruitment (`vd01`)**:
-  * Dedicated overlay (`VA 0x181F7C940`, registered at `area_func.g_area_func_name[269]` and referenced via `vd01.json` `overlay_func[0] = 269`) invoked by **`vd01` (Kuskus Town) Submap 0, Ev 27** (`eventCom: [1E 00 00 FF FE]`).
-  * Iterates all 8 party slots (`0..7`, including both convoy slots) via `G2_SYS.G2_p_chano_get`, skips `chano <= 1` (empty slot `0` and Riou `1`), and checks each remaining character's gender/attribute nibble (`& 0xF`) for `1` or `4`.
-  * If at least one non-Riou member is present and all pass, calls `OldSrcBase.eventFlgON(0x9B, 4)` (`event_flag[155] |= 0x04`); otherwise clears it (`eventFlgOFF(0x9B, 4)`). That flag bit is consumed exclusively by `vd01` Submap 0 **Ev 28, Ev 29, and Ev 31** (the Kuskus bridge ambush and Oulan `fpno = 46` recruitment cutscene).
 
 ---
 
@@ -137,9 +142,8 @@ These features are **fully functional** in the shipped game, though easy to miss
 
 To avoid confusion during future reverse engineering, the following items look suspicious at first glance in symbol or asset dumps but are **actively used** in-game:
 
-* **`EventOverlayClass.is_all_girls` (`VA 0x181F7C940`)**: **Not a leftover or cut content.** Shows 0 direct C# call sites in static binary scans because it is dispatched dynamically via `EVENTCON.ECOverlayGo` → `area_func.GetEventOverlayFunction(269)` from `vd01.json` (`overlay_func[0] = 269`). Actively powers **Oulan's recruitment in Kuskus (`vd01` Submap 0)**: Ev 27 runs `is_all_girls` to set/clear `event_flag[155] & 0x04`, which gates Ev 28, Ev 29, and Ev 31 (bridge ambush & Oulan `fpno = 46` recruitment).
-
-* **`EventOverlayClass.fc_event`, `EventOverlayClass.ff_event`, `HDBath` curse hooks, and `HDFuroEffectManager` (`SetActiveCurseEffect`, `SetActiveCurse2EffectGS1`/`GS2`, `SetBloodyTears`, etc.)**: **Not leftovers or cut content.** Every `CheckCharaEvent00`–`04`, `CheckFuroEvent00`–`06`, the nested 2× Graffiti bloody-tears check in `FE00_Func02` (`VA 0x1820033A1`), and all HD curse/tear visualizers are actively wired across S1 (`D_bath_c`) and S2 (`ff_event`). An exhaustive scan of all 10 `f_phase.CheckFuroItemNum` (`VA 0x18201C6D0`) call sites confirmed zero unwired or leftover bathhouse antique combinations in S2.
+* **`EventOverlayClass.is_all_girls` (`VA 0x181F7C940`)**: **Not a leftover or cut content.** Shows 0 direct C# call sites in static binary scans because it is dispatched dynamically via `EVENTCON.ECOverlayGo` → `area_func.GetEventOverlayFunction(269)` from `vd01.json` (`overlay_func[0] = 269`, registered at `area_func.g_area_func_name[269]`). Actively powers **Oulan's recruitment in Kuskus (`vd01` Submap 0)**: Ev 27 (`eventCom: [1E 00 00 FF FE]`) runs `is_all_girls`, which iterates all 8 party slots (`0..7`, including both convoy slots) via `G2_SYS.G2_p_chano_get`, skips `chano <= 1` (empty slot `0` and Riou `1`), validates each remaining character's gender/attribute nibble (`& 0xF`) for `1` or `4`, and toggles `event_flag[155] & 0x04` (`OldSrcBase.eventFlgON`/`eventFlgOFF(0x9B, 4)`). That bit is consumed exclusively by `vd01` Submap 0 Ev 28, Ev 29, and Ev 31 (bridge ambush & Oulan `fpno = 46` recruitment).
+* **`EventOverlayClass.fc_event`, `EventOverlayClass.ff_event`, `HDBath` curse hooks, and `HDFuroEffectManager`**: **Not leftovers or cut content** (see Section 4 above for the full breakdown). An exhaustive scan of all 10 `f_phase.CheckFuroItemNum` (`VA 0x18201C6D0`) call sites confirmed zero unwired or leftover bathhouse antique combinations in S2.
 * **`EventOverlayClass.sndtest` (`st_main`, `st_name_dt`, `hp_sndtest_00`–`05`)**: Not an unused developer sound test — this powers the **HQ Sound Test / Music Box** (27 tracks via Annallee's band), although `sndtest_h.SOUNDTEST_DEBUG` inside it is a leftover debug constant.
 * **`s_potch`, `s_star`, `h_potch`** (`EventOverlayClass`): Active data tables (`secret_potch_table`, `stone_star_table`, `howto_potch_table`) used by **Richmond's** detective investigations.
 * **`vz1_map_00_03.json`, `vzv_map_00_battle_00_monster_data_00_00.json`, `sdtest_00.json`**: Sprite animation tables (`path: "person"`, `"monster"`, `"opd_res"`), not hidden maps.

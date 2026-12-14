@@ -4,6 +4,13 @@ All notable changes to PKCore (formerly PKextended) are documented in this file.
 
 ---
 
+## [2026.12.14]
+
+### Changed
+- **Transferred Rockaxe Castle Dungeon Escape Talisman (`vi06`) to `PKOpenPaths`**: Removed `S2RockaxeEscapeTalismanPatch.cs`, `EnableRockaxeDungeonEscapeTalisman` from [ModConfiguration.cs](ModConfiguration.cs), and its hook registration from [Plugin.cs](Plugin.cs); the feature now lives standalone in `PKOpenPaths` (`RockaxeEscapeTalismanPatch.cs`).
+
+---
+
 ## [2026.12.13]
 
 ### Performance & Display (`[Performance]`, `[Utilty]`)

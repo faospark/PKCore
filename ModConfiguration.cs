@@ -81,7 +81,6 @@ public sealed class ModConfiguration
     public ConfigEntry<bool> AlwaysKeepStatueAssembled { get; private set; }
     public ConfigEntry<bool> EnableSaveKiba { get; private set; }
     public ConfigEntry<bool> EnableSquirrelSquadEndingCards { get; private set; }
-    public ConfigEntry<bool> EnableRockaxeDungeonEscapeTalisman { get; private set; }
     public ConfigEntry<bool> EnableHaiYoAllSeasonings { get; private set; }
     public ConfigEntry<bool> EnableS2CustomObjectInsertion { get; private set; }
     public ConfigEntry<bool> EnableS2NewGamePlus { get; private set; }
@@ -527,13 +526,6 @@ public sealed class ModConfiguration
             "EnableSquirrelSquadEndingCards",
             true,
             "Adds ending epilogue cards right after Mukumuku for recruited bonus Squirrel Squad members (Makumaku, Mikumiku, Mekumeku, Mokumoku) in Suikoden 2, with the Star of Destiny badge hidden."
-        );
-
-        EnableRockaxeDungeonEscapeTalisman = _config.Bind(
-            "05 Game : Suikoden 2",
-            "EnableRockaxeDungeonEscapeTalisman",
-            true,
-            "Allows using the Escape Talisman inside the Rockaxe Castle dungeon (vi06) once Rockaxe has been liberated (event_flag[20] bit 0x01)."
         );
 
         EnableS2CustomObjectInsertion = _config.Bind(

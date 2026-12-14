@@ -15,7 +15,7 @@ Scanning all **4,733** map JSONs in `D:\Modding\suikodum\Mobobehaviour` via `too
 
 | Map ID | Location | Submap & Event(s) | Condition (`eventForm`) | Behavior Gated by `143 & 0x01` |
 | :---: | :--- | :--- | :--- | :--- |
-| **`vj17`** | **Sajah Village** (Multi-Shop Interior) | `sub=1` `ev[2]` (`etyp=2`)<br>`sub=1` `ev[10]`, `ev[11]` (`etyp=1`) | `[3, 143, 1, 255, 254]`<br>`[3, 143, 1, 5, 11/15, 255, 254]` | **Hidden Rare Item Shop**: Spawns the upper-right rare item vendor (`eventobj[3]`, `fpno=65174` at `x: 45, y: 26`) and counter hitbox (`eventobj[7]` at `x: 44, y: 28`), and unlocks the shop dialogue and buy menu (`opcode 96`). See [`sajah_village_rare_shop_vj17.md`](sajah_village_rare_shop_vj17.md). |
+| **`vj17`** | **Sajah Village** (Multi-Shop Interior) | `sub=1` `ev[2]` (`etyp=2`)<br>`sub=1` `ev[10]`, `ev[11]` (`etyp=1`) | `[3, 143, 1, 255, 254]`<br>`[3, 143, 1, 5, 11/15, 255, 254]` | **Hidden Rare Item Shop**: Spawns the upper-right rare item vendor (`eventobj[3]`, `fpno=65174` at `x: 45, y: 26`) and counter hitbox (`eventobj[7]` at `x: 44, y: 28`), and unlocks the shop dialogue and buy menu (`opcode 96`). See **Section 3** below for full breakdown & unlock methods. |
 | **`vk07`**<br>**`vk13`**<br>**`vk16`** | **Dunan Castle HQ** (Castle Levels 1–4) | `vk07` `sub=3` `ev[122..123]` (Lv1)<br>`vk13` `sub=0` `ev[91..92]` (Lv2)<br>`vk13` `sub=7` `ev[48..49]` (Lv3)<br>`vk16` `sub=0` `ev[13..14]` (Lv4) | `[3, 143, 1, 4, 134, 1, ..., 33, 0, <1..4>, 255, 254]` | **Great Hall Celebration / Ending Gate**: When `143 & 0x01` is ON and `134 & 0x01` is OFF, spawns a guard (`vk07 obj[31]`, `vk13 sub=0 obj[14]`, `vk13 sub=7 obj[10]`, `vk16 obj[14]`) who directs Riou to the Great Hall (*"Many important people from across the land are in the hall above. Shouldn't you be there too, Commander?"*) and sets ending/celebration state flags (`134 \|= 0x01`, `134 \|= 0x08`, `144 \|= 0x10`, `45..48`). |
 | **`vj08`** | **L'Renouille — Beast Rune Sanctum** | `sub=0` `ev[11]` (`etyp=128`)<br>`sub=0` `ev[13]` (`etyp=1`) | `[3, 143, 1, ...]` | **Post-Boss Sanctum Exit**: Enables `ECMachiStControll` (`31`) and `ECSMapChenge` (`32`) transitions out of the Beast Rune chamber. |
 | **`vj16`** | **L'Renouille — Royal Throne Room** | `sub=0` `ev[3]` (`etyp=128`)<br>`sub=0` `ev[4]` (`etyp=1`) | `[3, 220, 2, 3, 220, 1, 3, 143, 1, ...]` | **Post-Boss Throne Room Exit**: Enables `ECMachiStControll` (`31`) and `ECSMapChenge` (`32`) transitions after victory. |
@@ -71,8 +71,76 @@ Across the world, **`FlgOnAnd(143, 1)`** swaps in post-war / epilogue NPC dialog
 
 ---
 
-## 3. Potential `PKCore` Patch Ideas
+## 3. Sajah Village Rare Item Shop (`vj17`) — Deep Dive & Early Unlock
 
-1. **Sajah Rare Item Shop Early Unlock (`vj17`)**: Bypass `FlgOnAnd(143, 1)` on `vj17` `sub=1` `ev[2, 10, 11]` (detailed in [`sajah_village_rare_shop_vj17.md`](sajah_village_rare_shop_vj17.md)) so players can access Sajah's hidden rare-finds shop before defeating the Beast Rune.
+In **Sajah Village (`vj17`)**, the upper-right rare item vendor inside the multi-shop building (`vj17_01`, `mapeventdat[1]`) is locked behind `event_flag[143] & 0x01`.
+
+### 3.1 Map & Script Architecture (`vj17_01`)
+
+* **Vendor NPC Sprite**: `mapeventdat[1].eventobj[3]` — position `x: 45, y: 26`, `fpno: 65174`, default `"disp": 0` (Hidden).
+* **Counter Interaction Hitbox**: `mapeventdat[1].eventobj[7]` — position `x: 44, y: 28`, `w: 2, h: 0`, `otyp: 4` (`EVENT_TALK`), default `"disp": 0` (Inactive).
+* **Map Initialization Script**: `mapeventdat[1].eventdat[2]` (`etyp=2`)
+  * `eventForm`: `[3, 143, 1, 255, 254]` (`FlgOnAnd(143, 0x01)`).
+  * `eventCom`: Toggles `disp = 1` on `eventobj[3]` and `eventobj[7]`.
+* **Shop Dialogue & Menu Triggers**: `mapeventdat[1].eventdat[10]` and `eventdat[11]` (`etyp=1`)
+  * `eventForm`: `[3, 143, 1, 5, 11, 255, 254]` and `[3, 143, 1, 5, 15, 255, 254]` — require `event_flag[143] & 0x01` before opening the shop dialogue and buy menu.
+
+### 3.2 Manual Bundle Editing (UABEA / JSON Method)
+
+Target JSON: `D:\Modding\suikodum\Mobobehaviour\Suikoden2\vj17.json` (import back into the `vj17` `MonoBehaviour` asset in UABEA via **Plugins -> Import Dump** and save the `.bundle`):
+
+1. **Enable Vendor Sprite (`mapeventdat[1].eventobj[3]`)**: change `"disp": 0` -> `"disp": 1`.
+2. **Enable Counter Hitbox (`mapeventdat[1].eventobj[7]`)**: change `"disp": 0` -> `"disp": 1`.
+3. **Unconditional Setup Script (`mapeventdat[1].eventdat[2]`)**: replace `[3, 143, 1, 255, 254]` with `[0, 0, 0, 255, 254]` (NOP padding preserves exact byte length).
+4. **Enable Counter Talk 1 & 2 (`mapeventdat[1].eventdat[10]` and `eventdat[11]`)**: replace leading `[3, 143, 1]` with `[0, 0, 0]` (`[0, 0, 0, 5, 11, 255, 254]` and `[0, 0, 0, 5, 15, 255, 254]`).
+
+### 3.3 Mod-Based Runtime Overrides (`PKCore` — No Bundle Edits)
+
+In Unity IL2CPP, `MachiLoader.LoadMACHIDAT` deserializes the `ScriptableObject` once into memory, where `PKCore` can mutate `MACHIDAT.eventdata.mapeventdat` directly inside a `[HarmonyPatch(typeof(MACHICON), "EventInit")]` postfix (supporting runtime JSON export/override or a zero-file C# patch):
+
+```csharp
+[HarmonyPatch(typeof(MACHICON), "EventInit")]
+public static class SajahShopUnlockPatch
+{
+    [HarmonyPostfix]
+    public static void Postfix(MACHICON __instance, EVENTCON __result)
+    {
+        if (__result == null || __result.mdat?.eventdata?.mapeventdat == null) return;
+
+        string mapId = MACHICON_OnMapInitPatch.CurrentMapId;
+        if (string.IsNullOrEmpty(mapId) && __instance != null)
+        {
+            string raw = __instance.GetMapName();
+            if (!string.IsNullOrEmpty(raw)) mapId = raw.Split(' ')[0];
+        }
+
+        bool isVj17 = (!string.IsNullOrEmpty(mapId) && mapId.StartsWith("vj17", System.StringComparison.OrdinalIgnoreCase))
+            || string.Equals(__result.mdat.name, "vj17", System.StringComparison.OrdinalIgnoreCase);
+
+        if (!isVj17 || __result.mdat.eventdata.mapeventdat.Count <= 1) return;
+
+        var interior = __result.mdat.eventdata.mapeventdat[1];
+
+        if (interior.eventobj.Length > 3 && interior.eventobj[3] != null)
+            interior.eventobj[3].disp = 1;
+        if (interior.eventobj.Length > 7 && interior.eventobj[7] != null)
+            interior.eventobj[7].disp = 1;
+
+        // NOP-pad [3, 143, 1] -> [0, 0, 0] preserving original bytecode array lengths
+        if (interior.eventdat.Length > 2 && interior.eventdat[2] != null)
+            interior.eventdat[2].eventForm = new byte[] { 0, 0, 0, 255, 254 };
+        if (interior.eventdat.Length > 10 && interior.eventdat[10] != null)
+            interior.eventdat[10].eventForm = new byte[] { 0, 0, 0, 5, 11, 255, 254 };
+        if (interior.eventdat.Length > 11 && interior.eventdat[11] != null)
+            interior.eventdat[11].eventForm = new byte[] { 0, 0, 0, 5, 15, 255, 254 };
+    }
+}
+```
+
+---
+
+## 4. Potential `PKCore` Patch Ideas
+
+1. **Sajah Rare Item Shop Early Unlock (`vj17`)**: Bypass `FlgOnAnd(143, 1)` on `vj17` `sub=1` `ev[2, 10, 11]` (detailed in Section 3 above) so players can access Sajah's hidden rare-finds shop before defeating the Beast Rune.
 2. **Post-Game Free-Roam / Epilogue Mode**: Allow toggling or persisting `event_flag[143] |= 0x01` while optionally suppressing the Great Hall ending trigger (`vk07`/`vk13`/`vk16` `flag 134 |= 0x01`) so players can freely explore all 30+ towns' epilogue dialogues, use Sajah's rare shop, and play minigames in a true post-war world state.
 3. **Final Boss / L'Renouille Replay**: Similar to `S2WarReplayPatch.cs` and `S2CliveQuestReplayPatch.cs`, clearing `event_flag[143] & ~0x01` (along with L'Renouille victory/exit flags) enables re-challenging L'Renouille and the Beast Rune on demand.
