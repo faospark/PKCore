@@ -413,6 +413,10 @@ public class Plugin : BasePlugin
         harmony.PatchAll(typeof(WarRoomBGPatch));
 
 
+        // Save/Load Decryption Cache Patch (RAM + BepInEx/cache/PKCore/SaveCache)
+        Log.LogInfo("Patching SaveLoadCachePatch...");
+        harmony.PatchAll(typeof(SaveLoadCachePatch));
+
         // Save Slot Party Portrait Patch
         if (Config.ShowSaveSlotPartyPortraits.Value)
         {
@@ -440,6 +444,10 @@ public class Plugin : BasePlugin
             Log.LogInfo("Patching S2RopeClimbingPatch...");
             harmony.PatchAll(typeof(Patches.S2RopeClimbingPatch));
         }
+
+        // Suikoden 2 Independent Castle Bathhouse Upgrade (counts Stars + non-Stars)
+        Log.LogInfo("Patching S2CastleBathUpgradePatch...");
+        harmony.PatchAll(typeof(Patches.S2CastleBathUpgradePatch));
 
         // Suikoden 2 Soft Reset Battle PreRelease NullRef Guard
         Log.LogInfo("Patching S2SoftResetBattleFixPatch...");
@@ -566,6 +574,12 @@ public class Plugin : BasePlugin
         {
             Log.LogInfo("Patching HeroRuneSpellUnlockPatch...");
             HeroRuneSpellUnlockPatch.Initialize(harmony);
+        }
+
+        if (Config.EnableKyaroDebugRunes.Value)
+        {
+            Log.LogInfo("Patching S2KyaroDebugRunesPatch...");
+            S2KyaroDebugRunesPatch.Initialize(harmony);
         }
 
         if (Config.EnableSaveKiba.Value)

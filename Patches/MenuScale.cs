@@ -273,6 +273,69 @@ public class MenuScalePatch
         ApplyLauncherWindowTransform(__instance.transform);
     }
 
+    /// <summary>
+    /// Counter-scales UIManual back to full-screen when opened in-game as a child of a scaled-down
+    /// Settings window (UI_Config_01/02), while leaving Title Screen / unscaled parents untouched.
+    /// </summary>
+    [HarmonyPatch(typeof(UIManual), nameof(UIManual.OnEnable))]
+    [HarmonyPostfix]
+    public static void UIManual_OnEnable_Postfix(UIManual __instance)
+    {
+        EnsureManualFullScreen(__instance);
+    }
+
+    [HarmonyPatch(typeof(UIManual), nameof(UIManual.Setup))]
+    [HarmonyPostfix]
+    public static void UIManual_Setup_Postfix(UIManual __instance)
+    {
+        EnsureManualFullScreen(__instance);
+    }
+
+    [HarmonyPatch(typeof(UIManual), nameof(UIManual.OnDisable))]
+    [HarmonyPostfix]
+    public static void UIManual_OnDisable_Postfix(UIManual __instance)
+    {
+        if (__instance == null) return;
+        __instance.transform.localScale = Vector3.one;
+        __instance.transform.localPosition = Vector3.zero;
+    }
+
+    private static void EnsureManualFullScreen(UIManual manual)
+    {
+        if (manual == null) return;
+
+        Transform t = manual.transform;
+        Transform parent = t.parent;
+        Canvas rootCanvas = manual.GetComponentInParent<Canvas>()?.rootCanvas;
+
+        if (!IsScaledDownMenuEnabled() || parent == null || rootCanvas == null || parent == rootCanvas.transform)
+        {
+            t.localScale = Vector3.one;
+            t.localPosition = Vector3.zero;
+            return;
+        }
+
+        Vector3 parentLossy = parent.lossyScale;
+        Vector3 canvasLossy = rootCanvas.transform.lossyScale;
+        if (Mathf.Abs(canvasLossy.x) < 0.0001f || Mathf.Abs(canvasLossy.y) < 0.0001f)
+            return;
+
+        float relScaleX = parentLossy.x / canvasLossy.x;
+        float relScaleY = parentLossy.y / canvasLossy.y;
+
+        if (relScaleX > 0.01f && relScaleY > 0.01f &&
+            (Mathf.Abs(relScaleX - 1f) > 0.01f || Mathf.Abs(relScaleY - 1f) > 0.01f))
+        {
+            t.localScale = new Vector3(1f / relScaleX, 1f / relScaleY, 1f);
+            t.position = rootCanvas.transform.position;
+        }
+        else
+        {
+            t.localScale = Vector3.one;
+            t.localPosition = Vector3.zero;
+        }
+    }
+
     private static bool IsScaledDownMenuEnabled()
     {
         return Plugin.Config?.ScaledDownMenu?.Value?.Equals("true", System.StringComparison.OrdinalIgnoreCase) == true;

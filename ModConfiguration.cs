@@ -66,6 +66,9 @@ public sealed class ModConfiguration
     public ConfigEntry<bool> S2RopeClimbingHoldR1RollSix { get; private set; }
     public ConfigEntry<bool> S2RopeClimbingWinnerTakesAll { get; private set; }
 
+    // Suikoden 2 Castle Bathhouse Settings
+    public ConfigEntry<bool> EnableIndependentBathUpgrade { get; private set; }
+
     // Suikoden 2 Replay, Post-Game & Guardian Blessing (reabsorbed from PKReplayPlus)
     public ConfigEntry<bool> LoopCliveQuest { get; private set; }
     public ConfigEntry<bool> LoopFinalBossGauntlet { get; private set; }
@@ -107,6 +110,7 @@ public sealed class ModConfiguration
     public ConfigEntry<bool> EnhanceLowTierStatGrowth { get; private set; }
     public ConfigEntry<bool> EnhanceFemaleCombatants { get; private set; }
     public ConfigEntry<bool> UnlockHeroRuneSpells { get; private set; }
+    public ConfigEntry<bool> EnableKyaroDebugRunes { get; private set; }
 
     // Suikoden 2 War Battle Replay Sidequest (Archived in forlater/WarBattleReplay)
     // public ConfigEntry<bool> EnableWarReplaySidequest { get; private set; }
@@ -423,6 +427,13 @@ public sealed class ModConfiguration
             "In Suikoden 2's rope climbing minigame, finishing in 1st place awards all three league prizes (1st, 2nd, and 3rd place) in sequence."
         );
 
+        EnableIndependentBathUpgrade = _config.Bind(
+            "05 Game : Suikoden 2",
+            "EnableIndependentBathUpgrade",
+            true,
+            "Unlocks Suikoden 2 Castle Bathhouse remodel tiers (Levels 1-4, plus the 21-visit 5th bath unlock) independently of Castle HQ level by counting all recruited characters including non-Stars (monsters, flying squirrels, McDohl, etc.; thresholds: 32 / 63 / 101)."
+        );
+
         // Suikoden 2 Replay, Post-Game & Guardian Blessing
         LoopCliveQuest = _config.Bind(
             "05 Game : Suikoden 2",
@@ -689,6 +700,13 @@ public sealed class ModConfiguration
             "S2NewGamePlusSourceSlot",
             -1,
             "Save slot number to import for Suikoden 2 New Game+ (e.g. 0 = Data0, 173 = Data173). Set to -1 to automatically use the most recently modified Suikoden 2 save."
+        );
+
+        EnableKyaroDebugRunes = _config.Bind(
+            "05 Game : Suikoden 2",
+            "EnableKyaroDebugRunes",
+            false,
+            "[Joke Patch] Restores the unused Kyaro Town (va12) developer debug overlay (Overlay_A12_Debug), allowing Object [19] to trigger Event [19] and grant Bright Shield & Black Sword rune orbs. Off by default."
         );
 
         // Archived in forlater/WarBattleReplay

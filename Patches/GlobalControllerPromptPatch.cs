@@ -536,6 +536,41 @@ namespace PKCore.Patches
         }
 
         /// <summary>
+        /// Swaps the in-game Manual Controls page (index 1) to the bundled console platform image
+        /// matching the active Button Prompts preset (ps, ps5, xbox, nsw).
+        /// </summary>
+        [HarmonyPatch(typeof(UIManual), nameof(UIManual.GetPageImagePath))]
+        [HarmonyPostfix]
+        private static void UIManual_GetPageImagePath_Postfix(int index, ref string __result)
+        {
+            if (index != 1 || string.IsNullOrEmpty(__result))
+                return;
+
+            if (Plugin.Config == null || !Plugin.Config.EnableButtonPrompts.Value)
+                return;
+
+            string suffix = GetControllerSuffix(Plugin.Config.ControllerPromptType.Value);
+            string platformExt = suffix switch
+            {
+                "_01" => "ps",
+                "_02" => "ps5",
+                "_03" => "xbox",
+                "_04" => "nsw",
+                _ => null
+            };
+
+            if (platformExt == null)
+                return;
+
+            const string pcToken = "_index_pc";
+            int tokenIdx = __result.LastIndexOf(pcToken, StringComparison.OrdinalIgnoreCase);
+            if (tokenIdx >= 0)
+            {
+                __result = __result.Substring(0, tokenIdx) + "_index_" + platformExt + __result.Substring(tokenIdx + pcToken.Length);
+            }
+        }
+
+        /// <summary>
         /// Clear the sprite cache and texture index
         /// </summary>
         public static void ClearCache()
