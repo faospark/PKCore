@@ -457,12 +457,15 @@ namespace PKCore.Patches
             string starLine = hasStar
                 ? $"\u2605 {stats.Stars}/108"
                 : $"{stats.Stars}/108";
+            bool isFullStars = stats.Stars >= 108;
+            if (isFullStars)
+                starLine = $"<color=#FFD700>{starLine}</color>";
 
             string potchLabel = GetLocalizedPotchLabel(useGsd1);
             string potchLine = $"{stats.Potch:N0} {potchLabel}";
             string hqLine = stats.CastleLevel > 0 ? GetLocalizedHqLevelText(stats.CastleLevel) : null;
 
-            statsTmp.richText = false;
+            statsTmp.richText = isFullStars;
             statsTmp.text = hqLine != null
                 ? $"{starLine}\n{potchLine}\n{hqLine}"
                 : $"{starLine}\n{potchLine}";
