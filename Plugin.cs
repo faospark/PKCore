@@ -582,17 +582,19 @@ public class Plugin : BasePlugin
             harmony.PatchAll(typeof(Patches.S2HaiYoDestroyPrefixPatch));
         }
 
-        if (Config.PSPLauncher.Value)
-        {
-            Log.LogInfo("Patching PSPLauncherPatch...");
-            harmony.PatchAll(typeof(PSPLauncherPatch));
-        }
+        Log.LogInfo($"Patching PSPLauncherPatch (enabled: {Config.PSPLauncher.Value}) & LauncherSettings2UiPatch...");
+        harmony.PatchAll(typeof(PSPLauncherPatch));
+        harmony.PatchAll(typeof(LauncherSettings2UiPatch));
+
         if (Config.EnhancedGallery.Value)
         {
             Log.LogInfo("Patching PSPGalleryEnhanced...");
             PSPGalleryEnhanced.Initialize();
             harmony.PatchAll(typeof(PSPGalleryEnhanced));
         }
+
+        Log.LogInfo("Patching SoundRoomBGMFixPatch...");
+        harmony.PatchAll(typeof(SoundRoomBGMFixPatch));
 
         Log.LogInfo($"Patching LiveMiniMapPatch (enabled: {Config.EnableLiveMiniMap.Value})...");
         Patches.LiveMiniMapPatch.Initialize(harmony);

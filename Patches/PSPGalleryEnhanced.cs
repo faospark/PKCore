@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.UI;
@@ -12,16 +13,14 @@ namespace PKCore.Patches;
 [HarmonyPatch]
 public static class PSPGalleryEnhanced
 {
+    private const string Gallery01BgObjectName = "PSPGallery01Bg";
+
     private static bool _initialized = false;
-    private static bool _soundsBgCreated = false;
-    private static string _currentMoviesBgName = null;
-    private static GSDTitleSelect.State _lastGallery01State = GSDTitleSelect.State.NONE;
-    private static Texture2D _moviesBgTex = null;
-    private static Texture2D _eventsBgTex = null;
-    private static Texture2D _gallery02ImgPicTex01 = null;
-    private static Texture2D _gallery02ImgPicTex02 = null;
-    private static Texture2D _gallery02ImgPicTex03 = null;
-    private static Texture2D _gallery02ImgPicTex04 = null;
+    private static readonly Dictionary<string, Sprite> _spriteCache = new();
+    private static readonly HashSet<string> _missingTextures = new();
+
+    private static readonly Color GalleryBgTint = new(0.1f, 0.345f, 0.922f, 1f);
+    private static readonly Color FooterBgTint = new(0f, 0f, 0f, 0.7f);
 
     private static bool IsEnabled => Plugin.Config?.EnhancedGallery?.Value == true;
 
@@ -33,21 +32,8 @@ public static class PSPGalleryEnhanced
         GameDetection.OnGameChanged += gameId =>
         {
             if (gameId != "Main")
-                ResetState();
+                _missingTextures.Clear();
         };
-    }
-
-    private static void ResetState()
-    {
-        _soundsBgCreated = false;
-        _currentMoviesBgName = null;
-        _lastGallery01State = GSDTitleSelect.State.NONE;
-        _moviesBgTex = null;
-        _eventsBgTex = null;
-        _gallery02ImgPicTex01 = null;
-        _gallery02ImgPicTex02 = null;
-        _gallery02ImgPicTex03 = null;
-        _gallery02ImgPicTex04 = null;
     }
 
     // ── UIGalleryTop01 hooks ──────────────────────────────────────────────
@@ -106,7 +92,6 @@ public static class PSPGalleryEnhanced
     public static void UIGallery01_Init_Postfix(UIGallery01 __instance, GSDTitleSelect.State _state)
     {
         if (!IsEnabled || __instance == null) return;
-        _lastGallery01State = _state;
         ApplyGalleryChrome(__instance.transform);
         ApplyGallery01Bg(__instance.transform, _state);
     }
@@ -117,7 +102,7 @@ public static class PSPGalleryEnhanced
     {
         if (!IsEnabled || __instance == null) return;
         ApplyGalleryChrome(__instance.transform);
-        ApplyGallery01Bg(__instance.transform, _lastGallery01State);
+        ApplyGallery01Bg(__instance.transform, __instance.State);
     }
 
     // ── UIGallery02 hooks (Endings / Staffroll Gallery) ───────────────────
@@ -184,7 +169,7 @@ public static class PSPGalleryEnhanced
             {
                 Image bgImage = bg.GetComponent<Image>();
                 if (bgImage != null)
-                    bgImage.color = new Color(0.1f, 0.345f, 0.922f, 1f);
+                    bgImage.color = GalleryBgTint;
             }
         }
 
@@ -217,7 +202,7 @@ public static class PSPGalleryEnhanced
                     footerBgRt.anchoredPosition = Vector2.zero;
 
                     Image footerBgImg = footerBgGO.AddComponent<Image>();
-                    footerBgImg.color = new Color(0f, 0f, 0f, 0.7f);
+                    footerBgImg.color = FooterBgTint;
                     footerBgImg.raycastTarget = false;
                 }
             }
@@ -229,30 +214,17 @@ public static class PSPGalleryEnhanced
         Transform soundList = soundListRoot.Find("Window01");
         if (soundList == null) return;
 
-        if (!_soundsBgCreated || soundList.Find("PSPGallerySoundsBg") == null)
-        {
-            TryInsertGalleryBg(soundList.gameObject, "PSPGallerySoundsBg", ref _soundsBgCreated, new Vector2(1920, 1080), new Vector2(0, 54));
-        }
+        EnsureGalleryBg(soundList, "PSPGallerySoundsBg", "PSPGallerySoundsBg", new Vector2(1920f, 1080f), new Vector2(0f, 54f));
 
         Transform titleArea = soundList.Find("Title_Area");
         if (titleArea != null)
         {
             Transform fontBehavior = titleArea.Find("Font_Behavior");
-            if (fontBehavior != null) fontBehavior.gameObject.SetActive(true);
+            if (fontBehavior != null && !fontBehavior.gameObject.activeSelf)
+                fontBehavior.gameObject.SetActive(true);
 
-            Transform title1 = titleArea.Find("Text_Title (1)");
-            if (title1 != null)
-            {
-                var tmp1 = title1.GetComponent<TMPro.TextMeshProUGUI>();
-                if (tmp1 != null) tmp1.color = new Color(1f, 1f, 1f, 1f);
-            }
-
-            Transform title2 = titleArea.Find("Text_Title (2)");
-            if (title2 != null)
-            {
-                var tmp2 = title2.GetComponent<TMPro.TextMeshProUGUI>();
-                if (tmp2 != null) tmp2.color = new Color(1f, 1f, 1f, 1f);
-            }
+            SetTmpColorWhite(titleArea, "Text_Title (1)");
+            SetTmpColorWhite(titleArea, "Text_Title (2)");
         }
     }
 
@@ -261,54 +233,16 @@ public static class PSPGalleryEnhanced
         Transform galleryMovies = gallery01Root.Find("Window01");
         if (galleryMovies == null) return;
 
-        string desired = null;
-        Texture2D desiredTex = null;
+        string desiredTexture = state switch
+        {
+            GSDTitleSelect.State.GalleryMovie => "PSPGalleryMoviesBg",
+            GSDTitleSelect.State.GalleryEvent => "PSPGalleryEventsBg",
+            _ => null
+        };
 
-        if (state == GSDTitleSelect.State.GalleryMovie)
+        if (desiredTexture != null)
         {
-            desired = "PSPGalleryMoviesBg";
-            if (_moviesBgTex == null) _moviesBgTex = CustomTexturePatch.LoadCustomTexture(desired);
-            desiredTex = _moviesBgTex;
-        }
-        else if (state == GSDTitleSelect.State.GalleryEvent)
-        {
-            desired = "PSPGalleryEventsBg";
-            if (_eventsBgTex == null) _eventsBgTex = CustomTexturePatch.LoadCustomTexture(desired);
-            desiredTex = _eventsBgTex;
-        }
-        else if (gallery01Root.parent != null)
-        {
-            // Fallback: inspect sibling UIGalleryTop01 selection if OnEnable fired before Init
-            Transform top01 = gallery01Root.parent.Find("UI_Gallery_Top01(Clone)");
-            if (top01 != null)
-            {
-                Transform imgSelectMovies = top01.Find("Scroll View/Viewport/Content/UI_Gallery_Button_Set (1)/Img_Select");
-                Transform imgSelectEvents = top01.Find("Scroll View/Viewport/Content/UI_Gallery_Button_Set (2)/Img_Select");
-                if (imgSelectMovies != null && imgSelectMovies.gameObject.activeSelf)
-                {
-                    desired = "PSPGalleryMoviesBg";
-                    if (_moviesBgTex == null) _moviesBgTex = CustomTexturePatch.LoadCustomTexture(desired);
-                    desiredTex = _moviesBgTex;
-                }
-                else if (imgSelectEvents != null && imgSelectEvents.gameObject.activeSelf)
-                {
-                    desired = "PSPGalleryEventsBg";
-                    if (_eventsBgTex == null) _eventsBgTex = CustomTexturePatch.LoadCustomTexture(desired);
-                    desiredTex = _eventsBgTex;
-                }
-            }
-        }
-
-        if (desired != null && (desired != _currentMoviesBgName || galleryMovies.Find(desired) == null))
-        {
-            if (_currentMoviesBgName != null && _currentMoviesBgName != desired)
-            {
-                Transform old = galleryMovies.Find(_currentMoviesBgName);
-                if (old != null) UnityEngine.Object.Destroy(old.gameObject);
-            }
-            bool dummy = false;
-            TryInsertGalleryBg(galleryMovies.gameObject, desired, ref dummy, new Vector2(1920, 1080), new Vector2(0, 12f), desiredTex);
-            _currentMoviesBgName = desired;
+            EnsureGalleryBg(galleryMovies, Gallery01BgObjectName, desiredTexture, new Vector2(1920f, 1080f), new Vector2(0f, 12f));
         }
 
         Transform imgBg = galleryMovies.Find("Img_bg");
@@ -325,6 +259,18 @@ public static class PSPGalleryEnhanced
     {
         if (gallery02 == null) return;
 
+        // category: 0 = Endings, 1 = Staffroll; Select: 0 = S1, 1 = S2
+        string targetTextureName = (gallery02.category, gallery02.Select) switch
+        {
+            (0, 0) => "UI_Bg_Img01_001_01",
+            (0, 1) => "UI_Bg_Img01_001_02",
+            (1, 0) => "UI_Bg_Img01_002_01",
+            (1, 1) => "UI_Bg_Img01_002_02",
+            _ => null
+        };
+        if (targetTextureName == null)
+            return;
+
         Transform imgPicTransform = gallery02.transform.Find("Img_Pic");
         if (imgPicTransform == null)
             return;
@@ -333,97 +279,33 @@ public static class PSPGalleryEnhanced
         if (img == null)
             return;
 
-        Transform galleryParent = gallery02.transform.parent;
-        Transform top01 = galleryParent != null ? galleryParent.Find("UI_Gallery_Top01(Clone)") : null;
-        if (top01 == null)
+        Sprite targetSprite = GetOrLoadSprite(targetTextureName);
+        if (targetSprite == null || img.sprite == targetSprite)
             return;
 
-        Transform topButton3Select = top01.Find("Scroll View/Viewport/Content/UI_Gallery_Button_Set (3)/Img_Select");
-        Transform topButton4Select = top01.Find("Scroll View/Viewport/Content/UI_Gallery_Button_Set (4)/Img_Select");
-
-        bool isTopButton3Active = topButton3Select != null && topButton3Select.gameObject.activeSelf;
-        bool isTopButton4Active = topButton4Select != null && topButton4Select.gameObject.activeSelf;
-        if (!isTopButton3Active && !isTopButton4Active)
-            return;
-
-        Transform button1Select = gallery02.transform.Find("Btn_Set01/Button_1/Img_Select");
-        Transform button2Select = gallery02.transform.Find("Btn_Set01/Button_2/Img_Select");
-
-        bool isButton1Active = button1Select != null && button1Select.gameObject.activeSelf;
-        bool isButton2Active = button2Select != null && button2Select.gameObject.activeSelf;
-
-        string targetTextureName = null;
-        Texture2D targetTexture = null;
-
-        if (isTopButton3Active && isButton1Active)
-        {
-            targetTextureName = "UI_Bg_Img01_001_01";
-            if (_gallery02ImgPicTex01 == null)
-                _gallery02ImgPicTex01 = CustomTexturePatch.LoadCustomTexture(targetTextureName);
-            targetTexture = _gallery02ImgPicTex01;
-        }
-        else if (isTopButton3Active && isButton2Active)
-        {
-            targetTextureName = "UI_Bg_Img01_001_02";
-            if (_gallery02ImgPicTex02 == null)
-                _gallery02ImgPicTex02 = CustomTexturePatch.LoadCustomTexture(targetTextureName);
-            targetTexture = _gallery02ImgPicTex02;
-        }
-        else if (isTopButton4Active && isButton1Active)
-        {
-            targetTextureName = "UI_Bg_Img01_002_01";
-            if (_gallery02ImgPicTex03 == null)
-                _gallery02ImgPicTex03 = CustomTexturePatch.LoadCustomTexture(targetTextureName);
-            targetTexture = _gallery02ImgPicTex03;
-        }
-        else if (isTopButton4Active && isButton2Active)
-        {
-            targetTextureName = "UI_Bg_Img01_002_02";
-            if (_gallery02ImgPicTex04 == null)
-                _gallery02ImgPicTex04 = CustomTexturePatch.LoadCustomTexture(targetTextureName);
-            targetTexture = _gallery02ImgPicTex04;
-        }
-        else
-        {
-            return;
-        }
-
-        if (targetTexture == null)
-        {
-            Plugin.Log.LogWarning($"[PSPGalleryEnhanced] {targetTextureName} texture not found. Place {targetTextureName}.png in PKCore/Textures/.");
-            return;
-        }
-
-        string currentName = img.sprite != null ? img.sprite.name : null;
-        if (currentName == targetTextureName)
-            return;
-
-        Sprite newSprite = Sprite.Create(targetTexture, new Rect(0, 0, targetTexture.width, targetTexture.height), new Vector2(0.5f, 0.5f), 100f);
-        newSprite.name = targetTextureName;
-        img.sprite = newSprite;
+        img.sprite = targetSprite;
 
         if (Plugin.Config.DetailedLogs.Value)
             Plugin.Log.LogInfo($"[PSPGalleryEnhanced] Replaced Img_Pic sprite to {targetTextureName}");
     }
 
-    private static void TryInsertGalleryBg(GameObject parent, string textureName, ref bool createdFlag, Vector2 fixedSize = default, Vector2 anchoredPos = default, Texture2D preloadedTex = null)
+    private static void EnsureGalleryBg(Transform parent, string objectName, string textureName, Vector2 fixedSize, Vector2 anchoredPos)
     {
-        if (parent.transform.Find(textureName) != null)
+        Sprite sprite = GetOrLoadSprite(textureName);
+        if (sprite == null)
+            return;
+
+        Transform existing = parent.Find(objectName);
+        if (existing != null)
         {
-            createdFlag = true;
+            Image existingImg = existing.GetComponent<Image>();
+            if (existingImg != null && existingImg.sprite != sprite)
+                existingImg.sprite = sprite;
             return;
         }
 
-        Texture2D tex = preloadedTex != null ? preloadedTex : CustomTexturePatch.LoadCustomTexture(textureName);
-        if (tex == null)
-        {
-            Plugin.Log.LogWarning($"[PSPGalleryEnhanced] {textureName} texture not found. Place {textureName}.png in PKCore/Textures/.");
-            createdFlag = true;
-            return;
-        }
-
-        GameObject bgGO = new GameObject(textureName);
-        bgGO.transform.SetParent(parent.transform, false);
+        GameObject bgGO = new GameObject(objectName);
+        bgGO.transform.SetParent(parent, false);
         bgGO.transform.SetSiblingIndex(0);
 
         RectTransform bgRt = bgGO.AddComponent<RectTransform>();
@@ -431,7 +313,7 @@ public static class PSPGalleryEnhanced
         {
             bgRt.anchorMin = new Vector2(0.5f, 0.5f);
             bgRt.anchorMax = new Vector2(0.5f, 0.5f);
-            bgRt.pivot     = new Vector2(0.5f, 0.5f);
+            bgRt.pivot = new Vector2(0.5f, 0.5f);
             bgRt.sizeDelta = fixedSize;
             bgRt.anchoredPosition = anchoredPos;
         }
@@ -444,10 +326,44 @@ public static class PSPGalleryEnhanced
         }
 
         Image bgImg = bgGO.AddComponent<Image>();
-        bgImg.sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+        bgImg.sprite = sprite;
         bgImg.color = Color.white;
         bgImg.raycastTarget = false;
+    }
 
-        createdFlag = true;
+    private static void SetTmpColorWhite(Transform parent, string childName)
+    {
+        Transform child = parent.Find(childName);
+        if (child == null) return;
+
+        var tmp = child.GetComponent<TMPro.TextMeshProUGUI>();
+        if (tmp != null) tmp.color = Color.white;
+    }
+
+    private static Sprite GetOrLoadSprite(string textureName)
+    {
+        if (_spriteCache.TryGetValue(textureName, out Sprite cached))
+        {
+            if (cached != null && cached)
+                return cached;
+            _spriteCache.Remove(textureName);
+        }
+
+        if (_missingTextures.Contains(textureName))
+            return null;
+
+        Texture2D tex = CustomTexturePatch.LoadCustomTexture(textureName);
+        if (tex == null)
+        {
+            _missingTextures.Add(textureName);
+            Plugin.Log.LogWarning($"[PSPGalleryEnhanced] {textureName} texture not found. Place {textureName}.png in PKCore/Textures/.");
+            return null;
+        }
+
+        Sprite sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+        sprite.name = textureName;
+        UnityEngine.Object.DontDestroyOnLoad(sprite);
+        _spriteCache[textureName] = sprite;
+        return sprite;
     }
 }

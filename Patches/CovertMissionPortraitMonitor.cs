@@ -161,7 +161,10 @@ namespace PKCore.Patches
             // Condition 1: Name is "Jowy" (simple check)
             // Condition 2: Portrait is fp_080 using the provided "any calll on fp_080" rule
             
-            bool isJowyName = !string.IsNullOrEmpty(name) && name.Contains("Jowy");
+            string canonicalName = !string.IsNullOrEmpty(name) ? PortraitVariants.ResolveCanonicalName(name) : null;
+            bool isJowyName = !string.IsNullOrEmpty(name) && (
+                name.Contains("Jowy", StringComparison.OrdinalIgnoreCase) ||
+                (!string.IsNullOrEmpty(canonicalName) && canonicalName.Contains("Jowy", StringComparison.OrdinalIgnoreCase)));
             bool isJowyPortrait = faceImage != null && (faceImage.name.Contains(JOWY_PORTRAIT_ORIGINAL) || (faceImage.texture != null && faceImage.texture.name.Contains(JOWY_PORTRAIT_ORIGINAL)));
 
             if (isJowyName || isJowyPortrait)

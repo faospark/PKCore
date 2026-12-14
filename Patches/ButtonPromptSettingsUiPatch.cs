@@ -20,7 +20,8 @@ public class ButtonPromptSettingsUiPatch
     private sealed class CustomRowDefinition
     {
         public string ObjectName;
-        public string Title;
+        public string TitleKey;
+        public string TitleFallback;
         public Func<int> GetCurrentIndex;
         public Func<int> GetOptionCount;
         public Func<int, string> GetDisplayName;
@@ -45,7 +46,8 @@ public class ButtonPromptSettingsUiPatch
         new CustomRowDefinition
         {
             ObjectName = "PKCore_ButtonPromptsItem",
-            Title = "Button Prompts",
+            TitleKey = "ButtonPrompts",
+            TitleFallback = "Button Prompts",
             GetCurrentIndex = GlobalControllerPromptPatch.GetCurrentPresetIndex,
             GetOptionCount = () => GlobalControllerPromptPatch.PresetCount,
             GetDisplayName = GlobalControllerPromptPatch.GetPresetDisplayName,
@@ -54,7 +56,8 @@ public class ButtonPromptSettingsUiPatch
         new CustomRowDefinition
         {
             ObjectName = "PKCore_SavePointColorItem",
-            Title = "Save Point Color",
+            TitleKey = "SavePointColor",
+            TitleFallback = "Save Point Color",
             GetCurrentIndex = CustomTexturePatch.GetCurrentSavePointColorIndex,
             GetOptionCount = () => CustomTexturePatch.SavePointColorOptionCount,
             GetDisplayName = CustomTexturePatch.GetSavePointColorDisplayName,
@@ -63,10 +66,13 @@ public class ButtonPromptSettingsUiPatch
         new CustomRowDefinition
         {
             ObjectName = "PKCore_LiveMiniMapItem",
-            Title = "Live Minimap",
+            TitleKey = "LiveMinimap",
+            TitleFallback = "Live Minimap",
             GetCurrentIndex = () => Plugin.Config.EnableLiveMiniMap.Value ? 1 : 0,
             GetOptionCount = () => 2,
-            GetDisplayName = idx => idx == 1 ? "On" : "Off",
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
             ApplyByIndex = idx =>
             {
                 bool enabled = idx == 1;
@@ -146,7 +152,7 @@ public class ButtonPromptSettingsUiPatch
 
                 var item = new UIConfigWindow.ConfigWindowItem(clone);
                 item.arrowSelectMax = 3; // Keep both left & right arrows visible for wrap-around cycling
-                item.SetLocalizeText(def.Title);
+                item.SetLocalizeText(SettingsUiLocalization.Get(def.TitleKey, def.TitleFallback));
                 item.SetSelect(false);
                 item.SetArrowSelectCursor(-1);
 
@@ -220,7 +226,7 @@ public class ButtonPromptSettingsUiPatch
             int idx = row.Definition.GetCurrentIndex();
             string displayName = row.Definition.GetDisplayName(idx);
 
-            row.Item.SetLocalizeText(row.Definition.Title);
+            row.Item.SetLocalizeText(SettingsUiLocalization.Get(row.Definition.TitleKey, row.Definition.TitleFallback));
             row.Item.SetArrowMessageText(displayName);
             row.Item.SetArrowTypeArrowState(1, false, false);
             row.Item.SetItemNameColor(window.DefaultColor);

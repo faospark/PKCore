@@ -1,6 +1,6 @@
+using System;
+using System.Collections.Generic;
 using DG.Tweening;
-using DG.Tweening.Core;
-using DG.Tweening.Plugins.Options;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.UI;
@@ -11,6 +11,14 @@ namespace PKCore.Patches;
 public static class PSPLauncherPatch
 {
     private static bool _bgCreated = false;
+    private static Tween _overlayTween = null;
+    private static LauncherView _activeView = null;
+    private static bool _hasSavedMenuPos = false;
+    private static Vector3 _savedGs1Pos;
+    private static Vector3 _savedGs2Pos;
+
+    private static readonly Dictionary<string, Sprite> _spriteCache = new();
+    private static readonly HashSet<string> _missingTextures = new();
 
     // How long (seconds) it takes the overlay to travel across the screen
     private const float OverlayScrollDuration = 12f;
@@ -19,6 +27,7 @@ public static class PSPLauncherPatch
     [HarmonyPostfix]
     public static void LauncherView_Initialize_Postfix(LauncherView __instance)
     {
+        if (__instance != null) _activeView = __instance;
         ApplyToLauncherView(__instance);
     }
 
@@ -26,6 +35,7 @@ public static class PSPLauncherPatch
     [HarmonyPostfix]
     public static void LauncherView_Start_Postfix(LauncherView __instance)
     {
+        if (__instance != null) _activeView = __instance;
         ApplyToLauncherView(__instance);
     }
 
@@ -33,341 +43,358 @@ public static class PSPLauncherPatch
     [HarmonyPostfix]
     public static void LauncherView_SetLauncherUIDisp_Postfix(LauncherView __instance, bool dispOn)
     {
+        if (__instance != null) _activeView = __instance;
+
         if (dispOn)
+        {
             ApplyToLauncherView(__instance);
+            if (Plugin.Config?.PSPLauncher?.Value == true && _overlayTween != null && _overlayTween.IsActive())
+                _overlayTween.Play();
+        }
+        else if (_overlayTween != null && _overlayTween.IsActive())
+        {
+            _overlayTween.Pause();
+        }
     }
 
     [HarmonyPatch(typeof(LauncherView), nameof(LauncherView.OnDestroy))]
     [HarmonyPostfix]
     public static void LauncherView_OnDestroy_Postfix()
     {
+        if (_overlayTween != null)
+        {
+            _overlayTween.Kill(false);
+            _overlayTween = null;
+        }
+        _activeView = null;
         _bgCreated = false;
+        _hasSavedMenuPos = false;
+        _missingTextures.Clear();
     }
 
-    private static void ApplyToLauncherView(LauncherView view)
+    /// <summary>
+    /// Live-toggles between Default and PSP launcher layout from Settings 2 without requiring a restart.
+    /// </summary>
+    public static void SetPSPLauncherEnabled(bool enabled)
+    {
+        if (Plugin.Config?.PSPLauncher != null)
+        {
+            Plugin.Config.PSPLauncher.Value = enabled;
+            try
+            {
+                Plugin.Config.PSPLauncher.ConfigFile.Save();
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning($"[PSPLauncherPatch] Failed to save config: {ex.Message}");
+            }
+        }
+
+        LauncherView view = (_activeView != null && _activeView)
+            ? _activeView
+            : UnityEngine.Object.FindObjectOfType<LauncherView>();
+
+        if (view == null)
+            return;
+
+        _activeView = view;
+
+        if (enabled)
+        {
+            ApplyToLauncherView(view, forceApply: true);
+            if (_overlayTween != null && _overlayTween.IsActive())
+                _overlayTween.Play();
+        }
+        else
+        {
+            RevertLauncherView(view);
+        }
+    }
+
+    private static Transform FindWaterTransform(LauncherView view)
+    {
+        Transform root = view.transform.root;
+        return root.Find("Launcher_Root_3d_bg/model_water")
+               ?? view.transform.Find("Launcher_Root_3d_bg/model_water");
+    }
+
+    private static Transform FindUiCanvas(LauncherView view)
+    {
+        Transform root = view.transform.root;
+        return view.transform.Find("Launcher_Root_UI/UI_Canvas")
+               ?? root.Find("Launcher_Root_UI/UI_Canvas");
+    }
+
+    private static void ApplyToLauncherView(LauncherView view, bool forceApply = false)
     {
         if (view == null || Plugin.Config?.PSPLauncher?.Value != true)
             return;
 
-        Transform root = view.transform.root;
-        Transform waterTransform = root.Find("Launcher_Root_3d_bg/model_water")
-                                   ?? view.transform.Find("Launcher_Root_3d_bg/model_water");
+        Transform waterTransform = FindWaterTransform(view);
         if (waterTransform != null && waterTransform.gameObject.activeSelf)
         {
             waterTransform.gameObject.SetActive(false);
         }
 
-        if (!_bgCreated)
+        if (!_bgCreated || forceApply)
         {
-            Transform uiCanvas = view.transform.Find("Launcher_Root_UI/UI_Canvas")
-                                 ?? root.Find("Launcher_Root_UI/UI_Canvas");
+            Transform uiCanvas = FindUiCanvas(view);
             if (uiCanvas != null)
-                TryInsertBackground(uiCanvas.gameObject);
+                ApplyPSPLayout(uiCanvas.gameObject);
         }
     }
 
-    private static void TryInsertBackground(GameObject launcherRoot)
+    private static void RevertLauncherView(LauncherView view)
     {
-        if (launcherRoot.transform.Find("PSPBg") != null)
-        {
-            _bgCreated = true;
+        if (view == null)
             return;
-        }
 
-        Texture2D tex = CustomTexturePatch.LoadCustomTexture("PSPLauncherbg");
-        if (tex == null)
-        {
-            Plugin.Log.LogWarning("[PSPLauncherPatch] PSPLauncherbg texture not found. Place PSPLauncherbg.png in PKCore/Textures/.");
-            _bgCreated = true;
+        if (_overlayTween != null && _overlayTween.IsActive())
+            _overlayTween.Pause();
+
+        Transform waterTransform = FindWaterTransform(view);
+        if (waterTransform != null && !waterTransform.gameObject.activeSelf)
+            waterTransform.gameObject.SetActive(true);
+
+        Transform uiCanvas = FindUiCanvas(view);
+        if (uiCanvas == null)
             return;
+
+        // Hide PSP injected elements
+        SetChildActive(uiCanvas, "PSPBg", false);
+        SetChildActive(uiCanvas, "PSPOverlay", false);
+        SetChildActive(uiCanvas, "screen/UI_Top_Title02_003", false);
+
+        // Restore vanilla screen chrome & headers
+        SetChildActive(uiCanvas, "screen/screen_gradation", true);
+        SetChildActive(uiCanvas, "screen/frame", true);
+        SetChildActive(uiCanvas, "screen/title", true);
+        SetChildActive(uiCanvas, "header_group/header_nuetral", true);
+        SetChildActive(uiCanvas, "header_group/header_gs1", true);
+        SetChildActive(uiCanvas, "header_group/header_gs2", true);
+
+        // Restore menu_gs1 & menu_gs2
+        RevertGameMenu(uiCanvas, "menu_group/menu_title/menu_gs1/all", _hasSavedMenuPos ? _savedGs1Pos : null, "UI_Top_Title_BG_GSD1", "PSPSuikoden1Logo");
+        RevertGameMenu(uiCanvas, "menu_group/menu_title/menu_gs2/all", _hasSavedMenuPos ? _savedGs2Pos : null, "UI_Top_Title_BG_GSD2", "PSPSuikoden2Logo");
+    }
+
+    private static void RevertGameMenu(
+        Transform launcherRoot,
+        string menuAllPath,
+        Vector3? savedPos,
+        string bgTextureName,
+        string logoTextureName)
+    {
+        Transform menuAll = launcherRoot.Find(menuAllPath);
+        if (menuAll == null)
+            return;
+
+        if (savedPos.HasValue)
+            menuAll.localPosition = savedPos.Value;
+
+        SetChildActive(menuAll, "reflect", true);
+
+        Transform body = menuAll.Find("body");
+        if (body == null)
+            return;
+
+        SetChildActive(body, "title", true);
+        SetChildActive(body, "pic", true);
+        SetChildActive(body, bgTextureName, false);
+        SetChildActive(body, logoTextureName, false);
+    }
+
+    private static void ApplyPSPLayout(GameObject launcherRoot)
+    {
+        Transform rootTransform = launcherRoot.transform;
+
+        // Save vanilla menu positions once before first modification
+        if (!_hasSavedMenuPos)
+        {
+            Transform gs1All = rootTransform.Find("menu_group/menu_title/menu_gs1/all");
+            Transform gs2All = rootTransform.Find("menu_group/menu_title/menu_gs2/all");
+            if (gs1All != null && gs2All != null)
+            {
+                _savedGs1Pos = gs1All.localPosition;
+                _savedGs2Pos = gs2All.localPosition;
+                _hasSavedMenuPos = true;
+            }
         }
 
         // --- Background (index 0, behind everything) ---
-        GameObject bgGO = new GameObject("PSPBg");
-        bgGO.transform.SetParent(launcherRoot.transform, false);
-        bgGO.transform.SetSiblingIndex(0);
-
-        RectTransform bgRt = bgGO.AddComponent<RectTransform>();
-        bgRt.anchorMin = Vector2.zero;
-        bgRt.anchorMax = Vector2.one;
-        bgRt.offsetMin = Vector2.zero;
-        bgRt.offsetMax = Vector2.zero;
-
-        Image bgImg = bgGO.AddComponent<Image>();
-        bgImg.sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
-        bgImg.color = Color.white;
-        bgImg.raycastTarget = false;
-
-        // Disable screen_gradation overlay
-        Transform screenGradation = launcherRoot.transform.Find("screen/screen_gradation");
-        if (screenGradation != null)
+        Transform existingBg = rootTransform.Find("PSPBg");
+        if (existingBg != null)
         {
-            screenGradation.gameObject.SetActive(false);
+            if (!existingBg.gameObject.activeSelf)
+                existingBg.gameObject.SetActive(true);
         }
-
-        // Disable screen/frame
-        Transform screenFrame = launcherRoot.transform.Find("screen/frame");
-        if (screenFrame != null)
+        else
         {
-            screenFrame.gameObject.SetActive(false);
-        }
-
-        // Disable screen/title
-        Transform screenTitle = launcherRoot.transform.Find("screen/title");
-        if (screenTitle != null)
-        {
-            screenTitle.gameObject.SetActive(false);
-        }
-
-        // Insert new UI_Top_Title02_003
-        Transform screenGroup = launcherRoot.transform.Find("screen");
-        if (screenGroup != null && screenGroup.Find("UI_Top_Title02_003") == null)
-        {
-            Texture2D titleTex = CustomTexturePatch.LoadCustomTexture("UI_Top_Title02_003");
-            if (titleTex != null)
+            Sprite bgSprite = GetOrLoadSprite("PSPLauncherbg");
+            if (bgSprite == null)
             {
-                GameObject titleGO = new GameObject("UI_Top_Title02_003");
-                titleGO.transform.SetParent(screenGroup, false);
-
-                RectTransform titleRt = titleGO.AddComponent<RectTransform>();
-                titleRt.anchorMin = new Vector2(0.5f, 0.5f);
-                titleRt.anchorMax = new Vector2(0.5f, 0.5f);
-                titleRt.pivot     = new Vector2(0.5f, 0.5f);
-                titleRt.sizeDelta = new Vector2(titleTex.width, titleTex.height);
-                
-                // Start with the same location/scale as the original title override
-                titleRt.localScale = new Vector3(0.55f, 0.55f, 1f);
-                titleRt.localPosition = new Vector3(0, 354.713f, 0f);
-
-                Image titleImg = titleGO.AddComponent<Image>();
-                titleImg.sprite = Sprite.Create(titleTex, new Rect(0, 0, titleTex.width, titleTex.height), new Vector2(0.5f, 0.5f), 100f);
-                titleImg.color = Color.white;
-                titleImg.raycastTarget = false;
+                _bgCreated = true;
+                return;
             }
-            else
-            {
-                Plugin.Log.LogWarning("[PSPLauncherPatch] UI_Top_Title02_003 texture not found. Place UI_Top_Title02_003.png in PKCore/Textures/.");
-            }
+
+            GameObject bgGO = new GameObject("PSPBg");
+            bgGO.transform.SetParent(rootTransform, false);
+            bgGO.transform.SetSiblingIndex(0);
+
+            RectTransform bgRt = bgGO.AddComponent<RectTransform>();
+            bgRt.anchorMin = Vector2.zero;
+            bgRt.anchorMax = Vector2.one;
+            bgRt.offsetMin = Vector2.zero;
+            bgRt.offsetMax = Vector2.zero;
+
+            Image bgImg = bgGO.AddComponent<Image>();
+            bgImg.sprite = bgSprite;
+            bgImg.color = Color.white;
+            bgImg.raycastTarget = false;
         }
 
-        // Disable header_nuetral
-        Transform headerNeutral = launcherRoot.transform.Find("header_group/header_nuetral");
-        if (headerNeutral != null)
-        {
-            headerNeutral.gameObject.SetActive(false);
-        }
+        // Disable vanilla screen chrome & headers
+        SetChildActive(rootTransform, "screen/screen_gradation", false);
+        SetChildActive(rootTransform, "screen/frame", false);
+        SetChildActive(rootTransform, "screen/title", false);
+        SetChildActive(rootTransform, "header_group/header_nuetral", false);
+        SetChildActive(rootTransform, "header_group/header_gs1", false);
+        SetChildActive(rootTransform, "header_group/header_gs2", false);
 
-        Transform headerGs1 = launcherRoot.transform.Find("header_group/header_gs1");
-        if (headerGs1 != null)
+        // Insert or show top title
+        Transform screenGroup = rootTransform.Find("screen");
+        if (screenGroup != null)
         {
-            headerGs1.gameObject.SetActive(false);
-        }
-
-        Transform headerGs2 = launcherRoot.transform.Find("header_group/header_gs2");
-        if (headerGs2 != null)
-        {
-            headerGs2.gameObject.SetActive(false);
+            EnsureImageElement(
+                screenGroup,
+                "UI_Top_Title02_003",
+                new Vector3(0f, 354.713f, 0f),
+                new Vector3(0.55f, 0.55f, 1f));
         }
 
         // --- Scrolling overlay (index 1, just above bg) ---
-        Texture2D overlayTex = CustomTexturePatch.LoadCustomTexture("PSPLauncherOverlay");
-        if (overlayTex != null)
+        Transform existingOverlay = rootTransform.Find("PSPOverlay");
+        if (existingOverlay != null)
         {
-            CreateScrollingOverlay(launcherRoot, overlayTex);
+            if (!existingOverlay.gameObject.activeSelf)
+                existingOverlay.gameObject.SetActive(true);
         }
-
-
-        // Reposition menu_gs1/all and disable its reflect child
-        Transform gs1All = launcherRoot.transform.Find("menu_group/menu_title/menu_gs1/all");
-        if (gs1All != null)
+        else
         {
-            gs1All.localPosition = new Vector3(-0.0004f, -73.1621f, 0f);
-
-            Transform gs1Reflect = gs1All.Find("reflect");
-            if (gs1Reflect != null)
+            Sprite overlaySprite = GetOrLoadSprite("PSPLauncherOverlay", warnIfMissing: false);
+            if (overlaySprite != null)
             {
-                gs1Reflect.gameObject.SetActive(false);
-            }
-
-            Transform gs1Body = gs1All.Find("body");
-            if (gs1Body != null)
-            {
-                Transform gs1Title = gs1Body.Find("title");
-                if (gs1Title != null)
-                {
-                    gs1Title.gameObject.SetActive(false);
-                }
-
-                Transform gs1Pic = gs1Body.Find("pic");
-                if (gs1Pic != null)
-                {
-                    gs1Pic.gameObject.SetActive(false);
-                }
-
-                if (gs1Body.Find("UI_Top_Title_BG_GSD1") == null)
-                {
-                    Texture2D bgTex1 = CustomTexturePatch.LoadCustomTexture("UI_Top_Title_BG_GSD1");
-                    if (bgTex1 != null)
-                    {
-                        GameObject bgGO1 = new GameObject("UI_Top_Title_BG_GSD1");
-                        bgGO1.transform.SetParent(gs1Body, false);
-                        
-                        Transform efc1 = gs1Body.Find("efc_active");
-                        if (efc1 != null)
-                            bgGO1.transform.SetSiblingIndex(efc1.GetSiblingIndex() + 1);
-                        else
-                            bgGO1.transform.SetAsFirstSibling();
-
-                        RectTransform bgRt1 = bgGO1.AddComponent<RectTransform>();
-                        bgRt1.anchorMin = new Vector2(0.5f, 0.5f);
-                        bgRt1.anchorMax = new Vector2(0.5f, 0.5f);
-                        bgRt1.pivot = new Vector2(0.5f, 0.5f);
-                        bgRt1.sizeDelta = new Vector2(bgTex1.width, bgTex1.height);
-                        bgRt1.localPosition = new Vector3(-11f, 256.5577f, 0f);
-                        bgRt1.localScale = new Vector3(0.9f, 0.9f, 1f);
-
-                        Image bgImg1 = bgGO1.AddComponent<Image>();
-                        bgImg1.sprite = Sprite.Create(bgTex1, new Rect(0, 0, bgTex1.width, bgTex1.height), new Vector2(0.5f, 0.5f), 100f);
-                        bgImg1.color = Color.white;
-                        bgImg1.raycastTarget = false;
-                    }
-                    else
-                    {
-                        Plugin.Log.LogWarning("[PSPLauncherPatch] UI_Top_Title_BG_GSD1 texture not found. Place UI_Top_Title_BG_GSD1.png in PKCore/Textures/.");
-                    }
-                }
-
-                if (gs1Body.Find("PSPSuikoden1Logo") == null)
-                {
-                    Texture2D logoTex = CustomTexturePatch.LoadCustomTexture("PSPSuikoden1Logo");
-                    if (logoTex != null)
-                    {
-                        GameObject logoGO = new GameObject("PSPSuikoden1Logo");
-                        logoGO.transform.SetParent(gs1Body, false);
-
-                        RectTransform logoRt = logoGO.AddComponent<RectTransform>();
-                        logoRt.anchorMin = new Vector2(0.5f, 0.5f);
-                        logoRt.anchorMax = new Vector2(0.5f, 0.5f);
-                        logoRt.pivot     = new Vector2(0.5f, 0.5f);
-                        logoRt.sizeDelta = new Vector2(logoTex.width, logoTex.height);
-                        logoRt.localScale = new Vector3(0.18f, 0.18f, 1f);
-                        logoGO.transform.localPosition = new Vector3(2.6419f, 437.0217f, 0f);
-
-                        Image logoImg = logoGO.AddComponent<Image>();
-                        logoImg.sprite = Sprite.Create(logoTex, new Rect(0, 0, logoTex.width, logoTex.height), new Vector2(0.5f, 0.5f), 100f);
-                        logoImg.color = Color.white;
-                        logoImg.raycastTarget = false;
-                    }
-                    else
-                    {
-                        Plugin.Log.LogWarning("[PSPLauncherPatch] PSPSuikoden1Logo texture not found. Place PSPSuikoden1Logo.png in PKCore/Textures/.");
-                    }
-                }
+                CreateScrollingOverlay(launcherRoot, overlaySprite);
             }
         }
 
-        // Reposition menu_gs2/all and disable its reflect child
-        Transform gs2All = launcherRoot.transform.Find("menu_group/menu_title/menu_gs2/all");
-        if (gs2All != null)
-        {
-            gs2All.localPosition = new Vector3(0.0004f, -78.1504f, 0f);
+        // Setup Suikoden I & II menu cards
+        SetupGameMenu(
+            rootTransform,
+            "menu_group/menu_title/menu_gs1/all",
+            new Vector3(-0.0004f, -73.1621f, 0f),
+            "UI_Top_Title_BG_GSD1",
+            new Vector3(-11f, 256.5577f, 0f),
+            new Vector3(0.9f, 0.9f, 1f),
+            "PSPSuikoden1Logo",
+            new Vector3(2.6419f, 437.0217f, 0f),
+            new Vector3(0.18f, 0.18f, 1f));
 
-            Transform gs2Reflect = gs2All.Find("reflect");
-            if (gs2Reflect != null)
-            {
-                gs2Reflect.gameObject.SetActive(false);
-            }
-
-            Transform gs2Body = gs2All.Find("body");
-            if (gs2Body != null)
-            {
-                Transform gs2Title = gs2Body.Find("title");
-                if (gs2Title != null)
-                {
-                    gs2Title.gameObject.SetActive(false);
-                }
-
-                Transform gs2Pic = gs2Body.Find("pic");
-                if (gs2Pic != null)
-                {
-                    gs2Pic.gameObject.SetActive(false);
-                }
-
-                if (gs2Body.Find("UI_Top_Title_BG_GSD2") == null)
-                {
-                    Texture2D bgTex2 = CustomTexturePatch.LoadCustomTexture("UI_Top_Title_BG_GSD2");
-                    if (bgTex2 != null)
-                    {
-                        GameObject bgGO2 = new GameObject("UI_Top_Title_BG_GSD2");
-                        bgGO2.transform.SetParent(gs2Body, false);
-                        
-                        Transform efc2 = gs2Body.Find("efc_active");
-                        if (efc2 != null)
-                            bgGO2.transform.SetSiblingIndex(efc2.GetSiblingIndex() + 1);
-                        else
-                            bgGO2.transform.SetAsFirstSibling();
-
-                        RectTransform bgRt2 = bgGO2.AddComponent<RectTransform>();
-                        bgRt2.anchorMin = new Vector2(0.5f, 0.5f);
-                        bgRt2.anchorMax = new Vector2(0.5f, 0.5f);
-                        bgRt2.pivot = new Vector2(0.5f, 0.5f);
-                        bgRt2.sizeDelta = new Vector2(bgTex2.width, bgTex2.height);
-                        bgRt2.localPosition = new Vector3(-3.9999f, 236.2321f, 0f);
-                        bgRt2.localScale = new Vector3(0.9f, 0.9f, 1f);
-
-                        Image bgImg2 = bgGO2.AddComponent<Image>();
-                        bgImg2.sprite = Sprite.Create(bgTex2, new Rect(0, 0, bgTex2.width, bgTex2.height), new Vector2(0.5f, 0.5f), 100f);
-                        bgImg2.color = Color.white;
-                        bgImg2.raycastTarget = false;
-                    }
-                    else
-                    {
-                        Plugin.Log.LogWarning("[PSPLauncherPatch] UI_Top_Title_BG_GSD2 texture not found. Place UI_Top_Title_BG_GSD2.png in PKCore/Textures/.");
-                    }
-                }
-
-                if (gs2Body.Find("PSPSuikoden2Logo") == null)
-                {
-                    Texture2D logo2Tex = CustomTexturePatch.LoadCustomTexture("PSPSuikoden2Logo");
-                    if (logo2Tex != null)
-                    {
-                        GameObject logo2GO = new GameObject("PSPSuikoden2Logo");
-                        logo2GO.transform.SetParent(gs2Body, false);
-
-                        RectTransform logo2Rt = logo2GO.AddComponent<RectTransform>();
-                        logo2Rt.anchorMin = new Vector2(0.5f, 0.5f);
-                        logo2Rt.anchorMax = new Vector2(0.5f, 0.5f);
-                        logo2Rt.pivot     = new Vector2(0.5f, 0.5f);
-                        logo2Rt.sizeDelta = new Vector2(logo2Tex.width, logo2Tex.height);
-                        logo2Rt.localScale = new Vector3(0.3f, 0.3f, 1f);
-                        logo2GO.transform.localPosition = new Vector3(-5.1141f, 393.6655f, 0f);
-
-                        Image logo2Img = logo2GO.AddComponent<Image>();
-                        logo2Img.sprite = Sprite.Create(logo2Tex, new Rect(0, 0, logo2Tex.width, logo2Tex.height), new Vector2(0.5f, 0.5f), 100f);
-                        logo2Img.color = Color.white;
-                        logo2Img.raycastTarget = false;
-                    }
-                    else
-                    {
-                        Plugin.Log.LogWarning("[PSPLauncherPatch] PSPSuikoden2Logo texture not found. Place PSPSuikoden2Logo.png in PKCore/Textures/.");
-                    }
-                }
-            }
-        }
+        SetupGameMenu(
+            rootTransform,
+            "menu_group/menu_title/menu_gs2/all",
+            new Vector3(0.0004f, -78.1504f, 0f),
+            "UI_Top_Title_BG_GSD2",
+            new Vector3(-3.9999f, 236.2321f, 0f),
+            new Vector3(0.9f, 0.9f, 1f),
+            "PSPSuikoden2Logo",
+            new Vector3(-5.1141f, 393.6655f, 0f),
+            new Vector3(0.3f, 0.3f, 1f));
 
         _bgCreated = true;
     }
 
-    private static void CreateScrollingOverlay(GameObject parent, Texture2D tex)
+    private static void SetupGameMenu(
+        Transform launcherRoot,
+        string menuAllPath,
+        Vector3 menuLocalPos,
+        string bgTextureName,
+        Vector3 bgPos,
+        Vector3 bgScale,
+        string logoTextureName,
+        Vector3 logoPos,
+        Vector3 logoScale)
+    {
+        Transform menuAll = launcherRoot.Find(menuAllPath);
+        if (menuAll == null)
+            return;
+
+        menuAll.localPosition = menuLocalPos;
+        SetChildActive(menuAll, "reflect", false);
+
+        Transform body = menuAll.Find("body");
+        if (body == null)
+            return;
+
+        SetChildActive(body, "title", false);
+        SetChildActive(body, "pic", false);
+
+        Transform efcActive = body.Find("efc_active");
+        int bgSiblingIndex = efcActive != null ? efcActive.GetSiblingIndex() + 1 : 0;
+
+        EnsureImageElement(body, bgTextureName, bgPos, bgScale, bgSiblingIndex);
+        EnsureImageElement(body, logoTextureName, logoPos, logoScale);
+    }
+
+    private static void EnsureImageElement(
+        Transform parent,
+        string textureName,
+        Vector3 localPos,
+        Vector3 localScale,
+        int? siblingIndex = null)
+    {
+        Transform existing = parent.Find(textureName);
+        if (existing != null)
+        {
+            if (!existing.gameObject.activeSelf)
+                existing.gameObject.SetActive(true);
+            return;
+        }
+
+        Sprite sprite = GetOrLoadSprite(textureName);
+        if (sprite == null)
+            return;
+
+        GameObject go = new GameObject(textureName);
+        go.transform.SetParent(parent, false);
+        if (siblingIndex.HasValue)
+            go.transform.SetSiblingIndex(siblingIndex.Value);
+
+        RectTransform rt = go.AddComponent<RectTransform>();
+        rt.anchorMin = new Vector2(0.5f, 0.5f);
+        rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.sizeDelta = new Vector2(sprite.rect.width, sprite.rect.height);
+        rt.localPosition = localPos;
+        rt.localScale = localScale;
+
+        Image img = go.AddComponent<Image>();
+        img.sprite = sprite;
+        img.color = Color.white;
+        img.raycastTarget = false;
+    }
+
+    private static void CreateScrollingOverlay(GameObject parent, Sprite overlaySprite)
     {
         // Two-tile seamless scroll:
-        // A container holding two side-by-side copies of the texture is animated
+        // A container holding two side-by-side copies of the sprite is animated
         // one tile-width to the left, then restarts. At the restart point tile B
         // is exactly where tile A started, so the loop is invisible.
+        RectTransform parentRt = parent.GetComponent<RectTransform>();
+        float tileWidth = parentRt != null && parentRt.rect.width > 1920f
+            ? parentRt.rect.width
+            : 1920f;
 
-        const float tileWidth = 1920f;
-
-        // Container: left-anchored, full height, 2× tile width
         GameObject containerGO = new GameObject("PSPOverlay");
         containerGO.transform.SetParent(parent.transform, false);
         containerGO.transform.SetSiblingIndex(1); // just above PSPBg
@@ -375,11 +402,10 @@ public static class PSPLauncherPatch
         RectTransform containerRt = containerGO.AddComponent<RectTransform>();
         containerRt.anchorMin = new Vector2(0f, 0f);
         containerRt.anchorMax = new Vector2(0f, 1f);
-        containerRt.pivot     = new Vector2(0f, 0.5f);
+        containerRt.pivot = new Vector2(0f, 0.5f);
         containerRt.sizeDelta = new Vector2(tileWidth * 2f, 0f);
-        containerRt.anchoredPosition = Vector2.zero; // flush with left edge of parent
+        containerRt.anchoredPosition = Vector2.zero;
 
-        // Tile A (left) and Tile B (right)
         for (int i = 0; i < 2; i++)
         {
             GameObject tileGO = new GameObject($"PSPOverlayTile{i}");
@@ -388,22 +414,58 @@ public static class PSPLauncherPatch
             RectTransform tileRt = tileGO.AddComponent<RectTransform>();
             tileRt.anchorMin = new Vector2(0f, 0f);
             tileRt.anchorMax = new Vector2(0f, 1f);
-            tileRt.pivot     = new Vector2(0f, 0.5f);
+            tileRt.pivot = new Vector2(0f, 0.5f);
             tileRt.sizeDelta = new Vector2(tileWidth, 0f);
             tileRt.anchoredPosition = new Vector2(tileWidth * i, 0f);
 
             Image img = tileGO.AddComponent<Image>();
-            img.sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+            img.sprite = overlaySprite;
             img.color = Color.white;
             img.raycastTarget = false;
         }
 
-        // Animate container from x=0 → x=-tileWidth, then Restart (seamless)
-        containerRt.DOAnchorPosX(-tileWidth, OverlayScrollDuration)
-          .SetEase(Ease.Linear)
-          .SetLoops(-1, LoopType.Restart)
-          .SetUpdate(UpdateType.Normal, true);
+        if (_overlayTween != null)
+            _overlayTween.Kill(false);
 
+        _overlayTween = containerRt.DOAnchorPosX(-tileWidth, OverlayScrollDuration)
+            .SetEase(Ease.Linear)
+            .SetLoops(-1, LoopType.Restart)
+            .SetUpdate(UpdateType.Normal, true)
+            .SetLink(containerGO);
+    }
+
+    private static void SetChildActive(Transform parent, string path, bool active)
+    {
+        Transform child = parent.Find(path);
+        if (child != null && child.gameObject.activeSelf != active)
+            child.gameObject.SetActive(active);
+    }
+
+    private static Sprite GetOrLoadSprite(string textureName, bool warnIfMissing = true)
+    {
+        if (_spriteCache.TryGetValue(textureName, out Sprite cached))
+        {
+            if (cached != null && cached)
+                return cached;
+            _spriteCache.Remove(textureName);
+        }
+
+        if (_missingTextures.Contains(textureName))
+            return null;
+
+        Texture2D tex = CustomTexturePatch.LoadCustomTexture(textureName);
+        if (tex == null)
+        {
+            _missingTextures.Add(textureName);
+            if (warnIfMissing)
+                Plugin.Log.LogWarning($"[PSPLauncherPatch] {textureName} texture not found. Place {textureName}.png in PKCore/Textures/.");
+            return null;
+        }
+
+        Sprite sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+        sprite.name = textureName;
+        UnityEngine.Object.DontDestroyOnLoad(sprite);
+        _spriteCache[textureName] = sprite;
+        return sprite;
     }
 }
-

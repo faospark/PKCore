@@ -234,6 +234,7 @@
 
   <ItemGroup>
     <None Include="README.md" />
+    <EmbeddedResource Include="Resources\PortraitNameAliases.json" />
   </ItemGroup>
 
   <ItemGroup>

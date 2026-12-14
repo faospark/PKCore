@@ -11,7 +11,7 @@ The **core DLL component** for **[Project Kyaro](https://www.nexusmods.com/suiko
 ```text
 Features General
 - Retexture Framework (PNG, JPG, TGA, and compressed DDS with BC1/BC3/BC7 support)
-- Comprehensive Portraits Framework
+- Comprehensive Multi-Language Portraits Framework (supports all 8 game languages with automatic name aliasing, decoupled `@` display/portrait keys, and expression variants)
 - Texture Variant Support
 - YOU can create mods on top of this mod as base
 - Sound Swap Feature

@@ -96,6 +96,10 @@ public class LocalizedOverrideMap
             {
                 activeLang = NormalizeTag(prefix.Substring("text_gsd1_".Length));
             }
+            else if (prefix.StartsWith("text_gsd2_", StringComparison.OrdinalIgnoreCase))
+            {
+                activeLang = NormalizeTag(prefix.Substring("text_gsd2_".Length));
+            }
             else if (prefix.StartsWith("text_add_", StringComparison.OrdinalIgnoreCase))
             {
                 activeLang = NormalizeTag(prefix.Substring("text_add_".Length));
@@ -126,7 +130,38 @@ public class LocalizedOverrideMap
         return false;
     }
 
-    public void LoadFromFile(string filePath, string logLabel)
+    public void AddIfMissing(string key, string langTag, string value)
+    {
+        if (string.IsNullOrEmpty(key) || value == null) return;
+        string normTag = NormalizeTag(langTag);
+
+        if (!_map.TryGetValue(key, out var langDict))
+        {
+            langDict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            _map[key] = langDict;
+        }
+
+        if (!langDict.ContainsKey(normTag))
+            langDict[normTag] = value;
+    }
+
+    private static string TryExtractMessageFallbackKey(string key)
+    {
+        if (string.IsNullOrEmpty(key)) return null;
+        int colonIndex = key.IndexOf(':');
+        if (colonIndex <= 0) return null;
+
+        string prefix = key.Substring(0, colonIndex);
+        if (prefix.StartsWith("text_gsd1_", StringComparison.OrdinalIgnoreCase) ||
+            prefix.StartsWith("text_gsd2_", StringComparison.OrdinalIgnoreCase) ||
+            prefix.StartsWith("text_add_", StringComparison.OrdinalIgnoreCase))
+        {
+            return "message" + key.Substring(colonIndex);
+        }
+        return null;
+    }
+
+    public void LoadFromFile(string filePath, string logLabel, bool indexMessageFallback = false)
     {
         if (!File.Exists(filePath)) return;
 
@@ -153,7 +188,13 @@ public class LocalizedOverrideMap
                         {
                             if (subKvp.Value.ValueKind == JsonValueKind.String)
                             {
-                                AddOrUpdate(subKvp.Name, name, subKvp.Value.GetString());
+                                string v = subKvp.Value.GetString();
+                                AddOrUpdate(subKvp.Name, name, v);
+                                if (indexMessageFallback)
+                                {
+                                    string fb = TryExtractMessageFallbackKey(subKvp.Name);
+                                    if (fb != null) AddIfMissing(fb, name, v);
+                                }
                                 entryCount++;
                             }
                         }
@@ -161,11 +202,14 @@ public class LocalizedOverrideMap
                     else
                     {
                         // Per-entry language wrapper: "key": { "zh-TW": "val", "en": "val" }
+                        string fb = indexMessageFallback ? TryExtractMessageFallbackKey(name) : null;
                         foreach (var subKvp in val.EnumerateObject())
                         {
                             if (subKvp.Value.ValueKind == JsonValueKind.String)
                             {
-                                AddOrUpdate(name, subKvp.Name, subKvp.Value.GetString());
+                                string v = subKvp.Value.GetString();
+                                AddOrUpdate(name, subKvp.Name, v);
+                                if (fb != null) AddIfMissing(fb, subKvp.Name, v);
                                 entryCount++;
                             }
                         }
@@ -174,7 +218,13 @@ public class LocalizedOverrideMap
                 else if (val.ValueKind == JsonValueKind.String)
                 {
                     // Standard flat format: "key": "val"
-                    AddOrUpdate(name, "default", val.GetString());
+                    string v = val.GetString();
+                    AddOrUpdate(name, "default", v);
+                    if (indexMessageFallback)
+                    {
+                        string fb = TryExtractMessageFallbackKey(name);
+                        if (fb != null) AddIfMissing(fb, "default", v);
+                    }
                     entryCount++;
                 }
             }

@@ -1,3 +1,4 @@
+mod cmd_aliases;
 mod cmd_disasm;
 mod cmd_index;
 mod cmd_meta;
@@ -39,6 +40,8 @@ pub enum Commands {
     Save(cmd_save::SaveArgs),
     /// Build or rebuild the symbols.db SQLite index
     Index(cmd_index::IndexArgs),
+    /// Generate cross-language PortraitNameAliases.json from extracted TextAsset tables
+    Aliases(cmd_aliases::AliasesArgs),
 }
 
 fn main() -> Result<()> {
@@ -51,5 +54,6 @@ fn main() -> Result<()> {
         Commands::Meta(args) => cmd_meta::run(args),
         Commands::Save(args) => cmd_save::run(args),
         Commands::Index(args) => cmd_index::run(args),
+        Commands::Aliases(args) => cmd_aliases::run(args),
     }
 }

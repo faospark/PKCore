@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Text.Json;
 using BepInEx.Unity.IL2CPP;
 
 namespace PKCore.Patches;
@@ -25,9 +27,21 @@ public static class PortraitVariants
     private static Dictionary<string, Dictionary<string, string>> gsd1PortraitVariants = new Dictionary<string, Dictionary<string, string>>();
     private static Dictionary<string, Dictionary<string, string>> gsd2PortraitVariants = new Dictionary<string, Dictionary<string, string>>();
 
+    // Cross-language localized speaker name -> canonical English portrait key
+    private static Dictionary<string, string> gsd1NameAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    private static Dictionary<string, string> gsd2NameAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    private static Dictionary<string, string> sharedNameAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+    // Per-game canonical speaker key -> localized display name (S1SpeakerNames.json / S2SpeakerNames.json)
+    private static LocalizedOverrideMap s1SpeakerNames = new LocalizedOverrideMap();
+    private static LocalizedOverrideMap s2SpeakerNames = new LocalizedOverrideMap();
+
     private static string configDir;
     private static string portraitMappingsPath;
     private static string portraitVariantsPath;
+    private static string portraitNameAliasesPath;
+    private static string s1SpeakerNamesPath;
+    private static string s2SpeakerNamesPath;
 
     // All portrait directories to search (in priority order)
     private static List<string> portraitDirectories = new List<string>();
@@ -47,6 +61,9 @@ public static class PortraitVariants
 
         portraitMappingsPath = Path.Combine(configDir, "PortraitMappings.json");
         portraitVariantsPath = Path.Combine(configDir, "PortraitVariants.json");
+        portraitNameAliasesPath = Path.Combine(configDir, "PortraitNameAliases.json");
+        s1SpeakerNamesPath = Path.Combine(configDir, "S1SpeakerNames.json");
+        s2SpeakerNamesPath = Path.Combine(configDir, "S2SpeakerNames.json");
 
         // Discover all portrait directories under Textures and 00-Mods (searches recursively)
         string texturesPath = Path.Combine(BepInEx.Paths.GameRootPath, "PKCore", "Textures");
@@ -113,6 +130,8 @@ public static class PortraitVariants
 
         LoadPortraitMappings();
         LoadPortraitVariants();
+        LoadNameAliases();
+        LoadSpeakerNames();
         LoadPortraitFilesFromMods();
 
         isInitialized = true;
@@ -204,7 +223,191 @@ public static class PortraitVariants
             MergeVariantsFromFile(Path.Combine(modDir, "PortraitVariants.json"), portraitVariants, modName);
             MergeVariantsFromFile(Path.Combine(modDir, "GSD1", "PortraitVariants.json"), gsd1PortraitVariants, modName + "/GSD1");
             MergeVariantsFromFile(Path.Combine(modDir, "GSD2", "PortraitVariants.json"), gsd2PortraitVariants, modName + "/GSD2");
+
+            // PortraitNameAliases (optional mod-provided cross-language aliases)
+            MergeAliasesFromFile(Path.Combine(modDir, "PortraitNameAliases.json"), null, modName);
+            MergeAliasesFromFile(Path.Combine(modDir, "GSD1", "PortraitNameAliases.json"), gsd1NameAliases, modName + "/GSD1");
+            MergeAliasesFromFile(Path.Combine(modDir, "GSD2", "PortraitNameAliases.json"), gsd2NameAliases, modName + "/GSD2");
+
+            // Per-game localized speaker display names (S1SpeakerNames.json / S2SpeakerNames.json)
+            MergeSpeakerNamesFromFile(Path.Combine(modDir, "S1SpeakerNames.json"), s1SpeakerNames, modName);
+            MergeSpeakerNamesFromFile(Path.Combine(modDir, "GSD1", "S1SpeakerNames.json"), s1SpeakerNames, modName + "/GSD1");
+            MergeSpeakerNamesFromFile(Path.Combine(modDir, "S2SpeakerNames.json"), s2SpeakerNames, modName);
+            MergeSpeakerNamesFromFile(Path.Combine(modDir, "GSD2", "S2SpeakerNames.json"), s2SpeakerNames, modName + "/GSD2");
         }
+    }
+
+    private static void LoadSpeakerNames()
+    {
+        s1SpeakerNames.LoadFromFile(s1SpeakerNamesPath, "Config/S1SpeakerNames");
+        s2SpeakerNames.LoadFromFile(s2SpeakerNamesPath, "Config/S2SpeakerNames");
+    }
+
+    private static void MergeSpeakerNamesFromFile(string filePath, LocalizedOverrideMap target, string logLabel)
+    {
+        if (target != null && File.Exists(filePath))
+        {
+            target.LoadFromFile(filePath, logLabel);
+        }
+    }
+
+    /// <summary>
+    /// Resolve a canonical speaker key (e.g. "Grady", "Luca", "Ted's Granpa") to its localized display name
+    /// for the active game and active language using S1SpeakerNames.json / S2SpeakerNames.json.
+    /// Returns the input unchanged if no entry exists.
+    /// </summary>
+    public static string ResolveLocalizedDisplayName(string speakerKey)
+    {
+        if (string.IsNullOrWhiteSpace(speakerKey))
+            return speakerKey;
+
+        string trimmed = speakerKey.Trim();
+        if (GameDetection.IsMain())
+        {
+            if (s1SpeakerNames.TryGetValue(trimmed, out string s1Val) && !string.IsNullOrEmpty(s1Val))
+                return s1Val;
+            if (s2SpeakerNames.TryGetValue(trimmed, out string s2Val) && !string.IsNullOrEmpty(s2Val))
+                return s2Val;
+            return trimmed;
+        }
+
+        var map = GameDetection.IsGSD1() ? s1SpeakerNames : s2SpeakerNames;
+        if (map.TryGetValue(trimmed, out string localized) && !string.IsNullOrEmpty(localized))
+            return localized;
+
+        return trimmed;
+    }
+
+    /// <summary>
+    /// Load built-in cross-language name aliases (embedded in PKCore.dll) plus optional user overrides
+    /// in PKCore/Config/PortraitNameAliases.json.
+    /// </summary>
+    private static void LoadNameAliases()
+    {
+        try
+        {
+            var asm = Assembly.GetExecutingAssembly();
+            const string resourceName = "PKCore.Resources.PortraitNameAliases.json";
+            using Stream stream = asm.GetManifestResourceStream(resourceName);
+            if (stream != null)
+            {
+                using var reader = new StreamReader(stream);
+                string json = reader.ReadToEnd();
+                MergeAliasesFromJson(json, null, "Embedded/PortraitNameAliases");
+            }
+            else if (Plugin.Config.DetailedLogs.Value)
+            {
+                Plugin.Log.LogWarning($"[PortraitVariants] Embedded resource '{resourceName}' not found.");
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogError($"[PortraitVariants] Error loading embedded name aliases: {ex.Message}");
+        }
+
+        // Optional user overrides in Config/PortraitNameAliases.json
+        MergeAliasesFromFile(portraitNameAliasesPath, null, "Config/PortraitNameAliases");
+    }
+
+    private static void MergeAliasesFromFile(string filePath, Dictionary<string, string> fixedTarget, string logLabel)
+    {
+        if (!File.Exists(filePath)) return;
+        try
+        {
+            string json = File.ReadAllText(filePath);
+            MergeAliasesFromJson(json, fixedTarget, logLabel);
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogError($"[PortraitVariants] Error loading aliases from {filePath}: {ex.Message}");
+        }
+    }
+
+    private static void MergeAliasesFromJson(string json, Dictionary<string, string> fixedTarget, string logLabel)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return;
+
+        using var doc = JsonDocument.Parse(json);
+        if (doc.RootElement.ValueKind != JsonValueKind.Object) return;
+
+        int count = 0;
+        foreach (var prop in doc.RootElement.EnumerateObject())
+        {
+            if (prop.Value.ValueKind == JsonValueKind.Object && fixedTarget == null)
+            {
+                Dictionary<string, string> target = prop.Name.Equals("GSD1", StringComparison.OrdinalIgnoreCase)
+                    ? gsd1NameAliases
+                    : prop.Name.Equals("GSD2", StringComparison.OrdinalIgnoreCase)
+                        ? gsd2NameAliases
+                        : sharedNameAliases;
+
+                foreach (var entry in prop.Value.EnumerateObject())
+                {
+                    if (entry.Value.ValueKind == JsonValueKind.String)
+                    {
+                        string val = entry.Value.GetString();
+                        if (!string.IsNullOrWhiteSpace(entry.Name) && !string.IsNullOrWhiteSpace(val))
+                        {
+                            target[entry.Name.Trim()] = val.Trim();
+                            count++;
+                        }
+                    }
+                }
+            }
+            else if (prop.Value.ValueKind == JsonValueKind.String)
+            {
+                string val = prop.Value.GetString();
+                if (!string.IsNullOrWhiteSpace(prop.Name) && !string.IsNullOrWhiteSpace(val))
+                {
+                    (fixedTarget ?? sharedNameAliases)[prop.Name.Trim()] = val.Trim();
+                    count++;
+                }
+            }
+        }
+
+        if (Plugin.Config.DetailedLogs.Value && count > 0)
+            Plugin.Log.LogInfo($"[PortraitVariants] [{logLabel}] Loaded {count} cross-language name aliases");
+    }
+
+    /// <summary>
+    /// Resolve a localized character/NPC name (JA/FR/IT/DE/ES/ZH-Hans/ZH-Hant) to its canonical English name.
+    /// Returns the input unchanged if no alias exists.
+    /// </summary>
+    public static string ResolveCanonicalName(string characterName)
+    {
+        if (string.IsNullOrWhiteSpace(characterName))
+            return characterName;
+
+        string trimmed = characterName.Trim();
+        string currentGame = GameDetection.GetCurrentGame();
+
+        if (currentGame == "GSD1")
+        {
+            if (gsd1NameAliases.TryGetValue(trimmed, out var gsd1Alias))
+                return gsd1Alias;
+            if (sharedNameAliases.TryGetValue(trimmed, out var sharedAlias))
+                return sharedAlias;
+            return trimmed;
+        }
+
+        if (currentGame == "GSD2")
+        {
+            if (gsd2NameAliases.TryGetValue(trimmed, out var gsd2Alias))
+                return gsd2Alias;
+            if (sharedNameAliases.TryGetValue(trimmed, out var sharedAlias))
+                return sharedAlias;
+            return trimmed;
+        }
+
+        // Main/unknown scene: check S2, S1, then Shared
+        if (gsd2NameAliases.TryGetValue(trimmed, out var s2Alias))
+            return s2Alias;
+        if (gsd1NameAliases.TryGetValue(trimmed, out var s1Alias))
+            return s1Alias;
+        if (sharedNameAliases.TryGetValue(trimmed, out var shAlias))
+            return shAlias;
+
+        return trimmed;
     }
 
     private static void MergeMappingsFromFile(string filePath, Dictionary<string, string> target, string logLabel)
@@ -320,24 +523,39 @@ public static class PortraitVariants
         }
     }
 
+    private static bool TryGetExplicitMapping(string characterName, out string mapped)
+    {
+        string currentGame = GameDetection.GetCurrentGame();
+        if (currentGame == "GSD1" && gsd1PortraitMappings.TryGetValue(characterName, out mapped))
+            return true;
+        if (currentGame == "GSD2" && gsd2PortraitMappings.TryGetValue(characterName, out mapped))
+            return true;
+        if (portraitMappings.TryGetValue(characterName, out mapped))
+            return true;
+
+        mapped = null;
+        return false;
+    }
+
     /// <summary>
-    /// Convert character name to portrait filename using mappings.
-    /// GSD-specific overrides (from 00-Mods GSD1/ or GSD2/ subfolders) take priority.
-    /// Falls back to using the name itself if no mapping exists.
+    /// Convert character name to portrait filename using explicit mappings and cross-language aliases.
+    /// Priority: explicit mapping (raw name) -> explicit mapping (canonical alias) -> canonical alias -> raw name.
     /// </summary>
     public static string GetPortraitFilename(string characterName)
     {
         if (string.IsNullOrEmpty(characterName))
             return null;
 
-        string currentGame = GameDetection.GetCurrentGame();
-        if (currentGame == "GSD1" && gsd1PortraitMappings.TryGetValue(characterName, out var gsd1mapped))
-            return gsd1mapped;
-        if (currentGame == "GSD2" && gsd2PortraitMappings.TryGetValue(characterName, out var gsd2mapped))
-            return gsd2mapped;
+        if (TryGetExplicitMapping(characterName, out var directMapped))
+            return directMapped;
 
-        if (portraitMappings.TryGetValue(characterName, out var mappedFile))
-            return mappedFile;
+        string canonical = ResolveCanonicalName(characterName);
+        if (!string.Equals(canonical, characterName, StringComparison.OrdinalIgnoreCase))
+        {
+            if (TryGetExplicitMapping(canonical, out var aliasMapped))
+                return aliasMapped;
+            return canonical;
+        }
 
         // Fallback: use character name as filename (backwards compatibility)
         return characterName;
@@ -420,24 +638,12 @@ public static class PortraitVariants
         return null;
     }
 
-    /// <summary>
-    /// Get portrait path with full variant support
-    /// Handles character name mapping, expression variants, and directory searching
-    /// </summary>
-    /// <param name="characterName">Character name (will be mapped to portrait filename)</param>
-    /// <param name="expression">Optional expression variant (e.g., "angry", "sad")</param>
-    /// <returns>Full file path to portrait, or null if not found</returns>
-    public static string GetPortraitPath(string characterName, string expression = null)
+    private static string ResolvePortraitFileOnDisk(string portraitFile, string expression, string logName)
     {
-        if (string.IsNullOrEmpty(characterName))
+        if (string.IsNullOrEmpty(portraitFile))
             return null;
 
-        // Step 1: Convert character name to portrait filename
-        string portraitFile = GetPortraitFilename(characterName);
-        if (portraitFile == null)
-            return null;
-
-        // Step 2: Try variant first if expression specified
+        // Try expression variant first if specified
         if (!string.IsNullOrEmpty(expression))
         {
             string variantFileName = GetVariantFilename(portraitFile, expression);
@@ -447,7 +653,7 @@ public static class PortraitVariants
                 if (variantPath != null)
                 {
                     if (Plugin.Config.DetailedLogs.Value)
-                        Plugin.Log.LogInfo($"[PortraitVariants] Using variant: {characterName} ({expression}) -> {variantFileName}");
+                        Plugin.Log.LogInfo($"[PortraitVariants] Using variant: {logName} ({expression}) -> {variantFileName}");
                     return variantPath;
                 }
                 else if (Plugin.Config.DetailedLogs.Value)
@@ -457,38 +663,179 @@ public static class PortraitVariants
             }
         }
 
-        // Step 3: Fall back to default portrait
+        // Fall back to default portrait
         string defaultPath = FindPortraitPath(portraitFile);
         if (defaultPath != null)
         {
             if (Plugin.Config.DetailedLogs.Value)
-                Plugin.Log.LogInfo($"[PortraitVariants] Using default: {characterName} -> {portraitFile}");
+                Plugin.Log.LogInfo($"[PortraitVariants] Using default: {logName} -> {portraitFile}");
             return defaultPath;
         }
-
-        if (Plugin.Config.DetailedLogs.Value)
-            Plugin.Log.LogWarning($"[PortraitVariants] Portrait not found on disk: {characterName} (mapped to {portraitFile})");
 
         return null;
     }
 
     /// <summary>
-    /// Parse speaker string with optional expression
-    /// Format: "CharacterName" or "CharacterName|expression"
+    /// Get portrait path with full variant and multi-language alias support.
+    /// Resolution order:
+    ///   1. Explicit PortraitMappings.json entry for characterName
+    ///   2. Direct localized filename match on disk (e.g. エース.png)
+    ///   3. Cross-language alias lookup (PortraitNameAliases.json) -> explicit mapping or canonical English filename
+    /// </summary>
+    public static string GetPortraitPath(string characterName, string expression = null)
+    {
+        if (string.IsNullOrEmpty(characterName))
+            return null;
+
+        // 1. Explicit mapping for raw name (highest priority)
+        if (TryGetExplicitMapping(characterName, out var directMapped))
+        {
+            string mappedPath = ResolvePortraitFileOnDisk(directMapped, expression, characterName);
+            if (mappedPath != null)
+                return mappedPath;
+        }
+
+        // 2. Direct filename match for raw name (supports localized filenames if a mod provides them)
+        string directPath = ResolvePortraitFileOnDisk(characterName, expression, characterName);
+        if (directPath != null)
+            return directPath;
+
+        // 3. Cross-language alias -> canonical English key (then check explicit mapping + disk)
+        string canonical = ResolveCanonicalName(characterName);
+        if (!string.Equals(canonical, characterName, StringComparison.OrdinalIgnoreCase))
+        {
+            string canonicalFile = TryGetExplicitMapping(canonical, out var aliasMapped) ? aliasMapped : canonical;
+            string aliasPath = ResolvePortraitFileOnDisk(canonicalFile, expression, $"{characterName} -> {canonical}");
+            if (aliasPath != null)
+                return aliasPath;
+        }
+
+        if (Plugin.Config.DetailedLogs.Value)
+            Plugin.Log.LogWarning($"[PortraitVariants] Portrait not found on disk: {characterName} (canonical: {canonical})");
+
+        return null;
+    }
+
+    /// <summary>
+    /// Parsed speaker override / &lt;speaker:...&gt; directive supporting decoupled display name, portrait key, and expression.
+    /// </summary>
+    public readonly struct SpeakerDirective
+    {
+        public readonly string DisplayName;
+        public readonly string PortraitKey;
+        public readonly string Expression;
+        public readonly bool KeepNativeName;
+
+        public SpeakerDirective(string displayName, string portraitKey, string expression, bool keepNativeName)
+        {
+            DisplayName = displayName;
+            PortraitKey = portraitKey;
+            Expression = expression;
+            KeepNativeName = keepNativeName;
+        }
+    }
+
+    /// <summary>
+    /// Parse a speaker directive with optional '@' portrait-key decoupling, '#' text-ID display name, and '|' expression.
+    /// Supported formats:
+    ///   "Ace"                      -> Display="Ace",  PortraitKey="Ace",  Expr=null
+    ///   "Ace|angry"                -> Display="Ace",  PortraitKey="Ace",  Expr="angry"
+    ///   "エース@Ace|angry"          -> Display="エース", PortraitKey="Ace", Expr="angry"
+    ///   "@Ace|angry"               -> KeepNativeName=true, PortraitKey="Ace", Expr="angry"
+    ///   "#1078@Shopkeeper|happy"   -> Display=TextMasterData(1078), PortraitKey="Shopkeeper", Expr="happy"
+    /// </summary>
+    public static SpeakerDirective ParseSpeakerDirective(string speakerData)
+    {
+        if (string.IsNullOrWhiteSpace(speakerData))
+            return new SpeakerDirective(null, null, null, false);
+
+        string left = speakerData.Trim();
+        string expression = null;
+
+        int pipeIdx = left.IndexOf('|');
+        if (pipeIdx >= 0)
+        {
+            expression = left.Substring(pipeIdx + 1).Trim();
+            if (string.IsNullOrEmpty(expression)) expression = null;
+            left = left.Substring(0, pipeIdx).Trim();
+        }
+
+        int atIdx = left.IndexOf('@');
+        if (atIdx >= 0)
+        {
+            string rawDisplay = left.Substring(0, atIdx).Trim();
+            string portraitKey = left.Substring(atIdx + 1).Trim();
+            if (string.IsNullOrEmpty(portraitKey)) portraitKey = null;
+
+            if (string.IsNullOrEmpty(rawDisplay))
+            {
+                // "@PortraitKey|expr" -> keep game's native localized speaker name untouched
+                return new SpeakerDirective(null, portraitKey, expression, true);
+            }
+
+            string resolvedDisplay = ResolveDisplayNameToken(rawDisplay);
+            return new SpeakerDirective(resolvedDisplay, portraitKey ?? resolvedDisplay, expression, false);
+        }
+
+        // Backward-compatible format: "Name" or "Name|expr" (also supports "#1078" alone)
+        // PortraitKey stays canonical ("Name"), while DisplayName auto-resolves via S1SpeakerNames/S2SpeakerNames for the active language.
+        if (!string.IsNullOrEmpty(left) && left[0] == '#')
+        {
+            string resolved = ResolveDisplayNameToken(left);
+            return new SpeakerDirective(resolved, resolved, expression, false);
+        }
+
+        string localizedDisplay = ResolveLocalizedDisplayName(left);
+        return new SpeakerDirective(localizedDisplay, left, expression, false);
+    }
+
+    /// <summary>
+    /// Resolves optional "#<id>" or "#<tableId>:<index>" tokens from TextMasterData using the active language.
+    /// </summary>
+    private static string ResolveDisplayNameToken(string rawDisplay)
+    {
+        if (string.IsNullOrEmpty(rawDisplay) || rawDisplay[0] != '#')
+            return rawDisplay;
+
+        string spec = rawDisplay.Substring(1).Trim();
+        if (string.IsNullOrEmpty(spec))
+            return rawDisplay;
+
+        string tableId = "message";
+        string indexStr = spec;
+
+        int colonIdx = spec.IndexOf(':');
+        if (colonIdx > 0)
+        {
+            tableId = spec.Substring(0, colonIdx).Trim();
+            indexStr = spec.Substring(colonIdx + 1).Trim();
+        }
+
+        if (!int.TryParse(indexStr, out int index))
+            return rawDisplay;
+
+        try
+        {
+            string resolved = TextDatabasePatch.LookupLocalizedTextSafe(tableId, index);
+            if (!string.IsNullOrWhiteSpace(resolved))
+                return resolved.Trim();
+        }
+        catch (Exception ex)
+        {
+            if (Plugin.Config.DetailedLogs.Value)
+                Plugin.Log.LogWarning($"[PortraitVariants] Failed to resolve display text token '{rawDisplay}': {ex.Message}");
+        }
+
+        return rawDisplay;
+    }
+
+    /// <summary>
+    /// Parse speaker string with optional expression (backward-compatible wrapper around ParseSpeakerDirective).
     /// </summary>
     public static (string characterName, string expression) ParseSpeakerString(string speakerData)
     {
-        if (string.IsNullOrEmpty(speakerData))
-            return (null, null);
-
-        // Check if format includes expression: "SpeakerName|expression"
-        if (speakerData.Contains("|"))
-        {
-            var parts = speakerData.Split('|');
-            return (parts[0].Trim(), parts[1].Trim());
-        }
-
-        return (speakerData, null);
+        var directive = ParseSpeakerDirective(speakerData);
+        return (directive.PortraitKey ?? directive.DisplayName, directive.Expression);
     }
 
     /// <summary>
@@ -503,8 +850,16 @@ public static class PortraitVariants
         gsd2PortraitMappings.Clear();
         gsd1PortraitVariants.Clear();
         gsd2PortraitVariants.Clear();
+        gsd1NameAliases.Clear();
+        gsd2NameAliases.Clear();
+        sharedNameAliases.Clear();
+        s1SpeakerNames.Clear();
+        s2SpeakerNames.Clear();
         LoadPortraitMappings();
         LoadPortraitVariants();
+        LoadNameAliases();
+        LoadSpeakerNames();
         LoadPortraitFilesFromMods();
+        PortraitSystemPatch.ClearSpriteCache();
     }
 }

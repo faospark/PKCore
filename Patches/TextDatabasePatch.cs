@@ -23,6 +23,34 @@ public class TextDatabasePatch
     // issues where a UI lookup overwrites the ID before OpenMessageWindow fires.
     public static string LastMessageTextId { get; private set; }
 
+    // Re-entrancy guard for internal localized display-name lookups (e.g. "#1078@Shopkeeper")
+    [ThreadStatic]
+    private static bool _suppressHookTracking;
+
+    /// <summary>
+    /// Safely reads a localized string from TextMasterData without polluting LastTextId/LastMessageTextId
+    /// or re-triggering speaker/dialog override injection.
+    /// </summary>
+    public static string LookupLocalizedTextSafe(string tableId, int index)
+    {
+        if (string.IsNullOrEmpty(tableId)) return null;
+        bool prev = _suppressHookTracking;
+        _suppressHookTracking = true;
+        try
+        {
+            string currentGame = GameDetection.GetCurrentGame();
+            if (currentGame == "GSD1")
+                return TextMasterData.GetSystemTextEx(tableId, index, 1);
+            if (currentGame == "GSD2")
+                return TextMasterData.GetSystemTextEx(tableId, index, 2);
+            return TextMasterData.GetSystemText(tableId, index);
+        }
+        finally
+        {
+            _suppressHookTracking = prev;
+        }
+    }
+
     // ── Text Database Dump ──────────────────────────────────────────────────────
     // Additive per-session accumulator. Saved to PKCore/Debug/TextDB_GSD*.json on
     // scene unload so it grows across play sessions. Format matches DialogOverrides.json.
@@ -121,6 +149,9 @@ public class TextDatabasePatch
     [HarmonyPrefix]
     public static bool GetSystemText_Prefix(string id, int index, ref string __result)
     {
+        if (_suppressHookTracking)
+            return true;
+
         if (!Plugin.Config.EnableDialogOverrides.Value)
             return true;
 
@@ -152,6 +183,9 @@ public class TextDatabasePatch
     [HarmonyPostfix]
     public static void GetSystemText_Postfix(string id, int index, ref string __result)
     {
+        if (_suppressHookTracking)
+            return;
+
         // 1. Log ID if enabled
         if (Plugin.Config.LogTextIDs.Value)
         {
@@ -174,6 +208,7 @@ public class TextDatabasePatch
             id.Equals("message", StringComparison.OrdinalIgnoreCase) ||
             id.Equals("add_message", StringComparison.OrdinalIgnoreCase) ||
             id.StartsWith("text_gsd1_", StringComparison.OrdinalIgnoreCase) ||
+            id.StartsWith("text_gsd2_", StringComparison.OrdinalIgnoreCase) ||
             id.StartsWith("text_add_", StringComparison.OrdinalIgnoreCase)
         ));
 
@@ -237,6 +272,9 @@ public class TextDatabasePatch
     [HarmonyPrefix]
     public static bool GetSystemTextEx_Prefix(string id, int index, int gsd, ref string __result)
     {
+        if (_suppressHookTracking)
+            return true;
+
         if (!Plugin.Config.EnableDialogOverrides.Value)
             return true;
 
@@ -260,6 +298,9 @@ public class TextDatabasePatch
     [HarmonyPostfix]
     public static void GetSystemTextEx_Postfix(string id, int index, int gsd, ref string __result)
     {
+        if (_suppressHookTracking)
+            return;
+
         // 1. Log ID if enabled
         if (Plugin.Config.LogTextIDs.Value)
         {
@@ -282,6 +323,7 @@ public class TextDatabasePatch
             id.Equals("message", StringComparison.OrdinalIgnoreCase) ||
             id.Equals("add_message", StringComparison.OrdinalIgnoreCase) ||
             id.StartsWith("text_gsd1_", StringComparison.OrdinalIgnoreCase) ||
+            id.StartsWith("text_gsd2_", StringComparison.OrdinalIgnoreCase) ||
             id.StartsWith("text_add_", StringComparison.OrdinalIgnoreCase)
         ));
 

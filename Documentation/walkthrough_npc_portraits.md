@@ -4,7 +4,7 @@
 
 The NPC Portrait System allows custom portrait injection for NPCs that don't have portraits in the base game, as well as expression switching for existing characters. It features a flexible directory search system, character name mapping, expression variants, DDS (BC1/BC3/BC7) texture acceleration, and automatic game-specific detection.
 
-**Note:** Full support is active for both **Suikoden I** and **Suikoden II**.
+**Note:** Full support is active for both **Suikoden I** and **Suikoden II** across all **8 official game languages**. See [multilanguage_npc_portraits_guide.md](multilanguage_npc_portraits_guide.md) for the complete multi-language reference, `@` / `#<id>@` speaker directive syntax, `PortraitNameAliases.json`, and step-by-step tutorials.
 
 ---
 

@@ -20,25 +20,14 @@ namespace PKCore.Patches;
 [HarmonyPatch]
 public class PortraitSystemPatch
 {
-    // Custom class to hold portrait data (IL2CPP doesn't handle tuples well with Unity objects)
-    private class PortraitEntry
-    {
-        public string name;
-        public Sprite sprite;
-
-        public PortraitEntry(string n, Sprite s)
-        {
-            name = n;
-            sprite = s;
-        }
-    }
-
     private static string portraitsPath;
-    private static List<PortraitEntry> portraitCache = new List<PortraitEntry>();
+    // Cached Sprite instances keyed by resolved full file path (shared across all language aliases & repeated lines)
+    private static readonly Dictionary<string, Sprite> spriteCacheByPath = new Dictionary<string, Sprite>(StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> knownPortraitNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private static Sprite cachedPortraitSprite = null; // Cache the Hero's portrait sprite for reuse
 
-    // Store full speaker name with expression for use in Postfix
-    private static string lastSpeakerWithExpression = null;
+    // Store parsed speaker directive from OpenMessageWindow_Prefix for use in Postfix
+    private static PortraitVariants.SpeakerDirective? lastSpeakerDirective = null;
 
     // --- Dialog Replacement System ---
     private static LocalizedOverrideMap dialogReplacements = new LocalizedOverrideMap();
@@ -92,8 +81,8 @@ public class PortraitSystemPatch
         gsd2DialogReplacements.Clear();
 
         dialogReplacements.LoadFromFile(dialogOverridesPath, "Config/DialogOverrides");
-        s1SpeakerOverrides.LoadFromFile(s1SpeakerOverridesPath, "Config/S1SpeakerOverrides");
-        s2SpeakerOverrides.LoadFromFile(s2SpeakerOverridesPath, "Config/S2SpeakerOverrides");
+        s1SpeakerOverrides.LoadFromFile(s1SpeakerOverridesPath, "Config/S1SpeakerOverrides", indexMessageFallback: true);
+        s2SpeakerOverrides.LoadFromFile(s2SpeakerOverridesPath, "Config/S2SpeakerOverrides", indexMessageFallback: true);
 
         // Load overrides from 00-Mods (highest priority — overrides Config/ files)
         LoadDialogOverridesFromMods();
@@ -134,12 +123,12 @@ public class PortraitSystemPatch
             MergeJsonIntoDict(Path.Combine(modDir, "GSD2", "DialogOverrides.json"), gsd2DialogReplacements, modName + "/GSD2");
 
             // S1 Speaker overrides (root or GSD1 subfolder)
-            MergeJsonIntoDict(Path.Combine(modDir, "S1SpeakerOverrides.json"), s1SpeakerOverrides, modName);
-            MergeJsonIntoDict(Path.Combine(modDir, "GSD1", "S1SpeakerOverrides.json"), s1SpeakerOverrides, modName + "/GSD1");
+            MergeJsonIntoDict(Path.Combine(modDir, "S1SpeakerOverrides.json"), s1SpeakerOverrides, modName, indexMessageFallback: true);
+            MergeJsonIntoDict(Path.Combine(modDir, "GSD1", "S1SpeakerOverrides.json"), s1SpeakerOverrides, modName + "/GSD1", indexMessageFallback: true);
 
             // S2 Speaker overrides (root or GSD2 subfolder)
-            MergeJsonIntoDict(Path.Combine(modDir, "S2SpeakerOverrides.json"), s2SpeakerOverrides, modName);
-            MergeJsonIntoDict(Path.Combine(modDir, "GSD2", "S2SpeakerOverrides.json"), s2SpeakerOverrides, modName + "/GSD2");
+            MergeJsonIntoDict(Path.Combine(modDir, "S2SpeakerOverrides.json"), s2SpeakerOverrides, modName, indexMessageFallback: true);
+            MergeJsonIntoDict(Path.Combine(modDir, "GSD2", "S2SpeakerOverrides.json"), s2SpeakerOverrides, modName + "/GSD2", indexMessageFallback: true);
         }
     }
 
@@ -147,11 +136,11 @@ public class PortraitSystemPatch
     /// Load a JSON dictionary file and merge its entries into <paramref name="target"/>.
     /// Silently skips if the file does not exist.
     /// </summary>
-    private static void MergeJsonIntoDict(string filePath, LocalizedOverrideMap target, string logLabel)
+    private static void MergeJsonIntoDict(string filePath, LocalizedOverrideMap target, string logLabel, bool indexMessageFallback = false)
     {
         if (target != null && File.Exists(filePath))
         {
-            target.LoadFromFile(filePath, logLabel);
+            target.LoadFromFile(filePath, logLabel, indexMessageFallback);
         }
     }
 
@@ -188,14 +177,15 @@ public class PortraitSystemPatch
         if (dict.TryGetValue(key, out value))
             return true;
 
-        // Fallback for S1: if key is "text_gsd1_<lang>:<index>" or "text_add_<lang>:<index>", also try "message:<index>"
+        // Fallback for S1 & S2: if key is "text_gsd1_<lang>:<index>", "text_gsd2_<lang>:<index>", or "text_add_<lang>:<index>", also try "message:<index>"
         if (key != null && key.Contains(":"))
         {
             int colonIndex = key.IndexOf(':');
             string prefix = key.Substring(0, colonIndex);
             string suffix = key.Substring(colonIndex); // includes the colon
 
-            if (prefix.StartsWith("text_gsd1_", StringComparison.OrdinalIgnoreCase) || 
+            if (prefix.StartsWith("text_gsd1_", StringComparison.OrdinalIgnoreCase) ||
+                prefix.StartsWith("text_gsd2_", StringComparison.OrdinalIgnoreCase) ||
                 prefix.StartsWith("text_add_", StringComparison.OrdinalIgnoreCase))
             {
                 string fallbackKey = "message" + suffix;
@@ -341,20 +331,28 @@ public class PortraitSystemPatch
     }
 
     /// <summary>
+    /// Clears cached portrait sprites (called on config hot-reload or game change).
+    /// </summary>
+    public static void ClearSpriteCache()
+    {
+        spriteCacheByPath.Clear();
+    }
+
+    /// <summary>
     /// Preload all portrait files and prepare for texture swapping
     /// Supports game-specific subdirectories (GSD1/NPCPortraits/, GSD2/NPCPortraits/)
     /// Priority: Game-specific folder > Shared folder
     /// </summary>
     private static void PreloadPortraits()
     {
-        // Clear existing cache to allow reloading
-        portraitCache.Clear();
+        // Clear existing caches to allow reloading
+        knownPortraitNames.Clear();
+        spriteCacheByPath.Clear();
 
         string texturesPath = Path.Combine(BepInEx.Paths.GameRootPath, "PKCore", "Textures");
         string modsPath = Path.Combine(BepInEx.Paths.GameRootPath, "PKCore", "00-Mods");
 
         // Scan portraits from all directories
-        HashSet<string> portraitNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         string[] validExtensions = new[] { ".dds", ".png", ".jpg", ".jpeg" };
 
         void ScanFolder(string folder)
@@ -366,7 +364,7 @@ public class PortraitSystemPatch
                 if (validExtensions.Contains(ext, StringComparer.OrdinalIgnoreCase))
                 {
                     string portraitName = Path.GetFileNameWithoutExtension(file);
-                    portraitNames.Add(portraitName);
+                    knownPortraitNames.Add(portraitName);
                 }
             }
         }
@@ -388,15 +386,9 @@ public class PortraitSystemPatch
             ScanFolder(modsPath);
         }
 
-        // Populate portrait cache
-        foreach (string name in portraitNames)
-        {
-            portraitCache.Add(new PortraitEntry(name.ToLower(), null));
-        }
-
         if (Plugin.Config.DetailedLogs.Value)
         {
-            Plugin.Log.LogInfo($"Preloaded {portraitCache.Count} custom NPC portrait(s)");
+            Plugin.Log.LogInfo($"Indexed {knownPortraitNames.Count} custom NPC portrait(s)");
         }
 
         // Preload fp_129 as the base portrait sprite for swapping
@@ -498,75 +490,82 @@ public class PortraitSystemPatch
     }
 
     /// <summary>
-    /// Try to get a custom portrait by NPC name
+    /// Resolve, load, and cache a portrait Sprite by character name (with full multi-language alias and expression support).
+    /// Reuses cached Sprite instances keyed by resolved file path to avoid repeated disk I/O and Sprite allocations.
     /// </summary>
-    /// <param name="npcName">Name of the NPC (case-insensitive)</param>
+    public static Sprite GetOrCreatePortraitSprite(string characterName, string expression = null, bool scalePpuToBase = false)
+    {
+        if (string.IsNullOrEmpty(characterName))
+            return null;
+
+        string filePath = PortraitVariants.GetPortraitPath(characterName, expression);
+        if (string.IsNullOrEmpty(filePath))
+            return null;
+
+        string cacheKey = scalePpuToBase ? filePath + "|scaled" : filePath;
+        if (spriteCacheByPath.TryGetValue(cacheKey, out Sprite existing) && existing != null)
+            return existing;
+
+        try
+        {
+            Texture2D texture = AssetLoader.LoadTextureFromFile(filePath, characterName, null);
+            if (texture == null)
+            {
+                Plugin.Log.LogError($"[PotraitSystem] Failed to decode image data for: {characterName} from {filePath}");
+                return null;
+            }
+
+            texture.filterMode = FilterMode.Bilinear;
+            texture.wrapMode = TextureWrapMode.Clamp;
+            texture.anisoLevel = 4;
+            UnityEngine.Object.DontDestroyOnLoad(texture);
+
+            Vector2 pivot = cachedPortraitSprite != null ? cachedPortraitSprite.pivot : new Vector2(0.5f, 0.5f);
+            float ppu = cachedPortraitSprite != null ? cachedPortraitSprite.pixelsPerUnit : 100f;
+
+            if (scalePpuToBase && cachedPortraitSprite != null && cachedPortraitSprite.rect.width > 0)
+            {
+                float scaleRatio = texture.width / cachedPortraitSprite.rect.width;
+                ppu = cachedPortraitSprite.pixelsPerUnit * scaleRatio;
+            }
+
+            Sprite newSprite = Sprite.Create(
+                texture,
+                new Rect(0, 0, texture.width, texture.height),
+                pivot,
+                ppu,
+                0,
+                SpriteMeshType.FullRect
+            );
+            UnityEngine.Object.DontDestroyOnLoad(newSprite);
+
+            spriteCacheByPath[cacheKey] = newSprite;
+
+            if (Plugin.Config.DetailedLogs.Value)
+                Plugin.Log.LogInfo($"[PotraitSystem] ✓ Cached portrait sprite: {characterName}{(expression != null ? $" ({expression})" : "")} ({texture.width}x{texture.height}) from {Path.GetFileName(filePath)}");
+
+            return newSprite;
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogError($"[PotraitSystem] Error creating portrait sprite for {characterName}: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Try to get a custom portrait by NPC name (supports multi-language aliases and sprite caching).
+    /// </summary>
+    /// <param name="npcName">Name of the NPC (case-insensitive, any supported language)</param>
     /// <returns>Custom portrait sprite, or null if not found</returns>
     public static Sprite GetCustomPortrait(string npcName)
     {
         if (string.IsNullOrEmpty(npcName))
             return null;
 
-        string key = npcName.ToLower();
-
-        // Check if we have a custom portrait for this NPC
-        bool hasCustomPortrait = false;
-        foreach (var entry in portraitCache)
-        {
-            if (entry.name.Equals(key, StringComparison.OrdinalIgnoreCase))
-            {
-                hasCustomPortrait = true;
-                break;
-            }
-        }
-
-        if (!hasCustomPortrait)
-        {
-            // DIAGNOSTIC: Load fp_001 for ANY NPC without a portrait to identify them
-            // This helps you see which NPCs lack portraits in the game
-            Sprite testSprite = UnityEngine.Resources.Load<Sprite>("fp_001");
-            if (testSprite != null)
-            {
-                Plugin.Log.LogInfo($"[PotraitSystem] Showing fp_001 placeholder for NPC without portrait: {npcName}");
-                return testSprite;
-            }
-            return null;
-        }
-
-        // Load the game portrait sprite fp_001 (Hero's portrait)
-        Sprite baseSprite = UnityEngine.Resources.Load<Sprite>("fp_001");
-
-        if (baseSprite == null)
-        {
-            Plugin.Log.LogError("[PotraitSystem] Failed to load base sprite fp_001 from game resources");
-            return null;
-        }
-
-        // Load the custom portrait texture
-        Texture2D customTexture = LoadPortraitTexture(key);
-
-        if (customTexture == null)
-        {
-            Plugin.Log.LogError($"[PotraitSystem] Failed to load custom texture for: {npcName}");
-            return null;
-        }
-
-        // Swap the texture of fp_001 with our custom texture
-        try
-        {
-            // Replace the texture data
-            baseSprite.texture.Reinitialize(customTexture.width, customTexture.height, customTexture.format, true);
-            baseSprite.texture.SetPixels(customTexture.GetPixels());
-            baseSprite.texture.Apply(true, false);
-
-            Plugin.Log.LogInfo($"[PotraitSystem] Swapped fp_001 texture for: {npcName}");
-            return baseSprite;
-        }
-        catch (System.Exception ex)
-        {
-            Plugin.Log.LogError($"[PotraitSystem] Failed to swap texture: {ex.Message}");
-            return null;
-        }
+        var directive = PortraitVariants.ParseSpeakerDirective(npcName);
+        string key = directive.PortraitKey ?? directive.DisplayName ?? npcName;
+        return GetOrCreatePortraitSprite(key, directive.Expression);
     }
 
     /// <summary>
@@ -598,25 +597,30 @@ public class PortraitSystemPatch
         // -------------------------
 
         // Parsing <speaker:Name> tag from text to override speaker
+        // Supports: "Ace", "Ace|angry", "エース@Ace|angry", "@Ace|angry" (keep native name), "#1078@Shopkeeper"
+        lastSpeakerDirective = null;
         if (!string.IsNullOrEmpty(message))
         {
             var match = Regex.Match(message, @"<speaker:([^>]+)>");
             if (match.Success)
             {
-                string newName = match.Groups[1].Value;
-                Plugin.Log.LogInfo($"[PotraitSystem] Found speaker tag! Overriding '{name}' with '{newName}'");
+                string rawDirective = match.Groups[1].Value;
+                var directive = PortraitVariants.ParseSpeakerDirective(rawDirective);
+                lastSpeakerDirective = directive;
 
-                // Store full name with expression for Postfix
-                lastSpeakerWithExpression = newName;
+                if (Plugin.Config.DetailedLogs.Value)
+                    Plugin.Log.LogInfo($"[PotraitSystem] Found speaker tag '{rawDirective}' -> Display='{directive.DisplayName ?? "(native)"}', Key='{directive.PortraitKey}', Expr='{directive.Expression}'");
 
-                // Parse to get display name only (remove expression)
-                string displayName = newName.Contains("|") ? newName.Split('|')[0].Trim() : newName;
-                name = displayName; // Set to display name for UI
-                message = message.Replace(match.Value, "").TrimStart(); // Remove tag and potential leading space
+                if (!directive.KeepNativeName && !string.IsNullOrEmpty(directive.DisplayName))
+                {
+                    name = directive.DisplayName;
+                }
+
+                message = message.Replace(match.Value, "").TrimStart();
 
                 // Only clear faceImage if we actually found a custom portrait file to replace it with
-                var (charName, expr) = PortraitVariants.ParseSpeakerString(newName);
-                string customPath = PortraitVariants.GetPortraitPath(charName, expr);
+                string portraitKey = directive.PortraitKey ?? name;
+                string customPath = PortraitVariants.GetPortraitPath(portraitKey, directive.Expression);
                 if (customPath != null)
                 {
                     faceImage = null;
@@ -624,7 +628,7 @@ public class PortraitSystemPatch
                 else if (faceImage != null)
                 {
                     if (Plugin.Config.DetailedLogs.Value)
-                        Plugin.Log.LogWarning($"[PotraitSystem] Custom portrait file not found for '{newName}'. Keeping native portrait.");
+                        Plugin.Log.LogWarning($"[PotraitSystem] Custom portrait file not found for '{rawDirective}'. Keeping native portrait.");
                 }
             }
         }
@@ -638,105 +642,25 @@ public class PortraitSystemPatch
             return;
         }
 
-        // For NPCs without portraits, try to inject a custom one
-        if (string.IsNullOrEmpty(name))
+        // Determine portrait key & expression (from directive or localized speaker name)
+        string lookupKey = lastSpeakerDirective?.PortraitKey ?? name;
+        string lookupExpr = lastSpeakerDirective?.Expression;
+        if (string.IsNullOrEmpty(lookupKey))
             return;
 
-        string key = name.ToLower();
-        bool hasCustomPortrait = false;
-
-        foreach (var entry in portraitCache)
-        {
-            if (entry.name.Equals(key, StringComparison.OrdinalIgnoreCase))
-            {
-                hasCustomPortrait = true;
-                break;
-            }
-        }
-
-        if (!hasCustomPortrait)
-            return;
-
-        // Ensure we have a base portrait sprite to work with
-        // If we don't have one cached yet, load fp_129 from persistent textures
+        // Ensure we have a base portrait sprite for PPU reference if available
         if (cachedPortraitSprite == null)
         {
-            Plugin.Log.LogInfo($"[PotraitSystem] No cached portrait sprite yet - loading fp_129 as base template");
-
-            // Try to load fp_129 texture (should be in persistent cache from CustomTexturePersist)
-            Texture2D baseTexture = LoadPortraitTexture("fp_129");
-
-            if (baseTexture != null)
-            {
-                // Create a sprite from fp_129 to use as our base template
-                Sprite baseSprite = Sprite.Create(
-                    baseTexture,
-                    new Rect(0, 0, baseTexture.width, baseTexture.height),
-                    new Vector2(0.5f, 0.5f),  // Center pivot
-                    100f,                      // Standard pixelsPerUnit for portraits
-                    0,
-                    SpriteMeshType.FullRect
-                );
-
-                UnityEngine.Object.DontDestroyOnLoad(baseSprite);
-                UnityEngine.Object.DontDestroyOnLoad(baseTexture);
-
-                cachedPortraitSprite = baseSprite;
-                Plugin.Log.LogInfo($"[PotraitSystem] ✓ Created and cached base portrait sprite from fp_129 ({baseTexture.width}x{baseTexture.height})");
-            }
-            else
-            {
-                Plugin.Log.LogWarning($"[PotraitSystem] Failed to load fp_129 - custom portrait for '{name}' cannot be displayed");
-                return;
-            }
+            PreloadBasePortraitSprite();
         }
 
-        Plugin.Log.LogInfo($"[PotraitSystem] Using cached portrait sprite for '{name}'");
-
-        // Load custom texture
-        Texture2D customTexture = LoadPortraitTexture(key);
-        if (customTexture == null)
+        // Resolve & reuse cached portrait sprite (supports explicit mappings, direct localized files, and 8-language aliases)
+        Sprite cachedSprite = GetOrCreatePortraitSprite(lookupKey, lookupExpr, scalePpuToBase: true);
+        if (cachedSprite != null)
         {
-            Plugin.Log.LogError($"[PotraitSystem] Failed to load custom texture for: {name}");
-            return;
-        }
-
-        // Create a new sprite with the custom texture
-        // We can't modify the original texture because it's not readable
-        try
-        {
-            // Create a new sprite using the custom texture
-            // Use the actual custom texture dimensions for the rect
-            Rect spriteRect = new Rect(0, 0, customTexture.width, customTexture.height);
-
-            // Calculate PPU to maintain the same display size as the original portrait
-            // If custom texture is larger, increase PPU proportionally
-            float ppu = cachedPortraitSprite.pixelsPerUnit;
-            if (cachedPortraitSprite.rect.width > 0)
-            {
-                float scaleRatio = customTexture.width / cachedPortraitSprite.rect.width;
-                ppu = cachedPortraitSprite.pixelsPerUnit * scaleRatio;
-            }
-
-            Sprite newSprite = Sprite.Create(
-                customTexture,
-                spriteRect,
-                cachedPortraitSprite.pivot,
-                ppu,
-                0,
-                SpriteMeshType.FullRect
-            );
-
-            // Prevent Unity from destroying it
-            UnityEngine.Object.DontDestroyOnLoad(newSprite);
-            UnityEngine.Object.DontDestroyOnLoad(customTexture);
-
-            faceImage = newSprite;
-            Plugin.Log.LogInfo($"[PotraitSystem] Created and injected new sprite for: {name}");
-        }
-        catch (System.Exception ex)
-        {
-            Plugin.Log.LogError($"[PotraitSystem] Failed to create sprite: {ex.Message}");
+            faceImage = cachedSprite;
+            if (Plugin.Config.DetailedLogs.Value)
+                Plugin.Log.LogInfo($"[PotraitSystem] Injected cached sprite for '{lookupKey}'{(lookupExpr != null ? $" ({lookupExpr})" : "")}");
         }
     }
 
@@ -749,6 +673,9 @@ public class PortraitSystemPatch
     public static void OpenMessageWindow_Postfix(UIMessageWindow __instance, Sprite faceImage, string name)
     {
         ActiveMessageWindow = __instance;
+        var directive = lastSpeakerDirective;
+        lastSpeakerDirective = null; // Clear after use
+
         // Only try to inject if there's no existing portrait
         if (faceImage != null)
         {
@@ -757,18 +684,13 @@ public class PortraitSystemPatch
             return;
         }
 
-        if (string.IsNullOrEmpty(name))
+        string portraitKey = directive?.PortraitKey ?? name;
+        string expression = directive?.Expression;
+
+        if (string.IsNullOrEmpty(portraitKey))
             return;
 
-        // Use stored full name with expression if available, otherwise parse current name
-        string fullName = lastSpeakerWithExpression ?? name;
-        lastSpeakerWithExpression = null; // Clear after use
-
-        // Parse name for expression variants (e.g., "Luca|blood")
-        var (characterName, expression) = PortraitVariants.ParseSpeakerString(fullName);
-        string key = characterName.ToLower();
-
-        InjectPortraitIntoWindow(__instance, characterName, expression);
+        InjectPortraitIntoWindow(__instance, portraitKey, expression);
     }
 
     /// <summary>
@@ -845,16 +767,17 @@ public class PortraitSystemPatch
             return;
         }
 
-        // Resolve texture key from S1SpeakerOverrides.json (name part used as PNG filename)
+        // Resolve texture key & optional expression from S1SpeakerOverrides.json
         string textureKey = null;
+        string expression = null;
         string source = null;
 
         string speakerData = GetSpeakerOverride(textId ?? "");
         if (!string.IsNullOrEmpty(speakerData))
         {
-            textureKey = speakerData.Contains("|")
-                ? speakerData.Split('|')[0].Trim()
-                : speakerData;
+            var directive = PortraitVariants.ParseSpeakerDirective(speakerData);
+            textureKey = directive.PortraitKey ?? directive.DisplayName;
+            expression = directive.Expression;
             source = "S1SpeakerOverrides.json";
         }
 
@@ -865,18 +788,20 @@ public class PortraitSystemPatch
             if (s_portraitActivatedByUs && facePos.gameObject.activeSelf)
             {
                 facePos.gameObject.SetActive(false);
-                Plugin.Log.LogInfo("[PotraitSystem] S1: Deactivated Face_Pos (no override for this dialogue)");
+                if (Plugin.Config.DetailedLogs.Value)
+                    Plugin.Log.LogInfo("[PotraitSystem] S1: Deactivated Face_Pos (no override for this dialogue)");
             }
             s_portraitActivatedByUs = false;
             return;
         }
 
-        Plugin.Log.LogInfo($"[PotraitSystem] S1: '{textId}' -> '{textureKey}' (via {source})");
+        if (Plugin.Config.DetailedLogs.Value)
+            Plugin.Log.LogInfo($"[PotraitSystem] S1: '{textId}' -> '{textureKey}'{(expression != null ? $" ({expression})" : "")} (via {source})");
 
-        Texture2D tex = LoadPortraitTexture(textureKey);
-        if (tex == null)
+        Sprite cachedSprite = GetOrCreatePortraitSprite(textureKey, expression);
+        if (cachedSprite == null)
         {
-            Plugin.Log.LogWarning($"[PotraitSystem] S1: texture '{textureKey}' not found");
+            Plugin.Log.LogWarning($"[PotraitSystem] S1: portrait '{textureKey}' not found");
             return;
         }
 
@@ -893,18 +818,9 @@ public class PortraitSystemPatch
         var imgFace = imgFaceTransform.GetComponent<UnityEngine.UI.Image>();
         if (imgFace == null) return;
 
-        Vector2 pivot = cachedPortraitSprite != null ? cachedPortraitSprite.pivot : new Vector2(0.5f, 0.5f);
-        float ppu   = cachedPortraitSprite != null ? cachedPortraitSprite.pixelsPerUnit : 100f;
-
-        Sprite newSprite = Sprite.Create(tex,
-            new Rect(0, 0, tex.width, tex.height),
-            pivot, ppu, 0, SpriteMeshType.FullRect);
-
-        UnityEngine.Object.DontDestroyOnLoad(newSprite);
-        UnityEngine.Object.DontDestroyOnLoad(tex);
-
-        imgFace.sprite = newSprite;
-        Plugin.Log.LogInfo($"[PotraitSystem] S1: ✓ Injected portrait '{textureKey}'");
+        imgFace.sprite = cachedSprite;
+        if (Plugin.Config.DetailedLogs.Value)
+            Plugin.Log.LogInfo($"[PotraitSystem] S1: ✓ Injected portrait '{textureKey}'");
     }
 
     /// <summary>
@@ -924,9 +840,13 @@ public class PortraitSystemPatch
         string displayName = null;
         if (!string.IsNullOrEmpty(speakerData))
         {
-            displayName = speakerData.Contains("|")
-                ? speakerData.Split('|')[0].Trim()
-                : speakerData;
+            var directive = PortraitVariants.ParseSpeakerDirective(speakerData);
+            if (directive.KeepNativeName)
+            {
+                // "@PortraitKey" leaves the native localized speaker name untouched
+                return;
+            }
+            displayName = directive.DisplayName;
         }
 
         if (string.IsNullOrEmpty(displayName))
@@ -1005,13 +925,15 @@ public class PortraitSystemPatch
             string speakerData = GetSpeakerOverride(textId);
             if (!string.IsNullOrEmpty(speakerData))
             {
-                string displayName = speakerData.Contains("|")
-                    ? speakerData.Split('|')[0].Trim()
-                    : speakerData;
-                name = displayName;
-                s_nameSetActivatedByUs = true;
-                Plugin.Log.LogInfo($"[S1Speaker] AddNameText: overriding name with '{displayName}' (text ID '{textId}')");
-                return;
+                var directive = PortraitVariants.ParseSpeakerDirective(speakerData);
+                if (!directive.KeepNativeName && !string.IsNullOrEmpty(directive.DisplayName))
+                {
+                    name = directive.DisplayName;
+                    s_nameSetActivatedByUs = true;
+                    if (Plugin.Config.DetailedLogs.Value)
+                        Plugin.Log.LogInfo($"[S1Speaker] AddNameText: overriding name with '{directive.DisplayName}' (text ID '{textId}')");
+                    return;
+                }
             }
         }
 
@@ -1179,61 +1101,14 @@ public class PortraitSystemPatch
             }
             Plugin.Log.LogInfo($"[PotraitSystem] ✓ Found Image component, Current sprite: {(imgFace.sprite != null ? imgFace.sprite.name : "null")}");
 
-            // Get sprite dimensions - try cached sprite first, then use fp_219.png as fallback
-            Vector2 spritePivot;
-            float pixelsPerUnit;
-
-            if (cachedPortraitSprite != null)
-            {
-                spritePivot = cachedPortraitSprite.pivot;
-                pixelsPerUnit = cachedPortraitSprite.pixelsPerUnit;
-                Plugin.Log.LogInfo("[PotraitSystem] Using cached sprite settings");
-            }
-            else
-            {
-                // Load fp_129.png as base template for pivot and pixelsPerUnit only
-                Texture2D baseTexture = LoadPortraitTexture("fp_129");
-                if (baseTexture != null)
-                {
-                    spritePivot = new Vector2(0.5f, 0.5f);
-                    pixelsPerUnit = 100f;
-                    Plugin.Log.LogInfo($"[PotraitSystem] Using fp_129.png as base template");
-                }
-                else
-                {
-                    // Ultimate fallback - use standard portrait settings
-                    spritePivot = new Vector2(0.5f, 0.5f);
-                    pixelsPerUnit = 100f;
-                    Plugin.Log.LogWarning("[PotraitSystem] Using default sprite settings");
-                }
-            }
-
-            // Load custom texture with variant support
-            Texture2D customTexture = LoadPortraitTexture(characterName, expression);
-            if (customTexture == null)
+            // Load & reuse cached portrait sprite (supports aliases and expression variants)
+            Sprite newSprite = GetOrCreatePortraitSprite(characterName, expression);
+            if (newSprite == null)
             {
                 if (Plugin.Config.DetailedLogs.Value)
-                    Plugin.Log.LogWarning($"[PotraitSystem] Custom portrait texture not found for '{characterName}', skipping injection");
+                    Plugin.Log.LogWarning($"[PotraitSystem] Custom portrait not found for '{characterName}', skipping injection");
                 return;
             }
-            else
-            {
-                if (Plugin.Config.DetailedLogs.Value)
-                    Plugin.Log.LogInfo($"[PotraitSystem] ✓ Loaded custom texture: {customTexture.width}x{customTexture.height}");
-            }
-
-            // Create new sprite using actual texture dimensions
-            Sprite newSprite = Sprite.Create(
-                customTexture,
-                new Rect(0, 0, customTexture.width, customTexture.height),
-                spritePivot,
-                pixelsPerUnit,
-                0,
-                SpriteMeshType.FullRect
-            );
-
-            UnityEngine.Object.DontDestroyOnLoad(newSprite);
-            UnityEngine.Object.DontDestroyOnLoad(customTexture);
 
             // Activate the entire hierarchy to ensure portrait displays
             // Path: UI_Set/All_Select/Img_BG/Command_Layout/Face_Pos/Img_Face
@@ -1317,32 +1192,11 @@ public class PortraitSystemPatch
             var imgFace = facePos.Find("Img_Face")?.GetComponent<UnityEngine.UI.Image>();
             if (imgFace == null) return;
 
-            // Load portrait
-            string key = name.ToLower();
-
-            // Get sprite dimensions - using default fallback as we don't have the nice cached sprite here usually
-            Vector2 spritePivot = new Vector2(0.5f, 0.5f);
-            float pixelsPerUnit = 100f;
-
-            Texture2D customTexture = LoadPortraitTexture(key);
-            if (customTexture == null)
-            {
-                // Try fallback
-                customTexture = LoadPortraitTexture("fp_129");
-                if (customTexture == null) return;
-            }
-
-            Sprite newSprite = Sprite.Create(
-                customTexture,
-                new Rect(0, 0, customTexture.width, customTexture.height),
-                spritePivot,
-                pixelsPerUnit,
-                0,
-                SpriteMeshType.FullRect
-            );
-
-            UnityEngine.Object.DontDestroyOnLoad(newSprite);
-            UnityEngine.Object.DontDestroyOnLoad(customTexture);
+            // Load & reuse cached portrait sprite
+            var directive = PortraitVariants.ParseSpeakerDirective(name);
+            string key = directive.PortraitKey ?? directive.DisplayName ?? name;
+            Sprite newSprite = GetOrCreatePortraitSprite(key, directive.Expression) ?? GetOrCreatePortraitSprite("fp_129");
+            if (newSprite == null) return;
 
             facePos.gameObject.SetActive(true);
             imgFace.gameObject.SetActive(true);
@@ -1367,37 +1221,29 @@ public class PortraitSystemPatch
         string speakerName = __instance.speakerName;
         Plugin.Log.LogInfo($"[PotraitSystem] SetCharacterFace called - SpeakerName: '{speakerName}', HasSprite: {sprite != null}");
 
-        // S1: resolve portrait texture key from S1SpeakerOverrides.json (name part used as PNG filename)
+        // S1: resolve portrait texture key & optional expression from S1SpeakerOverrides.json
         string textId = TextDatabasePatch.LastMessageTextId ?? TextDatabasePatch.LastTextId;
         string s1SpeakerData = GetSpeakerOverride(textId);
-        string s1MappedPortrait = !string.IsNullOrEmpty(s1SpeakerData)
-            ? (s1SpeakerData.Contains("|") ? s1SpeakerData.Split('|')[0].Trim() : s1SpeakerData)
-            : null;
+        string s1MappedPortrait = null;
+        string s1Expression = null;
+        if (!string.IsNullOrEmpty(s1SpeakerData))
+        {
+            var directive = PortraitVariants.ParseSpeakerDirective(s1SpeakerData);
+            s1MappedPortrait = directive.PortraitKey ?? directive.DisplayName;
+            s1Expression = directive.Expression;
+        }
 
         if (!string.IsNullOrEmpty(s1MappedPortrait))
         {
-            Plugin.Log.LogInfo($"[PotraitSystem] S1 Matched TextId '{textId}' to portrait '{s1MappedPortrait}'");
+            if (Plugin.Config.DetailedLogs.Value)
+                Plugin.Log.LogInfo($"[PotraitSystem] S1 Matched TextId '{textId}' to portrait '{s1MappedPortrait}'{(s1Expression != null ? $" ({s1Expression})" : "")}");
 
-            Texture2D customTexture = LoadPortraitTexture(s1MappedPortrait);
-            if (customTexture != null)
+            Sprite newSprite = GetOrCreatePortraitSprite(s1MappedPortrait, s1Expression);
+            if (newSprite != null)
             {
-                Vector2 spritePivot = cachedPortraitSprite != null ? cachedPortraitSprite.pivot : new Vector2(0.5f, 0.5f);
-                float pixelsPerUnit = cachedPortraitSprite != null ? cachedPortraitSprite.pixelsPerUnit : 100f;
-
-                Sprite newSprite = Sprite.Create(
-                    customTexture,
-                    new Rect(0, 0, customTexture.width, customTexture.height),
-                    spritePivot,
-                    pixelsPerUnit,
-                    0,
-                    SpriteMeshType.FullRect
-                );
-
-                UnityEngine.Object.DontDestroyOnLoad(newSprite);
-                UnityEngine.Object.DontDestroyOnLoad(customTexture);
-
                 sprite = newSprite;
-                Plugin.Log.LogInfo($"[PotraitSystem] ✓ Injected mapped portrait '{s1MappedPortrait}' directly to sprite parameter");
+                if (Plugin.Config.DetailedLogs.Value)
+                    Plugin.Log.LogInfo($"[PotraitSystem] ✓ Injected mapped portrait '{s1MappedPortrait}' directly to sprite parameter");
 
                 // Face_Pos may still be inactive because OpenMessageWindow fired before LastTextId was set.
                 // Activate it now so the portrait is actually visible.
