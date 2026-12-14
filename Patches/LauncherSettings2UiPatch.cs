@@ -162,6 +162,14 @@ public static class LauncherSettings2UiPatch
         }
 
         state.Item.SetSelect(state.IsSelected);
+
+        if (state.IsSelected)
+        {
+            string desc = SettingsUiLocalization.Get(
+                "Launcher.Description",
+                "Switches between the default launcher and the PSP-inspired launcher.");
+            SettingsUiLocalization.SetCustomTooltipText(window.TIPS_TEXT, desc);
+        }
     }
 
     private static void SelectRow(UIConfig2Window window, WindowState state)
@@ -209,6 +217,7 @@ public static class LauncherSettings2UiPatch
             window.SelectConfigButtonType = UIConfig2Window.ConfigButtonType.Reset;
             window.SetItemSelect(-1);
             window.SetBottomButtonSelect((int)UIConfig2Window.ConfigButtonType.Reset);
+            window.TIPS_TEXT?.Invoke(UITips.TIPS_TYPE.CONFIG_RESET);
             return;
         }
 
@@ -221,6 +230,9 @@ public static class LauncherSettings2UiPatch
         window.currentIndex = tuple.Item1;
         window.select_num = tuple.Item2;
         window.SetItemInSelectCursor(targetItem, tuple.Item1);
+
+        if (window.TIPS_TYPES != null && targetItem < window.TIPS_TYPES.Length)
+            window.TIPS_TEXT?.Invoke(window.TIPS_TYPES[targetItem]);
     }
 
     // -------------------------------------------------------------------------

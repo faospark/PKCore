@@ -22,6 +22,8 @@ public class ButtonPromptSettingsUiPatch
         public string ObjectName;
         public string TitleKey;
         public string TitleFallback;
+        public string DescriptionKey;
+        public string DescriptionFallback;
         public Func<int> GetCurrentIndex;
         public Func<int> GetOptionCount;
         public Func<int, string> GetDisplayName;
@@ -48,6 +50,8 @@ public class ButtonPromptSettingsUiPatch
             ObjectName = "PKCore_ButtonPromptsItem",
             TitleKey = "ButtonPrompts",
             TitleFallback = "Button Prompts",
+            DescriptionKey = "ButtonPrompts.Description",
+            DescriptionFallback = "Changes the controller button prompt icons shown in-game.",
             GetCurrentIndex = GlobalControllerPromptPatch.GetCurrentPresetIndex,
             GetOptionCount = () => GlobalControllerPromptPatch.PresetCount,
             GetDisplayName = GlobalControllerPromptPatch.GetPresetDisplayName,
@@ -58,6 +62,8 @@ public class ButtonPromptSettingsUiPatch
             ObjectName = "PKCore_SavePointColorItem",
             TitleKey = "SavePointColor",
             TitleFallback = "Save Point Color",
+            DescriptionKey = "SavePointColor.Description",
+            DescriptionFallback = "Changes the color of save point crystals in the game.",
             GetCurrentIndex = CustomTexturePatch.GetCurrentSavePointColorIndex,
             GetOptionCount = () => CustomTexturePatch.SavePointColorOptionCount,
             GetDisplayName = CustomTexturePatch.GetSavePointColorDisplayName,
@@ -68,6 +74,8 @@ public class ButtonPromptSettingsUiPatch
             ObjectName = "PKCore_LiveMiniMapItem",
             TitleKey = "LiveMinimap",
             TitleFallback = "Live Minimap",
+            DescriptionKey = "LiveMinimap.Description",
+            DescriptionFallback = "Toggles the live minimap overlay on or off.",
             GetCurrentIndex = () => Plugin.Config.EnableLiveMiniMap.Value ? 1 : 0,
             GetOptionCount = () => 2,
             GetDisplayName = idx => idx == 1
@@ -237,6 +245,12 @@ public class ButtonPromptSettingsUiPatch
         {
             DeselectAllCustomRows(state);
         }
+        else if (shouldShow && state.SelectedRowIndex >= 0 && state.SelectedRowIndex < state.Rows.Count)
+        {
+            var selectedDef = state.Rows[state.SelectedRowIndex].Definition;
+            string desc = SettingsUiLocalization.Get(selectedDef.DescriptionKey, selectedDef.DescriptionFallback);
+            SettingsUiLocalization.SetCustomTooltipText(window.TIPS_TEXT, desc);
+        }
     }
 
     private static void SelectCustomRow(UIConfigWindow window, WindowCustomRowsState state, int rowIndex)
@@ -392,6 +406,7 @@ public class ButtonPromptSettingsUiPatch
             window.SelectConfigButtonType = UIConfigWindow.ConfigButtonType.Reset;
             window.SetItemSelect(-1);
             window.SetBottomButtonSelect((int)UIConfigWindow.ConfigButtonType.Reset);
+            window.TIPS_TEXT?.Invoke(UITips.TIPS_TYPE.CONFIG_RESET);
             return;
         }
 
@@ -403,6 +418,9 @@ public class ButtonPromptSettingsUiPatch
         window.SetBottomButtonSelect(-1);
         window.SetItemSelect(targetItemType);
         window.SetItemInSelectCursor(targetItemType, window.currentIndex);
+
+        if (window.TIPS_TYPES != null && targetItemType >= 0 && targetItemType < window.TIPS_TYPES.Length)
+            window.TIPS_TEXT?.Invoke(window.TIPS_TYPES[targetItemType]);
     }
 
     // -------------------------------------------------------------------------
