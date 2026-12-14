@@ -233,7 +233,12 @@ namespace PKCore.Patches
         [HarmonyPostfix]
         public static void UpdateItem_Postfix(UISaveLoadSlot __instance, int index, SaveDataSlotInfo info)
         {
-            if (!Plugin.Config.ShowSaveSlotPartyPortraits.Value || __instance == null)
+            if (__instance == null)
+                return;
+
+            FixEmptySlotNumberText(__instance);
+
+            if (!Plugin.Config.ShowSaveSlotPartyPortraits.Value)
                 return;
 
             try
@@ -255,13 +260,18 @@ namespace PKCore.Patches
         [HarmonyPostfix]
         public static void OnUpdateItem_Postfix(UISaveLoadBase __instance, int itemCount, SaveDataSlotInfo info, GameObject obj)
         {
-            if (!Plugin.Config.ShowSaveSlotPartyPortraits.Value || obj == null)
+            if (obj == null)
                 return;
 
             try
             {
                 UISaveLoadSlot slotInstance = obj.GetComponent<UISaveLoadSlot>();
                 if (slotInstance == null) return;
+
+                FixEmptySlotNumberText(slotInstance);
+
+                if (!Plugin.Config.ShowSaveSlotPartyPortraits.Value)
+                    return;
 
                 GameObject set01 = slotInstance.objSet01;
                 GameObject targetUI = set01 != null ? set01 : slotInstance.gameObject;
@@ -272,6 +282,38 @@ namespace PKCore.Patches
             {
                 Plugin.Log.LogError($"[SaveSlotPortrait] Error in OnUpdateItem_Postfix for slot {itemCount}: {ex.Message}");
             }
+        }
+
+        private static void FixEmptySlotNumberText(UISaveLoadSlot slotInstance)
+        {
+            try
+            {
+                var txtNoEmpty = slotInstance?.txtNoEmpty;
+                if (txtNoEmpty == null) return;
+
+                RectTransform rect = txtNoEmpty.GetComponent<RectTransform>();
+                if (rect != null)
+                {
+                    float oldWidth = rect.sizeDelta.x;
+                    if (oldWidth < 220f)
+                    {
+                        float deltaW = 220f - oldWidth;
+                        rect.sizeDelta = new Vector2(220f, rect.sizeDelta.y);
+                        rect.anchoredPosition = new Vector2(rect.anchoredPosition.x + deltaW * rect.pivot.x, rect.anchoredPosition.y);
+                    }
+                    rect.localScale = Vector3.one;
+                }
+
+                if (slotInstance.txtNo != null && slotInstance.txtNo.fontSize > 0f)
+                {
+                    txtNoEmpty.fontSize = slotInstance.txtNo.fontSize;
+                }
+                txtNoEmpty.enableAutoSizing = false;
+                txtNoEmpty.enableWordWrapping = false;
+                txtNoEmpty.characterWidthAdjustment = 0f;
+                txtNoEmpty.overflowMode = TMPro.TextOverflowModes.Overflow;
+            }
+            catch { }
         }
 
         private static bool IsS1TransferSlot(int slotNo)
@@ -295,6 +337,7 @@ namespace PKCore.Patches
         }
 
         private const string STATS_OBJ_NAME = "PKCore_SlotStatsText";
+        private const string MAP_SHADOW_OBJ_NAME = "PKCore_MapTextShadow";
 
         private struct SaveSlotStats
         {
@@ -420,12 +463,13 @@ namespace PKCore.Patches
                 statsTmp.fontWeight = refTmp.fontWeight;
                 statsTmp.color = refTmp.color;
                 statsTmp.characterSpacing = refTmp.characterSpacing;
-                statsTmp.lineSpacing = 4f;
+                statsTmp.lineSpacing = 32f;
             }
             else
             {
                 statsTmp.fontSize = 26f;
                 statsTmp.color = Color.white;
+                statsTmp.lineSpacing = 32f;
             }
 
             statsTmp.alignment = TMPro.TextAlignmentOptions.TopRight;
@@ -436,9 +480,9 @@ namespace PKCore.Patches
                 statsRect.anchorMin = diffRect.anchorMin;
                 statsRect.anchorMax = diffRect.anchorMax;
                 statsRect.pivot = new Vector2(1f, 1f);
-                statsRect.sizeDelta = new Vector2(360f, 120f);
+                statsRect.sizeDelta = new Vector2(360f, 150f);
                 float rightEdgeX = diffRect.anchoredPosition.x + diffRect.sizeDelta.x * (1f - diffRect.pivot.x);
-                float topY = diffRect.anchoredPosition.y - 62f;
+                float topY = diffRect.anchoredPosition.y - 56f;
                 statsRect.anchoredPosition = new Vector2(rightEdgeX - 322f, topY);
             }
             else
@@ -446,7 +490,7 @@ namespace PKCore.Patches
                 statsRect.anchorMin = txtLvRect.anchorMin;
                 statsRect.anchorMax = txtLvRect.anchorMax;
                 statsRect.pivot = new Vector2(0f, 1f);
-                statsRect.sizeDelta = new Vector2(360f, 120f);
+                statsRect.sizeDelta = new Vector2(360f, 150f);
                 float lvRightX = txtLvRect.anchoredPosition.x + txtLvRect.sizeDelta.x * (1f - txtLvRect.pivot.x);
                 statsRect.anchoredPosition = new Vector2(lvRightX + 40f, txtLvRect.anchoredPosition.y - 10f);
             }
@@ -853,8 +897,9 @@ namespace PKCore.Patches
                     txtMapRect.pivot = new Vector2(1f, 0.5f);
                     float rightEdgeX = diffRect.anchoredPosition.x + diffRect.sizeDelta.x * (1f - diffRect.pivot.x);
                     float mapHeight = txtMapRect.sizeDelta.y > 0f ? txtMapRect.sizeDelta.y : 44f;
-                    txtMapRect.sizeDelta = new Vector2(296f, mapHeight);
-                    txtMapRect.anchoredPosition = new Vector2(rightEdgeX, diffRect.anchoredPosition.y - 178f);
+                    txtMapRect.sizeDelta = new Vector2(276f, mapHeight);
+                    txtMapRect.anchoredPosition = new Vector2(rightEdgeX - 4f, diffRect.anchoredPosition.y - 178f);
+                    txtMapRect.localScale = Vector3.one;
                     if (txtMapComp != null)
                     {
                         float maxFontSize = slotInstance.set?.txtLv != null
@@ -863,10 +908,12 @@ namespace PKCore.Patches
                         txtMapComp.alignment = TMPro.TextAlignmentOptions.MidlineRight;
                         txtMapComp.enableWordWrapping = false;
                         txtMapComp.enableAutoSizing = true;
+                        txtMapComp.characterWidthAdjustment = 0f;
+                        txtMapComp.lineSpacingAdjustment = 0f;
                         txtMapComp.fontSizeMax = maxFontSize;
-                        txtMapComp.fontSizeMin = 17f;
+                        txtMapComp.fontSizeMin = 12f;
                         txtMapComp.overflowMode = TMPro.TextOverflowModes.Ellipsis;
-                        ApplyLocationTextShadow(txtMapComp);
+                        UpdateLocationTextShadow(txtMapComp, txtMapRect);
                     }
                     txtMapRect.SetAsLastSibling();
                 }
@@ -945,24 +992,63 @@ namespace PKCore.Patches
             }
         }
 
-        private static void ApplyLocationTextShadow(TMPro.TextMeshProUGUI tmp)
+        private static void UpdateLocationTextShadow(TMPro.TextMeshProUGUI txtMapComp, RectTransform txtMapRect)
         {
-            if (tmp == null) return;
+            if (txtMapComp == null || txtMapRect == null || txtMapRect.parent == null) return;
             try
             {
-                tmp.outlineWidth = 0.16f;
-                tmp.outlineColor = new Color32(0, 0, 0, 220);
+                Transform parent = txtMapRect.parent;
+                Transform existing = parent.Find(MAP_SHADOW_OBJ_NAME);
+                TMPro.TextMeshProUGUI shadowTmp;
+                RectTransform shadowRect;
 
-                Material mat = tmp.fontMaterial;
-                if (mat != null)
+                if (existing != null)
                 {
-                    mat.EnableKeyword("UNDERLAY_ON");
-                    mat.SetColor("_UnderlayColor", new Color(0f, 0f, 0f, 0.95f));
-                    mat.SetFloat("_UnderlayOffsetX", 0.8f);
-                    mat.SetFloat("_UnderlayOffsetY", -0.8f);
-                    mat.SetFloat("_UnderlayDilate", 0.35f);
-                    mat.SetFloat("_UnderlaySoftness", 0.25f);
+                    shadowTmp = existing.GetComponent<TMPro.TextMeshProUGUI>();
+                    shadowRect = existing.GetComponent<RectTransform>();
                 }
+                else
+                {
+                    GameObject shadowObj = new GameObject(MAP_SHADOW_OBJ_NAME);
+                    shadowObj.layer = txtMapComp.gameObject.layer;
+                    shadowObj.transform.SetParent(parent, false);
+
+                    shadowRect = shadowObj.AddComponent<RectTransform>();
+                    shadowTmp = shadowObj.AddComponent<TMPro.TextMeshProUGUI>();
+                    shadowTmp.raycastTarget = false;
+                }
+
+                if (shadowTmp == null || shadowRect == null) return;
+
+                shadowRect.anchorMin = txtMapRect.anchorMin;
+                shadowRect.anchorMax = txtMapRect.anchorMax;
+                shadowRect.pivot = txtMapRect.pivot;
+                shadowRect.sizeDelta = txtMapRect.sizeDelta;
+                shadowRect.anchoredPosition = txtMapRect.anchoredPosition + new Vector2(2.5f, -2.5f);
+                shadowRect.localScale = Vector3.one;
+
+                shadowTmp.font = txtMapComp.font;
+                if (txtMapComp.fontSharedMaterial != null)
+                    shadowTmp.fontSharedMaterial = txtMapComp.fontSharedMaterial;
+                shadowTmp.fontSize = txtMapComp.fontSize;
+                shadowTmp.fontStyle = txtMapComp.fontStyle;
+                shadowTmp.fontWeight = txtMapComp.fontWeight;
+                shadowTmp.characterSpacing = txtMapComp.characterSpacing;
+                shadowTmp.alignment = txtMapComp.alignment;
+                shadowTmp.enableWordWrapping = txtMapComp.enableWordWrapping;
+                shadowTmp.enableAutoSizing = txtMapComp.enableAutoSizing;
+                shadowTmp.characterWidthAdjustment = 0f;
+                shadowTmp.lineSpacingAdjustment = 0f;
+                shadowTmp.fontSizeMax = txtMapComp.fontSizeMax;
+                shadowTmp.fontSizeMin = txtMapComp.fontSizeMin;
+                shadowTmp.overflowMode = txtMapComp.overflowMode;
+                shadowTmp.richText = txtMapComp.richText;
+                shadowTmp.color = new Color(0f, 0f, 0f, 0.95f);
+                shadowTmp.text = txtMapComp.text;
+                shadowTmp.gameObject.layer = txtMapComp.gameObject.layer;
+                shadowTmp.gameObject.SetActive(txtMapComp.gameObject.activeSelf && !string.IsNullOrEmpty(txtMapComp.text));
+
+                shadowRect.SetAsLastSibling();
             }
             catch { }
         }

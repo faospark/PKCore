@@ -542,6 +542,12 @@ public class Plugin : BasePlugin
                 Log.LogInfo("Patching S2BrightShieldEnhancementPatch...");
                 S2BrightShieldEnhancementPatch.Initialize(harmony);
             }
+
+            if (Config.EnableMedicineRuneDragonIncense.Value)
+            {
+                Log.LogInfo("Patching S2MedicineRuneDragonIncensePatch...");
+                S2MedicineRuneDragonIncensePatch.Initialize(harmony);
+            }
         }
 
         if (Config.EnhanceLowTierStatGrowth.Value)

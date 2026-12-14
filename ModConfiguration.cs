@@ -103,6 +103,7 @@ public sealed class ModConfiguration
     public ConfigEntry<bool> EnableCharacterRangeOverrides { get; private set; }
     public ConfigEntry<string> S2CharacterRangeOverrides { get; private set; }
     public ConfigEntry<bool> EnhanceBrightShieldRune { get; private set; }
+    public ConfigEntry<bool> EnableMedicineRuneDragonIncense { get; private set; }
     public ConfigEntry<bool> EnhanceLowTierStatGrowth { get; private set; }
     public ConfigEntry<bool> EnhanceFemaleCombatants { get; private set; }
     public ConfigEntry<bool> UnlockHeroRuneSpells { get; private set; }
@@ -646,6 +647,13 @@ public sealed class ModConfiguration
             "EnhanceBrightShieldRune",
             true,
             "Enhances the Suikoden 2 Bright Shield Rune: promotes Riou's Bright Shield affinity to Rank A (+40%), Great Blessing also applies Clay Guardian (1.5x DEF), Shining Light doubles base damage and adds 2x your current recruit count, and Battle Oath also has a 50% chance to apply Awakened (Magic Boost) alongside Anger."
+        );
+
+        EnableMedicineRuneDragonIncense = _config.Bind(
+            "06 Battle & Combat",
+            "EnableMedicineRuneDragonIncense",
+            true,
+            "Allows the Medicine Rune in Suikoden 2 to automatically trigger an equipped Dragon Incense / Dragon Censer (prioritized over Mega Medicine and Medicine) without consuming it."
         );
 
         EnhanceFemaleCombatants = _config.Bind(

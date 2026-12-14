@@ -94,10 +94,18 @@ namespace PKCore.Patches
                             {
                                 newImage.sprite = originalImage.sprite;
                             }
-                            newImage.color = isSuikoden1 
-                                ? new Color(0.1f, 0.1f, 0.3f, 1f)  // Dark blue
-                                : new Color(0.3f, 0.15f, 0.05f, 1f); // Dark brown
+                            UISaveLoadSlot slotComp = __instance.GetComponent<UISaveLoadSlot>() ?? __instance.GetComponentInParent<UISaveLoadSlot>();
+                            newImage.color = GetHeaderColor(isSuikoden1, IsAutoSaveSlot(slotComp, -1, null));
                             newImage.raycastTarget = false;
+                        }
+                        else
+                        {
+                            Image existingImage = set01.Find("Img_Line_No_Custom")?.GetComponent<Image>();
+                            if (existingImage != null)
+                            {
+                                UISaveLoadSlot slotComp = __instance.GetComponent<UISaveLoadSlot>() ?? __instance.GetComponentInParent<UISaveLoadSlot>();
+                                existingImage.color = GetHeaderColor(isSuikoden1, IsAutoSaveSlot(slotComp, -1, null));
+                            }
                         }
                     }
                 }
@@ -307,6 +315,98 @@ namespace PKCore.Patches
             {
                 Plugin.Log.LogError($"[SaveWindowPatch] Failed to load {textureName}");
             }
+        }
+
+        [HarmonyPatch(typeof(UISaveLoadSlot), nameof(UISaveLoadSlot.UpdateItem))]
+        [HarmonyPostfix]
+        public static void UISaveLoadSlot_UpdateItem_Postfix(UISaveLoadSlot __instance, int index, SaveDataSlotInfo info)
+        {
+            if (__instance == null || !Plugin.Config.EnableCustomTextures.Value || !Plugin.Config.ClassicSaveWindow.Value)
+                return;
+
+            UpdateSlotHeaderColor(__instance, index, info);
+        }
+
+        [HarmonyPatch(typeof(UISaveLoadBase), nameof(UISaveLoadBase.OnUpdateItem))]
+        [HarmonyPostfix]
+        public static void UISaveLoadBase_OnUpdateItem_Postfix(UISaveLoadBase __instance, int itemCount, SaveDataSlotInfo info, GameObject obj)
+        {
+            if (obj == null || !Plugin.Config.EnableCustomTextures.Value || !Plugin.Config.ClassicSaveWindow.Value)
+                return;
+
+            UISaveLoadSlot slot = obj.GetComponent<UISaveLoadSlot>();
+            if (slot != null)
+            {
+                UpdateSlotHeaderColor(slot, itemCount, info);
+            }
+        }
+
+        private static bool IsAutoSaveSlot(UISaveLoadSlot slot, int index, SaveDataSlotInfo info)
+        {
+            if (index == 0)
+                return true;
+
+            if (info != null && (info.isAutoData || info.index == 0))
+                return true;
+
+            if (slot != null)
+            {
+                if (slot.objAuto != null && slot.objAuto.activeSelf)
+                    return true;
+                if (slot.imageAuto != null && slot.imageAuto.activeSelf)
+                    return true;
+
+                string noText = slot.txtNo != null ? slot.txtNo.text : null;
+                if (!string.IsNullOrEmpty(noText))
+                {
+                    string trimmed = noText.Trim();
+                    if (trimmed == "No.0" || trimmed == "0")
+                        return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static Color GetHeaderColor(bool isSuikoden1, bool isAutoSave)
+        {
+            if (isSuikoden1)
+            {
+                return isAutoSave
+                    ? new Color(0.22f, 0.28f, 0.58f, 1f)  // Lighter blue for S1 Auto Save
+                    : new Color(0.1f, 0.1f, 0.3f, 1f);    // Dark blue for S1 Normal
+            }
+
+            return isAutoSave
+                ? new Color(0.54f, 0.30f, 0.12f, 1f)      // Lighter warm brown for S2 Auto Save
+                : new Color(0.3f, 0.15f, 0.05f, 1f);      // Dark brown for S2 Normal
+        }
+
+        private static void UpdateSlotHeaderColor(UISaveLoadSlot slot, int index, SaveDataSlotInfo info)
+        {
+            try
+            {
+                if (slot == null) return;
+
+                Transform customLine = slot.transform.Find("Set01/Img_Line_No_Custom");
+                if (customLine == null && slot.objSet01 != null)
+                    customLine = slot.objSet01.transform.Find("Img_Line_No_Custom");
+                if (customLine == null)
+                    customLine = slot.transform.Find("Img_Line_No_Custom");
+                if (customLine == null) return;
+
+                Image img = customLine.GetComponent<Image>();
+                if (img == null) return;
+
+                string sceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+                bool isSuikoden1 = GameDetection.IsGSD1()
+                    || sceneName.Contains("GSD1", System.StringComparison.OrdinalIgnoreCase)
+                    || slot.gameObject.name.Contains("SaveLoad1")
+                    || (UISaveLoad1.Inst != null && UISaveLoad2.Inst == null);
+
+                img.color = GetHeaderColor(isSuikoden1, IsAutoSaveSlot(slot, index, info));
+            }
+            catch { }
         }
 
         private static Sprite s_cachedClassicMapS1 = null;
