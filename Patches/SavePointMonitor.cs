@@ -54,34 +54,62 @@ public class SavePointSpriteMonitor : MonoBehaviour
             // Disable glow effect if configured
             if (Plugin.Config.DisableSavePointGlow.Value)
             {
-                // Navigate up to find the save point root, then find Glow_add
-                Transform current = transform;
-                while (current != null && !current.name.Contains("savePoint"))
+                if (ApplyGlowState(transform, true) && !hasLoggedGlowDisable)
                 {
-                    current = current.parent;
-                }
-                
-                if (current != null)
-                {
-                    // Look for Glow_add in children
-                    Transform glowTransform = current.Find("Fire_add/Glow_add");
-                    if (glowTransform == null)
-                    {
-                        // Try alternate path
-                        glowTransform = current.Find("Particle_add/Glow_add");
-                    }
-                    
-                    if (glowTransform != null)
-                    {
-                        glowTransform.gameObject.SetActive(false);
-                        if (!hasLoggedGlowDisable)
-                        {
-                            Plugin.Log.LogInfo("[SavePoint] ✓ Disabled save point glow effect");
-                            hasLoggedGlowDisable = true;
-                        }
-                    }
+                    Plugin.Log.LogInfo("[SavePoint] ✓ Disabled save point glow effect");
+                    hasLoggedGlowDisable = true;
                 }
             }
+        }
+    }
+
+    private static bool ApplyGlowState(Transform origin, bool disableGlow)
+    {
+        if (origin == null)
+            return false;
+
+        // Navigate up to find the save point root, then find Glow_add
+        Transform current = origin;
+        while (current != null && !current.name.Contains("savePoint"))
+        {
+            current = current.parent;
+        }
+
+        if (current == null)
+            return false;
+
+        Transform glowTransform = current.Find("Fire_add/Glow_add") ?? current.Find("Particle_add/Glow_add");
+        if (glowTransform == null)
+            return false;
+
+        bool targetActive = !disableGlow;
+        if (glowTransform.gameObject.activeSelf != targetActive)
+            glowTransform.gameObject.SetActive(targetActive);
+
+        return true;
+    }
+
+    /// <summary>
+    /// Immediately applies the current DisableSavePointGlow setting to all save points in the current scene.
+    /// </summary>
+    public static void ApplyGlowLive()
+    {
+        try
+        {
+            bool disableGlow = Plugin.Config.DisableSavePointGlow.Value;
+            var monitors = Object.FindObjectsOfType<SavePointSpriteMonitor>(true);
+            if (monitors != null)
+            {
+                for (int i = 0; i < monitors.Length; i++)
+                {
+                    if (monitors[i] != null)
+                        ApplyGlowState(monitors[i].transform, disableGlow);
+                }
+            }
+        }
+        catch (System.Exception ex)
+        {
+            Plugin.Log.LogWarning($"[SavePoint Monitor] Failed to apply live glow toggle: {ex.Message}");
         }
     }
     

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -18,9 +19,15 @@ public class ResolutionPatch
     private const int UILayerMask = 1 << 5; // Unity built-in "UI" layer
     private const string BlitCameraName = "PKCore_WorldBlitCamera";
 
+    public const int MinScalePercent = 50;
+    public const int MaxScalePercent = 200;
+    public const int ScaleStepPercent = 5;
+    public static int ScaleOptionCount => ((MaxScalePercent - MinScalePercent) / ScaleStepPercent) + 1;
+
     private static bool _enabled = false;
     private static float _resolutionScale = 1.0f;
     private static bool _loggedFirstRedirect = false;
+    private static string _lastCameraDumpSignature = null;
 
     private static RenderTexture _worldRT;
     private static int _worldRtWidth;
@@ -28,8 +35,69 @@ public class ResolutionPatch
 
     private static Camera _blitCamera;
     private static CommandBuffer _blitCmd;
+    private static readonly Dictionary<int, bool> _savedUiCameraHdr = new();
 
     public static bool IsEnabled => _enabled;
+
+    public static int GetCurrentScaleIndex()
+    {
+        float current = Plugin.Config?.ResolutionScale?.Value ?? _resolutionScale;
+        int percent = Mathf.RoundToInt(Mathf.Clamp(current, MinScalePercent / 100f, MaxScalePercent / 100f) * 100f);
+        int snapped = MinScalePercent + Mathf.RoundToInt((percent - MinScalePercent) / (float)ScaleStepPercent) * ScaleStepPercent;
+        snapped = Mathf.Clamp(snapped, MinScalePercent, MaxScalePercent);
+        return (snapped - MinScalePercent) / ScaleStepPercent;
+    }
+
+    public static string GetScaleDisplayName(int index)
+    {
+        int clamped = Mathf.Clamp(index, 0, ScaleOptionCount - 1);
+        int percent = MinScalePercent + clamped * ScaleStepPercent;
+        return $"{percent}%";
+    }
+
+    public static void ApplyScaleByIndex(int index)
+    {
+        int clamped = Mathf.Clamp(index, 0, ScaleOptionCount - 1);
+        int percent = MinScalePercent + clamped * ScaleStepPercent;
+        ApplyScale(percent / 100f, saveConfig: true);
+    }
+
+    public static void ApplyScale(float scale, bool saveConfig = true)
+    {
+        float clamped = Mathf.Clamp(scale, MinScalePercent / 100f, MaxScalePercent / 100f);
+        clamped = Mathf.Round(clamped * 100f) / 100f;
+
+        _resolutionScale = clamped;
+        _enabled = !Mathf.Approximately(_resolutionScale, 1.0f);
+
+        if (Plugin.Config?.ResolutionScale != null)
+        {
+            Plugin.Config.ResolutionScale.Value = _resolutionScale;
+            if (saveConfig)
+            {
+                try
+                {
+                    Plugin.Config.ResolutionScale.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[ResolutionScale] Failed to save config: {ex.Message}");
+                }
+            }
+        }
+
+        if (!_enabled)
+        {
+            ReleaseWorldRenderTexture();
+            if (_blitCamera != null && _blitCamera.enabled)
+                _blitCamera.enabled = false;
+            Plugin.Log.LogInfo("[ResolutionScale] Disabled (100% native resolution).");
+            return;
+        }
+
+        EnsureBlitCamera();
+        Plugin.Log.LogInfo($"[ResolutionScale] Updated world render scale to {Mathf.RoundToInt(_resolutionScale * 100f)}% ({_resolutionScale:F2}x).");
+    }
 
     public static void Initialize()
     {
@@ -87,6 +155,18 @@ public class ResolutionPatch
                 if (_worldRT != null && cam.targetTexture == _worldRT)
                     cam.targetTexture = null;
 
+                // In GSD1 and Main (Launcher), UICamera has allowHDR=true with clearFlags=Depth and no PostProcessLayer.
+                // Because _blitCamera writes to the SDR backbuffer, an HDR UICamera causes Unity to allocate a blank
+                // temporary HDR RenderTexture and resolve it over the backbuffer, wiping out the blitted world to black.
+                // Disabling HDR on UI cameras (matching GSD2's UICamera) renders UI directly over the backbuffer.
+                if (cam.allowHDR)
+                {
+                    int id = cam.GetInstanceID();
+                    if (!_savedUiCameraHdr.ContainsKey(id))
+                        _savedUiCameraHdr[id] = true;
+                    cam.allowHDR = false;
+                }
+
                 hasUiCamera = true;
                 if (cam.depth < minUiDepth)
                     minUiDepth = cam.depth;
@@ -142,6 +222,55 @@ public class ResolutionPatch
             _blitCamera.depth = blitDepth;
             if (!_blitCamera.enabled)
                 _blitCamera.enabled = true;
+        }
+
+        if (Plugin.Config.DetailedLogs.Value)
+            LogCameraSnapshotIfChanged(cameras);
+    }
+
+    private static void LogCameraSnapshotIfChanged(Camera[] cameras)
+    {
+        try
+        {
+            string sceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+            var sbSig = new System.Text.StringBuilder(128);
+            sbSig.Append(sceneName).Append('|');
+            for (int i = 0; i < cameras.Length; i++)
+            {
+                var c = cameras[i];
+                if (c == null || !c.enabled || !c.gameObject.activeInHierarchy)
+                    continue;
+                sbSig.Append(c.GetInstanceID()).Append(':').Append(c.depth).Append(':').Append(c.cullingMask).Append(';');
+            }
+
+            string sig = sbSig.ToString();
+            if (sig == _lastCameraDumpSignature)
+                return;
+            _lastCameraDumpSignature = sig;
+
+            Plugin.Log.LogInfo($"[ResolutionScale][Diag] Scene='{sceneName}' RT={(_worldRT != null ? $"{_worldRtWidth}x{_worldRtHeight} ({_worldRT.format}, created={_worldRT.IsCreated()})" : "null")} BlitCam={(_blitCamera != null ? $"enabled={_blitCamera.enabled}, depth={_blitCamera.depth}" : "null")}");
+            for (int i = 0; i < cameras.Length; i++)
+            {
+                var c = cameras[i];
+                if (c == null || !c.enabled || !c.gameObject.activeInHierarchy)
+                    continue;
+
+                string role = c == _blitCamera ? "BLIT" : (IsUiCamera(c) ? "UI" : (IsWorldCamera(c) ? "WORLD" : "IGNORED"));
+                string rtDesc = c.targetTexture == null
+                    ? "null"
+                    : (c.targetTexture == _worldRT ? "WorldScaleRT" : $"{c.targetTexture.name}({c.targetTexture.width}x{c.targetTexture.height})");
+
+                var ppl = c.GetComponent<UnityEngine.Rendering.PostProcessing.PostProcessLayer>();
+                string pplDesc = ppl != null ? $"PPL(en={ppl.enabled})" : "noPPL";
+                var cpe = c.GetComponent<CustomPostEffect>();
+                string cpeDesc = cpe != null ? $"CPE(en={cpe.enabled})" : "";
+
+                Plugin.Log.LogInfo($"[ResolutionScale][Diag]   [{role}] '{c.name}' depth={c.depth} mask=0x{c.cullingMask:X} clear={c.clearFlags} rt={rtDesc} hdr={c.allowHDR} msaa={c.allowMSAA} path={c.actualRenderingPath} ortho={c.orthographic} {pplDesc} {cpeDesc}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogWarning($"[ResolutionScale][Diag] Snapshot failed: {ex.Message}");
         }
     }
 
@@ -232,10 +361,17 @@ public class ResolutionPatch
             for (int i = 0; i < cameras.Length; i++)
             {
                 var cam = cameras[i];
-                if (cam != null && cam.targetTexture == _worldRT)
+                if (cam == null)
+                    continue;
+
+                if (cam.targetTexture == _worldRT)
                     cam.targetTexture = null;
+
+                if (_savedUiCameraHdr.TryGetValue(cam.GetInstanceID(), out bool origHdr))
+                    cam.allowHDR = origHdr;
             }
         }
+        _savedUiCameraHdr.Clear();
 
         if (RenderTexture.active == _worldRT)
             RenderTexture.active = null;

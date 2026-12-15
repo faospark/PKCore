@@ -29,6 +29,9 @@ public static class DisableCustomPostEffectPatch
     [HarmonyPrefix]
     public static bool OnRenderImage_Prefix(CustomPostEffect __instance)
     {
+        if (Plugin.Config == null || !Plugin.Config.ColoredIntroAndFlashbacks.Value)
+            return true;
+
         if (__instance == null || __instance.material == null)
             return true;
 

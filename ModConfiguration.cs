@@ -51,6 +51,7 @@ public sealed class ModConfiguration
     public ConfigEntry<bool> ClassicDefaultWindow { get; private set; }
     public ConfigEntry<bool> ShowSaveSlotPartyPortraits { get; private set; }
     public ConfigEntry<bool> ShowSaveSlotScreenshots { get; private set; }
+    public ConfigEntry<bool> ShowStatsMenuUniteInfo { get; private set; }
     public ConfigEntry<string> MercFortFence { get; private set; }
     public ConfigEntry<bool> ColoredIntroAndFlashbacks { get; private set; }
 
@@ -120,6 +121,7 @@ public sealed class ModConfiguration
     // World Map Settings
     public ConfigEntry<bool> DisableWorldMapClouds { get; private set; }
     public ConfigEntry<bool> DisableWorldMapSunrays { get; private set; }
+    public ConfigEntry<bool> DisableLUT { get; private set; }
 
     // Suikoden 1 UI Settings
     public ConfigEntry<bool> S1ScaledDownWorldMap { get; private set; }
@@ -248,6 +250,13 @@ public sealed class ModConfiguration
             "Displays Suikoden II Templeton World Map area thumbnails inside each save slot in the Save/Load window based on the save's location."
         );
 
+        ShowStatsMenuUniteInfo = _config.Bind(
+            "02 User Interface",
+            "ShowStatsMenuUniteInfo",
+            true,
+            "Displays a native-styled Unite panel below the party list on the Stats menu (Suikoden I & II) listing the selected character's Unite attacks and combatants using built-in game text."
+        );
+
         DisablePortraitDialogMask = _config.Bind(
             "02 User Interface",
             "DisablePortraitDialogMask",
@@ -339,6 +348,13 @@ public sealed class ModConfiguration
             "DisableWorldMapSunrays",
             true,
             "Disable sunray glow effects on the world map for Suikoden 1 and 2. Set to false to keep the original sunray glow effects."
+        );
+
+        DisableLUT = _config.Bind(
+            "03 General",
+            "DisableLUT",
+            false,
+            "Disable Unity Post-Processing Color Grading (LUT / tone-mapping) in Suikoden 1 and 2 for raw, ungraded colors. Set to false to keep the original LUT."
         );
         
         BetterLauncherBGM = _config.Bind(

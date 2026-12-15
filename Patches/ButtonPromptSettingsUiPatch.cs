@@ -71,6 +71,144 @@ public class ButtonPromptSettingsUiPatch
         },
         new CustomRowDefinition
         {
+            ObjectName = "PKCore_SavePointGlowItem",
+            TitleKey = "SavePointGlow",
+            TitleFallback = "Save Point Glow",
+            DescriptionKey = "SavePointGlow.Description",
+            DescriptionFallback = "Toggles the glow effect on save point orbs on or off.",
+            GetCurrentIndex = () => Plugin.Config.DisableSavePointGlow.Value ? 0 : 1,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool glowEnabled = idx == 1;
+                Plugin.Config.DisableSavePointGlow.Value = !glowEnabled;
+                try
+                {
+                    Plugin.Config.DisableSavePointGlow.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[SavePointGlow] Failed to save config: {ex.Message}");
+                }
+                SavePointSpriteMonitor.ApplyGlowLive();
+                Plugin.Log.LogInfo($"[SavePointGlow] Switched to: {(glowEnabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_WorldMapCloudsItem",
+            TitleKey = "WorldMapClouds",
+            TitleFallback = "World Map Clouds",
+            DescriptionKey = "WorldMapClouds.Description",
+            DescriptionFallback = "Toggles cloud effects on the world map on or off.",
+            GetCurrentIndex = () => Plugin.Config.DisableWorldMapClouds.Value ? 0 : 1,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool cloudsEnabled = idx == 1;
+                Plugin.Config.DisableWorldMapClouds.Value = !cloudsEnabled;
+                try
+                {
+                    Plugin.Config.DisableWorldMapClouds.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[WorldMapClouds] Failed to save config: {ex.Message}");
+                }
+                WorldMapEffectsPatch.ApplyLive();
+                Plugin.Log.LogInfo($"[WorldMapClouds] Switched to: {(cloudsEnabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_WorldMapSunraysItem",
+            TitleKey = "WorldMapSunrays",
+            TitleFallback = "World Map Sunrays",
+            DescriptionKey = "WorldMapSunrays.Description",
+            DescriptionFallback = "Toggles sunray glow effects on the world map on or off.",
+            GetCurrentIndex = () => Plugin.Config.DisableWorldMapSunrays.Value ? 0 : 1,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool sunraysEnabled = idx == 1;
+                Plugin.Config.DisableWorldMapSunrays.Value = !sunraysEnabled;
+                try
+                {
+                    Plugin.Config.DisableWorldMapSunrays.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[WorldMapSunrays] Failed to save config: {ex.Message}");
+                }
+                WorldMapEffectsPatch.ApplyLive();
+                Plugin.Log.LogInfo($"[WorldMapSunrays] Switched to: {(sunraysEnabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_ColoredIntroAndFlashbacksItem",
+            TitleKey = "ColoredIntroAndFlashbacks",
+            TitleFallback = "Colored Intro & Flashbacks",
+            DescriptionKey = "ColoredIntroAndFlashbacks.Description",
+            DescriptionFallback = "Restores full color to sepia and monotone intro and flashback scenes.",
+            GetCurrentIndex = () => Plugin.Config.ColoredIntroAndFlashbacks.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.ColoredIntroAndFlashbacks.Value = enabled;
+                try
+                {
+                    Plugin.Config.ColoredIntroAndFlashbacks.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[ColoredIntroAndFlashbacks] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[ColoredIntroAndFlashbacks] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_ColorGradingLutItem",
+            TitleKey = "ColorGradingLut",
+            TitleFallback = "Color Grading (LUT)",
+            DescriptionKey = "ColorGradingLut.Description",
+            DescriptionFallback = "Toggles color grading (LUT), which mainly affects world map grass and structures in both games.",
+            GetCurrentIndex = () => Plugin.Config.DisableLUT.Value ? 0 : 1,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool lutEnabled = idx == 1;
+                Plugin.Config.DisableLUT.Value = !lutEnabled;
+                try
+                {
+                    Plugin.Config.DisableLUT.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[ColorGradingLut] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[ColorGradingLut] Switched to: {(lutEnabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
             ObjectName = "PKCore_LiveMiniMapItem",
             TitleKey = "LiveMinimap",
             TitleFallback = "Live Minimap",
@@ -95,6 +233,153 @@ public class ButtonPromptSettingsUiPatch
                 }
                 Plugin.Log.LogInfo($"[LiveMiniMap] Switched to: {(enabled ? "On" : "Off")}");
             }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_ResolutionScaleItem",
+            TitleKey = "ResolutionScale",
+            TitleFallback = "Resolution Scale",
+            DescriptionKey = "ResolutionScale.Description",
+            DescriptionFallback = "Adjusts world render resolution scale (50% to 200% in 5% steps) while keeping UI at native resolution.",
+            GetCurrentIndex = ResolutionPatch.GetCurrentScaleIndex,
+            GetOptionCount = () => ResolutionPatch.ScaleOptionCount,
+            GetDisplayName = ResolutionPatch.GetScaleDisplayName,
+            ApplyByIndex = ResolutionPatch.ApplyScaleByIndex
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_StatsUniteBoxItem",
+            TitleKey = "StatsUniteBox",
+            TitleFallback = "Stats Unite Box",
+            DescriptionKey = "StatsUniteBox.Description",
+            DescriptionFallback = "Shows or hides the Unite attacks info box on the Stats menu.",
+            GetCurrentIndex = () => Plugin.Config.ShowStatsMenuUniteInfo.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.ShowStatsMenuUniteInfo.Value = enabled;
+                try
+                {
+                    Plugin.Config.ShowStatsMenuUniteInfo.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[StatsUniteBox] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[StatsUniteBox] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_BattleUITipsItem",
+            TitleKey = "BattleUITips",
+            TitleFallback = "Battle UI Tips",
+            DescriptionKey = "BattleUITips.Description",
+            DescriptionFallback = "Shows or hides the control button tips bar during battles.",
+            GetCurrentIndex = () => Plugin.Config.DisableUITips.Value ? 0 : 1,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool tipsEnabled = idx == 1;
+                Plugin.Config.DisableUITips.Value = !tipsEnabled;
+                try
+                {
+                    Plugin.Config.DisableUITips.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[BattleUITips] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[BattleUITips] Switched to: {(tipsEnabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_BattleCameraZoomItem",
+            TitleKey = "BattleCameraZoom",
+            TitleFallback = "Battle Camera Zoom",
+            DescriptionKey = "BattleCameraZoom.Description",
+            DescriptionFallback = "Zooms out the battle camera for a wider view of the battlefield in both games.",
+            GetCurrentIndex = () => Plugin.Config.EnableBattleCameraZoom.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.EnableBattleCameraZoom.Value = enabled;
+                try
+                {
+                    Plugin.Config.EnableBattleCameraZoom.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[BattleCameraZoom] Failed to save config: {ex.Message}");
+                }
+
+                if (GameDetection.IsGSD1() && BattleCameraZoomPatch.IsInBattleS1())
+                {
+                    if (enabled)
+                        BattleCameraZoomPatch.ApplyS1CameraZoom(updateTransformImmediately: true, logChange: true);
+                    else
+                        BattleCameraZoomPatch.RestoreS1VanillaCameraDefaults();
+                }
+                else if (GameDetection.IsGSD2() && BattleCameraZoomPatch.IsInBattleS2())
+                {
+                    if (!enabled)
+                        BattleCameraZoomPatch.RestoreS2VanillaCameraDefaults();
+                }
+
+                Plugin.Log.LogInfo($"[BattleCameraZoom] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_ScaledDownMenuItem",
+            TitleKey = "ScaledDownMenu",
+            TitleFallback = "Scaled-Down Menu",
+            DescriptionKey = "ScaledDownMenu.Description",
+            DescriptionFallback = "Scales down in-game menus to a more compact layout. Takes effect when reopening menus.",
+            GetCurrentIndex = () =>
+                Plugin.Config.ScaledDownMenu.Value?.Equals("true", StringComparison.OrdinalIgnoreCase) == true ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.ScaledDownMenu.Value = enabled ? "true" : "false";
+                try
+                {
+                    Plugin.Config.ScaledDownMenu.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[ScaledDownMenu] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[ScaledDownMenu] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_BattlePositionItem",
+            TitleKey = "BattlePosition",
+            TitleFallback = "Battle Position",
+            DescriptionKey = "BattlePosition.Description",
+            DescriptionFallback = "Adjusts party formation spacing in battles for both games. Takes effect in the next battle.",
+            GetCurrentIndex = BattlePositionPatch.GetCurrentPresetIndex,
+            GetOptionCount = () => BattlePositionPatch.PresetCount,
+            GetDisplayName = BattlePositionPatch.GetPresetDisplayName,
+            ApplyByIndex = BattlePositionPatch.ApplyPresetByIndex
         }
     };
 

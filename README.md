@@ -21,6 +21,7 @@ Toggleable Options (Change them via "{gameroot}\BepInEx\config\faospark.pkcore.c
 - Upscaled Smooth Sprites AKA Project Kyaro Sprites (can be toggled off)
 - Disable Sprite Post-Processing (Prevents white outlines and sprite seams)
 - Save Slot Party Member Portraits with Disk Thumbnail Caching (Suikoden I & II) [Updated]
+- Stats Menu Unite Attack Info Box (Lists each character's Unite attacks & combatants using built-in game text, highlighting active party partners) (Suikoden I & II) [New]
 - Show Battle Party Max HP (Suikoden I & II) [New]
 - Show Enemy Level & HP in Battle (Suikoden I & II) [New]
 - Battle Camera FOV / Zoom-Out (Suikoden I & II) [New]

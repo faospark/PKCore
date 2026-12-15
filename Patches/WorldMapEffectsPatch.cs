@@ -25,8 +25,8 @@ public static class WorldMapEffectsPatch
         if (_isProcessing)
             return;
             
-        // Early exit: logic only runs when activating and config is enabled
-        if (!value || !Plugin.Config.DisableWorldMapClouds.Value)
+        // Early exit: logic only runs when activating and at least one world map effect disable option is enabled
+        if (!value || (!Plugin.Config.DisableWorldMapClouds.Value && !Plugin.Config.DisableWorldMapSunrays.Value))
             return;
 
         try
@@ -84,6 +84,53 @@ public static class WorldMapEffectsPatch
                      }
                  }
             }
+        }
+        finally
+        {
+            _isProcessing = false;
+        }
+    }
+
+    /// <summary>
+    /// Immediately applies the current DisableWorldMapClouds and DisableWorldMapSunrays settings
+    /// to any loaded world map cloud/sunray objects in the active scene.
+    /// </summary>
+    public static void ApplyLive()
+    {
+        if (_isProcessing)
+            return;
+
+        try
+        {
+            _isProcessing = true;
+            bool cloudsActive = !Plugin.Config.DisableWorldMapClouds.Value;
+            bool sunraysActive = !Plugin.Config.DisableWorldMapSunrays.Value;
+
+            Transform[] allTransforms = UnityEngine.Object.FindObjectsOfType<Transform>(true);
+            if (allTransforms == null)
+                return;
+
+            for (int i = 0; i < allTransforms.Length; i++)
+            {
+                Transform t = allTransforms[i];
+                if (t == null || t.gameObject == null)
+                    continue;
+
+                if (t.name == "sm_wk_cloud")
+                {
+                    if (t.gameObject.activeSelf != cloudsActive)
+                        t.gameObject.SetActive(cloudsActive);
+                }
+                else if (t.name == "eff_world_sunLight")
+                {
+                    if (t.gameObject.activeSelf != sunraysActive)
+                        t.gameObject.SetActive(sunraysActive);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogWarning($"[WorldMapEffects] Failed to apply live toggle: {ex.Message}");
         }
         finally
         {

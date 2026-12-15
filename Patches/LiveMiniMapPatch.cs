@@ -638,10 +638,36 @@ public static class LiveMiniMapPatch
             if (_activePanel == null || _activePanel.Pointer == IntPtr.Zero || !_activePanel.IsMinimapEnableMap())
                 return true;
 
-            Plugin.Config.ShowLiveMiniMap.Value = !Plugin.Config.ShowLiveMiniMap.Value;
+            bool show = !Plugin.Config.ShowLiveMiniMap.Value;
+            Plugin.Config.ShowLiveMiniMap.Value = show;
+            PlayToggleSound(show);
             _suppressBuzzerFrame = Time.frameCount;
             __result = false;
             return false;
+        }
+
+        private static void PlayToggleSound(bool show)
+        {
+            try
+            {
+                if (GameDetection.IsGSD2())
+                {
+                    // Exact OG S2 town map open (0x509 in MACHICON.MachiMain state 0x82)
+                    // and close (0x504 in MACHICON.MachiMain state 0x85) sound effects.
+                    GSD2::OldSrcBase.SD_call(show ? 0x509 : 0x504, null);
+                }
+                else if (GameDetection.IsGSD1())
+                {
+                    // Exact OG S1 town map open (0x501 in WindowManager.OpenHeaderUI via Village_c.MiniMap)
+                    // and close (0x504 in Village_c.MiniMap) sound effects.
+                    GSD1::P_sound_c.Qsd_call(show ? 0x501 : 0x504, false);
+                }
+            }
+            catch (Exception ex)
+            {
+                if (Plugin.Config.DetailedLogs.Value)
+                    Plugin.Log.LogWarning($"[LiveMiniMap] Failed to play toggle SE: {ex.Message}");
+            }
         }
 
         [HarmonyPatch(typeof(SoundManager), nameof(SoundManager.PlaySE), new[] { typeof(string), typeof(int), typeof(float), typeof(bool) })]

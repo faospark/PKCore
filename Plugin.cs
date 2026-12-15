@@ -90,6 +90,7 @@ public class Plugin : BasePlugin
     {
         Patches.S2CookOffScorePatch.Update();
         Patches.LiveMiniMapPatch.Update();
+        Patches.StatsMenuUnitePatch.Update();
         AssetLoader.Update();
     }
 
@@ -215,13 +216,10 @@ public class Plugin : BasePlugin
             // This handles Dragon, Cow, and Suikozu monitor attachment
         }
 
-        // Resolution patch
-        if (Config.ResolutionScale.Value != 1.0f)
-        {
-            Log.LogInfo($"Patching ResolutionPatch (scale: {Config.ResolutionScale.Value})...");
-            harmony.PatchAll(typeof(ResolutionPatch));
-            ResolutionPatch.Initialize();
-        }
+        // Resolution patch (always patched so Resolution Scale can be adjusted live from Settings)
+        Log.LogInfo($"Patching ResolutionPatch (scale: {Config.ResolutionScale.Value:F2}x)...");
+        harmony.PatchAll(typeof(ResolutionPatch));
+        ResolutionPatch.Initialize();
 
         // Sync Settings UI with PKCore borderless window override
         if (Config.EnableBorderlessWindow.Value)
@@ -230,12 +228,9 @@ public class Plugin : BasePlugin
             harmony.PatchAll(typeof(Patches.DisplaySettingsUiPatch));
         }
 
-        // World Map Effects patch
-        if (Config.DisableWorldMapClouds.Value)
-        {
-            Log.LogInfo("Patching WorldMapEffectsPatch...");
-            harmony.PatchAll(typeof(WorldMapEffectsPatch));
-        }
+        // World Map Effects patch (always patched so in-game Settings toggles take effect live)
+        Log.LogInfo("Patching WorldMapEffectsPatch...");
+        harmony.PatchAll(typeof(WorldMapEffectsPatch));
 
         // Sprite Post-Processing patch
         if (Config.DisableSpritePostProcessing.Value)
@@ -275,12 +270,13 @@ public class Plugin : BasePlugin
             AnimatedTexturePatch.Initialize();
         }
 
-        // Disable CustomPostEffect for colored intro/flashbacks (Suikoden 2)
-        if (Config.ColoredIntroAndFlashbacks.Value)
-        {
-            Log.LogInfo("Patching ColoredIntroAndFlashbacksPatch...");
-            DisableCustomPostEffectPatch.Initialize(harmony);
-        }
+        // Disable CustomPostEffect for colored intro/flashbacks (always patched so in-game Settings toggle takes effect live)
+        Log.LogInfo("Patching ColoredIntroAndFlashbacksPatch...");
+        DisableCustomPostEffectPatch.Initialize(harmony);
+
+        // Disable Color Grading / LUT patch (always patched so in-game Settings toggle takes effect live)
+        Log.LogInfo("Patching DisableLutPatch...");
+        harmony.PatchAll(typeof(DisableLutPatch));
 
         // Suikoden 2 Custom Object Insertion
         if (Config.EnableS2CustomObjectInsertion.Value)
@@ -327,6 +323,10 @@ public class Plugin : BasePlugin
             Log.LogInfo("Patching DisableUITipsPatch...");
             DisableUITipsPatch.Initialize(harmony);
         }
+
+        // Stats Menu Unite Info Box (Suikoden I & II) - always patched so in-game Settings toggle takes effect live
+        Log.LogInfo("Patching StatsMenuUnitePatch...");
+        StatsMenuUnitePatch.Initialize(harmony);
 
         // Language selection detection patch (TitlePanel)
         Log.LogInfo("Patching LanguageSelectionPatch...");
