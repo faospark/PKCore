@@ -212,6 +212,54 @@ public static class BattlePositionPatch
                 }
 
                 // Suikoden 1 uses 1-based slots (1..6) in g1_sample_player_position (stride 3: X, Y, Z)
+                // where Y is vertical height (ground_y is added in player_initialize) and X/Z are the
+                // 3D ground plane with opposite sign conventions to Suikoden 2.
+                // Derive the exact row (front <-> back) and lateral (top <-> bottom) axes and signs
+                // directly from _s1VanillaPositions so Wide/Widest ALWAYS widen outward and never
+                // compress or lift characters off the ground.
+                double frontRatio, backRatio, spreadRatio;
+                switch (preset.Trim().ToLowerInvariant())
+                {
+                    case "widest":
+                        frontRatio = 0.50;
+                        backRatio = 0.375;
+                        spreadRatio = 0.50;
+                        break;
+                    case "default":
+                    case "normal":
+                    case "off":
+                        frontRatio = 0.0;
+                        backRatio = 0.0;
+                        spreadRatio = 0.0;
+                        break;
+                    case "wide":
+                    default:
+                        frontRatio = 0.3125;
+                        backRatio = 0.25;
+                        spreadRatio = 0.30;
+                        break;
+                }
+
+                // Slot 1..3 = Front (Top, Mid, Bot), Slot 4..6 = Back (Top, Mid, Bot)
+                int rowDx = _s1VanillaPositions[5 * 3 + 0] - _s1VanillaPositions[2 * 3 + 0];
+                int rowDz = _s1VanillaPositions[5 * 3 + 2] - _s1VanillaPositions[2 * 3 + 2];
+                int rowAxis = Math.Abs(rowDx) >= Math.Abs(rowDz) ? 0 : 2;
+                int rowSpan = rowAxis == 0 ? Math.Abs(rowDx) : Math.Abs(rowDz);
+                int rowSign = rowAxis == 0 ? Math.Sign(rowDx) : Math.Sign(rowDz); // Front -> Back direction
+
+                // Lateral axis (Top <-> Bottom) is the other ground-plane axis (or Y if ground plane has no lateral span)
+                int otherGroundAxis = rowAxis == 0 ? 2 : 0;
+                int latGroundSpan = Math.Abs(_s1VanillaPositions[3 * 3 + otherGroundAxis] - _s1VanillaPositions[1 * 3 + otherGroundAxis]);
+                int latYSpan = Math.Abs(_s1VanillaPositions[3 * 3 + 1] - _s1VanillaPositions[1 * 3 + 1]);
+                int latAxis = latGroundSpan >= latYSpan ? otherGroundAxis : 1;
+                int topMidDiff = _s1VanillaPositions[1 * 3 + latAxis] - _s1VanillaPositions[2 * 3 + latAxis];
+                int botMidDiff = _s1VanillaPositions[3 * 3 + latAxis] - _s1VanillaPositions[2 * 3 + latAxis];
+                int latHalfSpan = Math.Max(Math.Abs(topMidDiff), Math.Abs(botMidDiff));
+
+                int frontShift = (int)Math.Round(rowSpan * frontRatio);
+                int backShift = (int)Math.Round(rowSpan * backRatio);
+                int spreadShift = (int)Math.Round(latHalfSpan * spreadRatio);
+
                 for (int slot = 1; slot <= 6; slot++)
                 {
                     int baseIdx = slot * 3;
@@ -222,15 +270,24 @@ public static class BattlePositionPatch
                     short origY = _s1VanillaPositions[baseIdx + 1];
                     short origZ = _s1VanillaPositions[baseIdx + 2];
 
-                    GetOffsetsForSlot(slot - 1, out int offsetX, out int offsetY, out int offsetZ);
+                    int[] offsets = new int[3];
+                    bool isFront = slot <= 3;
+                    if (rowSign != 0)
+                        offsets[rowAxis] = isFront ? (-rowSign * frontShift) : (rowSign * backShift);
 
-                    posTable[baseIdx] = (short)(origX + offsetX);
-                    posTable[baseIdx + 1] = (short)(origY + offsetY);
-                    posTable[baseIdx + 2] = (short)(origZ + offsetZ);
+                    int colIdx = (slot - 1) % 3; // 0 = Top, 1 = Mid, 2 = Bot
+                    if (colIdx == 0 && topMidDiff != 0)
+                        offsets[latAxis] += Math.Sign(topMidDiff) * spreadShift;
+                    else if (colIdx == 2 && botMidDiff != 0)
+                        offsets[latAxis] += Math.Sign(botMidDiff) * spreadShift;
+
+                    posTable[baseIdx] = (short)(origX + offsets[0]);
+                    posTable[baseIdx + 1] = (short)(origY + offsets[1]);
+                    posTable[baseIdx + 2] = (short)(origZ + offsets[2]);
 
                     if (logPositions)
                     {
-                        Plugin.Log.LogInfo($"[BATTLE POS (GSD1)] Slot {slot}: ({origX}, {origY}, {origZ}) -> ({posTable[baseIdx]}, {posTable[baseIdx + 1]}, {posTable[baseIdx + 2]}) [Offset: ({offsetX}, {offsetY}, {offsetZ})]");
+                        Plugin.Log.LogInfo($"[BATTLE POS (GSD1)] Slot {slot}: ({origX}, {origY}, {origZ}) -> ({posTable[baseIdx]}, {posTable[baseIdx + 1]}, {posTable[baseIdx + 2]}) [Offset: ({offsets[0]}, {offsets[1]}, {offsets[2]})]");
                     }
                 }
 

@@ -139,6 +139,30 @@ internal static class SettingsUiLocalization
             ["zh-TW"] = "開啟或關閉存檔點水晶球的發光效果。",
             ["zh-CN"] = "开启或关闭存档点水晶球的发光效果。",
         },
+        ["ClassicWindowSet"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["en"] = "Classic Window Set",
+            ["ja"] = "クラシックウィンドウセット",
+            ["fr"] = "Fenêtre classique",
+            ["de"] = "Klassisches Fensterdesign",
+            ["es"] = "Ventana clásica",
+            ["it"] = "Finestra classica",
+            ["ko"] = "클래식 윈도우 세트",
+            ["zh-TW"] = "經典視窗樣式",
+            ["zh-CN"] = "经典窗口样式",
+        },
+        ["ClassicWindowSet.Description"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["en"] = "Replaces the modern default window with the classic one.",
+            ["ja"] = "モダンなデフォルトウィンドウをクラシック版に置き換えます。",
+            ["fr"] = "Remplace la fenêtre moderne par défaut par la fenêtre classique.",
+            ["de"] = "Ersetzt das moderne Standardfenster durch das klassische Fenster.",
+            ["es"] = "Reemplaza la ventana moderna predeterminada por la clásica.",
+            ["it"] = "Sostituisce la finestra moderna predefinita con quella classica.",
+            ["ko"] = "기본 모던 윈도우를 클래식 윈도우로 대체합니다.",
+            ["zh-TW"] = "將現代預設視窗替換為經典樣式視窗。",
+            ["zh-CN"] = "将现代默认窗口替换为经典样式窗口。",
+        },
         ["WorldMapClouds"] = new(StringComparer.OrdinalIgnoreCase)
         {
             ["en"] = "World Map Clouds",
@@ -462,6 +486,54 @@ internal static class SettingsUiLocalization
             ["ko"] = "최대",
             ["zh-TW"] = "最寬",
             ["zh-CN"] = "最宽",
+        },
+        ["DialogBoxSize"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["en"] = "Dialog Box Size",
+            ["ja"] = "メッセージ枠サイズ",
+            ["fr"] = "Taille des dialogues",
+            ["de"] = "Dialogfenster-Größe",
+            ["es"] = "Tamaño de diálogo",
+            ["it"] = "Dimensione dialoghi",
+            ["ko"] = "대화창 크기",
+            ["zh-TW"] = "對話框大小",
+            ["zh-CN"] = "对话框大小",
+        },
+        ["DialogBoxSize.Normal"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["en"] = "Normal",
+            ["ja"] = "標準",
+            ["fr"] = "Normal",
+            ["de"] = "Normal",
+            ["es"] = "Normal",
+            ["it"] = "Normale",
+            ["ko"] = "보통",
+            ["zh-TW"] = "標準",
+            ["zh-CN"] = "标准",
+        },
+        ["DialogBoxSize.Compact"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["en"] = "Compact",
+            ["ja"] = "コンパクト",
+            ["fr"] = "Compact",
+            ["de"] = "Kompakt",
+            ["es"] = "Compacto",
+            ["it"] = "Compatto",
+            ["ko"] = "컴팩트",
+            ["zh-TW"] = "精簡",
+            ["zh-CN"] = "紧凑",
+        },
+        ["DialogBoxSize.Description"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["en"] = "Switches between Normal (100%) and Compact (80%) dialog box size.",
+            ["ja"] = "会話ウィンドウのサイズを標準（100%）とコンパクト（80%）で切り替えます。",
+            ["fr"] = "Bascule la taille de la boîte de dialogue entre Normal (100 %) et Compact (80 %).",
+            ["de"] = "Wechselt die Größe des Dialogfensters zwischen Normal (100 %) und Kompakt (80 %).",
+            ["es"] = "Cambia el tamaño del cuadro de diálogo entre Normal (100%) y Compacto (80%).",
+            ["it"] = "Alterna la dimensione della finestra di dialogo tra Normale (100%) e Compatto (80%).",
+            ["ko"] = "대화창 크기를 보통(100%)과 컴팩트(80%) 사이에서 전환합니다.",
+            ["zh-TW"] = "在標準（100%）與精簡（80%）之間切換對話框大小。",
+            ["zh-CN"] = "在标准（100%）与紧凑（80%）之间切换对话框大小。",
         },
     };
 

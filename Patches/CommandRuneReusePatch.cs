@@ -284,42 +284,22 @@ public static class CommandRuneReusePatch
     }
 
     /// <summary>
-    /// Hook PM_DATA.StatusCheck so Fury check (0x20) returns non-zero (1) for Oulan if AlwaysAvailableAngryDragon is enabled.
-    /// </summary>
-    [HarmonyPatch(typeof(GSD2::PM_DATA), nameof(GSD2::PM_DATA.StatusCheck))]
-    [HarmonyPostfix]
-    public static void PM_DATA_StatusCheck_Postfix(GSD2::PM_DATA __instance, uint status, ref int __result)
-    {
-
-        if (Plugin.Config == null || !Plugin.Config.AlwaysAvailableAngryDragon.Value)
-            return;
-
-        // Status bit 0x20 = Fury / Ikari (怒り)
-        if ((status & 0x20u) != 0 && IsOulan(__instance))
-        {
-            Plugin.Log.LogDebug($"[CommandRuneReusePatch] PM_DATA.StatusCheck for Oulan Fury (0x20) (Original: {__result}) -> forcing 1.");
-            __result = 1;
-        }
-    }
-
-    /// <summary>
-    /// Hook BattlePlayerCharacter.CalcIkariEnd so Oulan's Fury does not expire if AlwaysAvailableAngryDragon is enabled.
+    /// Hook BattlePlayerCharacter.CalcIkariEnd so Oulan's Fury/Gekido does not expire if AlwaysAvailableAngryDragon is enabled.
     /// </summary>
     [HarmonyPatch(typeof(GSD2::BattlePlayerCharacter), nameof(GSD2::BattlePlayerCharacter.CalcIkariEnd))]
     [HarmonyPostfix]
     public static void BattlePlayerCharacter_CalcIkariEnd_Postfix(GSD2::BattlePlayerCharacter __instance, ref int __result)
     {
-
         if (Plugin.Config == null || !Plugin.Config.AlwaysAvailableAngryDragon.Value)
+            return;
+
+        if (!IsOulan(__instance))
             return;
 
         try
         {
-            if (__instance != null)
-            {
-                Plugin.Log.LogDebug("[CommandRuneReusePatch] BattlePlayerCharacter.CalcIkariEnd: Restoring IkariVal to 100.");
-                __instance.SetIkariVal(100);
-            }
+            Plugin.Log.LogDebug("[CommandRuneReusePatch] BattlePlayerCharacter.CalcIkariEnd: Restoring Oulan IkariVal to 100.");
+            __instance.SetIkariVal(100);
         }
         catch
         {
@@ -328,21 +308,23 @@ public static class CommandRuneReusePatch
     }
 
     /// <summary>
-    /// Hook BattlePlayerCharacter.PlayerStatusClear to prevent clearing the Fury status bit (0x20).
+    /// Hook BattlePlayerCharacter.PlayerStatusClear to prevent clearing Oulan's Angry Dragon (MS_GEKIDO_FLG) flag.
     /// </summary>
     [HarmonyPatch(typeof(GSD2::BattlePlayerCharacter), nameof(GSD2::BattlePlayerCharacter.PlayerStatusClear))]
     [HarmonyPrefix]
     public static bool BattlePlayerCharacter_PlayerStatusClear_Prefix(GSD2::BattlePlayerCharacter __instance, ref ushort status)
     {
-
         if (Plugin.Config == null || !Plugin.Config.AlwaysAvailableAngryDragon.Value)
             return true;
 
-        // If trying to clear Fury (0x20), strip it out so Fury is retained
-        if ((status & 0x20) != 0)
+        if (!IsOulan(__instance))
+            return true;
+
+        ushort gekidoFlag = GSD2::battle_h.MS_GEKIDO_FLG;
+        if (gekidoFlag != 0 && (status & gekidoFlag) != 0)
         {
-            Plugin.Log.LogDebug("[CommandRuneReusePatch] Prevented clearing Fury status bit (0x20) in PlayerStatusClear.");
-            status = (ushort)(status & ~0x20);
+            Plugin.Log.LogDebug($"[CommandRuneReusePatch] Prevented clearing Oulan MS_GEKIDO_FLG (0x{gekidoFlag:X4}) in PlayerStatusClear.");
+            status = (ushort)(status & ~gekidoFlag);
             if (status == 0)
                 return false;
         }
@@ -351,17 +333,20 @@ public static class CommandRuneReusePatch
     }
 
     /// <summary>
-    /// Hook BattlePlayerCharacter.PlayerStatusCheck so Fury check (0x20) always returns true for Oulan at battle start and during battle.
+    /// Hook BattlePlayerCharacter.PlayerStatusCheck so Oulan's Angry Dragon (MS_GEKIDO_FLG) check returns true.
     /// </summary>
     [HarmonyPatch(typeof(GSD2::BattlePlayerCharacter), nameof(GSD2::BattlePlayerCharacter.PlayerStatusCheck))]
     [HarmonyPostfix]
     public static void BattlePlayerCharacter_PlayerStatusCheck_Postfix(GSD2::BattlePlayerCharacter __instance, ushort status, ref bool __result)
     {
-
         if (Plugin.Config == null || !Plugin.Config.AlwaysAvailableAngryDragon.Value)
             return;
 
-        if ((status & 0x20) != 0 && IsOulan(__instance))
+        if (!IsOulan(__instance))
+            return;
+
+        ushort gekidoFlag = GSD2::battle_h.MS_GEKIDO_FLG;
+        if (gekidoFlag != 0 && (status & gekidoFlag) != 0)
         {
             __result = true;
             try

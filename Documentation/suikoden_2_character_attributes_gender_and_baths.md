@@ -144,7 +144,7 @@ Below, all Suikoden II combatants, beasts, non-human races, and key allies are o
 | **Jowy Atreides** | Human | 1 Slot | Yes (`1`) | Men's Bath | Black Sword Rune wielder (Early game). |
 | **Flik** | Human | 1 Slot | Yes (`1`) | Men's Bath | Pretty Boy Attack; Flik & Viktor bath vignette. |
 | **Viktor** | Human | 1 Slot | Yes (`1`) | Men's Bath | Star Dragon Sword wielder; Flik & Viktor bath vignette. |
-| **Freed Y** | Human | 1 Slot | Yes (`1`) | Men's Bath | Knights of Matilda bath vignette. |
+| **Freed Y** | Human | 1 Slot | Yes (`1`) | Men's Bath | South Window officer; Yoshino's husband. |
 | **Camus** | Human | 1 Slot | Yes (`1`) | Men's Bath | Pretty Boy Attack; Knights of Matilda bath vignette. |
 | **Miklotov** | Human | 1 Slot | Yes (`1`) | Men's Bath | Knights of Matilda bath vignette. |
 | **Shin** | Human | 1 Slot | Yes (`1`) | Men's Bath | Bodyguard swordsman for Teresa. |

@@ -48,7 +48,7 @@ public static class S2SaveKibaPatch
             [1009140014u] = "Father... Thank goodness you're alive...",
             [1011050014u] = "I know that! I know, but still!!!∠It's just too unfair for ♂㈱...∨Damn! Not Nanami too...∨We fought so hard together!∠Scratched out victory together!∠And now it just ends here like this?!",
             [1011060065u] = "My wounds are healed, Commander ♂㈱.∨When the final march begins,∠Klaus and I will be right beside you.",
-            [3001000213u] = "Survived his wounds at the Mercenary Fortress thanks to the power∠of the 108 Stars, and fought beside his son Klaus at L'Renouille."
+            [3001000213u] = "Survived the Mercenary Fortress thanks to the 108 Stars,∠and fought beside his son Klaus at L'Renouille."
         },
         ["ja"] = new()
         {
@@ -70,7 +70,7 @@ public static class S2SaveKibaPatch
             [1009140014u] = "Père... Dieu merci, vous êtes en vie...",
             [1011050014u] = "Je le sais ! Je le sais, mais quand même !!!∠C'est tellement injuste pour ♂㈱...∨Bon sang ! Pas Nanami...∨Nous nous sommes battus si dur ensemble !∠Nous avons arraché la victoire !∠Et tout se termine comme ça ?!",
             [1011060065u] = "Mes blessures sont guéries, commandant ♂㈱.∨Quand la marche finale commencera,∠Klaus et moi serons à vos côtés.",
-            [3001000213u] = "Survécut à ses blessures à la Forteresse des Mercenaires grâce au∠pouvoir des 108 Étoiles et combattit aux côtés de Klaus à L'Renouille."
+            [3001000213u] = "Survécut à la Forteresse grâce aux 108 Étoiles et∠combattit aux côtés de son fils Klaus à L'Renouille."
         },
         ["de"] = new()
         {
@@ -81,7 +81,7 @@ public static class S2SaveKibaPatch
             [1009140014u] = "Vater... Gott sei Dank lebst du...",
             [1011050014u] = "Ich weiß das! Ich weiß, aber trotzdem!!!∠Es ist einfach zu unfair für ♂㈱...∨Verdammt! Nicht auch noch Nanami...∨Wir haben so hart zusammen gekämpft∠und uns den Sieg erkämpft!∠Und jetzt endet es einfach so?!",
             [1011060065u] = "Meine Wunden sind verheilt, Kommandant ♂㈱.∨Wenn der letzte Marsch beginnt,∠stehen Klaus und ich an Eurer Seite.",
-            [3001000213u] = "Überlebte dank der Macht der 108 Sterne seine Verletzungen in der∠Söldnerfestung und kämpfte mit seinem Sohn Klaus bei L'Renouille."
+            [3001000213u] = "Überlebte die Söldnerfestung dank der 108 Sterne∠und kämpfte mit seinem Sohn Klaus bei L'Renouille."
         },
         ["es"] = new()
         {
@@ -92,7 +92,7 @@ public static class S2SaveKibaPatch
             [1009140014u] = "Padre... Gracias al cielo que sigues con vida...",
             [1011050014u] = "¡Lo sé! ¡Lo sé, pero aun así!!!∠Es demasiado injusto para ♂㈱...∨¡Maldición! Nanami no...∨¡Luchamos tan duro juntos!∠¡Conseguimos la victoria juntos!∠¡¿Y ahora todo termina así?!",
             [1011060065u] = "Mis heridas ya han sanado, comandante ♂㈱.∨Cuando comience la marcha final,∠Klaus y yo estaremos a su lado.",
-            [3001000213u] = "Sobrevivió a sus heridas en la Fortaleza Mercenaria gracias al poder∠de las 108 Estrellas y luchó junto a su hijo Klaus en L'Renouille."
+            [3001000213u] = "Sobrevivió en la Fortaleza gracias a las 108 Estrellas∠y luchó junto a su hijo Klaus en L'Renouille."
         },
         ["it"] = new()
         {
@@ -103,7 +103,7 @@ public static class S2SaveKibaPatch
             [1009140014u] = "Padre... Grazie al cielo sei vivo...",
             [1011050014u] = "Lo so! Lo so, ma comunque!!!∠È davvero troppo ingiusto per ♂㈱...∨Maledizione! Non anche Nanami...∨Abbiamo lottato così duramente insieme!∠Abbiamo conquistato la vittoria!∠E ora finisce tutto così?!",
             [1011060065u] = "Le mie ferite sono guarite, comandante ♂㈱.∨Quando inizierà la marcia finale,∠io e Klaus saremo al vostro fianco.",
-            [3001000213u] = "Sopravvisse alle ferite alla Fortezza dei Mercenari grazie al potere∠delle 108 Stelle e combatté al fianco del figlio Klaus a L'Renouille."
+            [3001000213u] = "Sopravvisse alla Fortezza grazie alle 108 Stelle e∠combatté al fianco del figlio Klaus a L'Renouille."
         },
         ["ko"] = new()
         {

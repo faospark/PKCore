@@ -239,7 +239,7 @@ flowchart TD
 
 #### 1. The Fallen Heroes Memorial Sequence (`vk16` Castle Cemetery — 7 Cutscenes) [Debunked: Mainline Retail Story Container]
 Originally hypothesized as an unreleased "memorial room" holding dormant or locked-out cut content. Forensic string and opcode analysis confirmed that `vk16` is simply the dedicated non-playable cutscene staging container for **mainline retail story cutscenes**:
-- **Physical Entities Exist**: In `vk16` Submap 0, Objects 1 through 9 exist at origin `(0, 0)` with their correct sprite patterns (`fpno 18` Flik, `fpno 3` Viktor, `fpno 2` Nanami, `fpno 52` Freed Y, `fpno 35` Tsai, `fpno 19` Hoi, `fpno 54` Apple).
+- **Physical Entities Exist**: In `vk16` Submap 0, Objects 1 through 9 exist at origin `(0, 0)` with their correct sprite patterns (`fpno 18` Nanami, `fpno 3` Viktor, `fpno 2` Flik, `fpno 52` Tsai, `fpno 35` Freed Y, `fpno 19` Eilie, `fpno 54` Chaco, `fpno 21` Bolgan, `fpno 20` Rina).
 - **Forensic Verification & Dialogue Grounding**:
   - All 1,076 text entries routed through `vk16` in `text_gsd2_tbl` are standard, fully implemented retail scenes:
     - **Epilogue Departure Cutscene**: Viktor and Flik confront Riou when he prepares to leave the castle after the war ends (*"Leave it, Flik. He needs to do this... But I just want ya to remember one thing, [Hero]. You've always got a home to come back to here."*).

@@ -52,20 +52,32 @@ namespace PKCore.Patches
 
         private static void ApplyS1WindowManagerTables(GSD1::WindowManager instance)
         {
-            if (instance == null || !IsEnabled)
+            if (instance == null)
                 return;
 
             try
             {
-                var frameTable = instance.WindowFrameIndexTable;
-                if (frameTable != null && frameTable.Length > S1ClassicFrameSlot &&
-                    frameTable[0] == 1 && frameTable[S1ClassicFrameSlot] == 11)
-                {
-                    frameTable[0] = 11;
-                    frameTable[S1ClassicFrameSlot] = 1;
+                bool enabled = IsEnabled;
 
-                    if (Plugin.Config.DetailedLogs.Value)
-                        Plugin.Log.LogInfo("[ClassicDefaultWindow] S1 WindowFrameIndexTable remapped: [0]=11 (Classic S1), [3]=1 (Unified HD).");
+                var frameTable = instance.WindowFrameIndexTable;
+                if (frameTable != null && frameTable.Length > S1ClassicFrameSlot)
+                {
+                    if (enabled && frameTable[0] == 1 && frameTable[S1ClassicFrameSlot] == 11)
+                    {
+                        frameTable[0] = 11;
+                        frameTable[S1ClassicFrameSlot] = 1;
+
+                        if (Plugin.Config.DetailedLogs.Value)
+                            Plugin.Log.LogInfo("[ClassicDefaultWindow] S1 WindowFrameIndexTable remapped: [0]=11 (Classic S1), [3]=1 (Unified HD).");
+                    }
+                    else if (!enabled && frameTable[0] == 11 && frameTable[S1ClassicFrameSlot] == 1)
+                    {
+                        frameTable[0] = 1;
+                        frameTable[S1ClassicFrameSlot] = 11;
+
+                        if (Plugin.Config.DetailedLogs.Value)
+                            Plugin.Log.LogInfo("[ClassicDefaultWindow] S1 WindowFrameIndexTable restored: [0]=1 (Unified HD), [3]=11 (Classic S1).");
+                    }
                 }
 
                 var colorTable = instance.WindowColorTable;
@@ -74,7 +86,7 @@ namespace PKCore.Patches
                     Color c0 = colorTable[0];
                     Color c4 = colorTable[S1ClassicColorSlot];
                     // Vanilla: [0] = (0, 0, 0, 1) Black, [4] = (0, 0.2, 0, 1) Dark Green
-                    if (c0.g < 0.05f && c4.g > 0.15f)
+                    if (enabled && c0.g < 0.05f && c4.g > 0.15f)
                     {
                         colorTable[0] = c4;
                         colorTable[S1ClassicColorSlot] = c0;
@@ -82,11 +94,62 @@ namespace PKCore.Patches
                         if (Plugin.Config.DetailedLogs.Value)
                             Plugin.Log.LogInfo("[ClassicDefaultWindow] S1 WindowColorTable remapped: [0]=Dark Green, [4]=Black.");
                     }
+                    else if (!enabled && c0.g > 0.15f && c4.g < 0.05f)
+                    {
+                        colorTable[0] = c4;
+                        colorTable[S1ClassicColorSlot] = c0;
+
+                        if (Plugin.Config.DetailedLogs.Value)
+                            Plugin.Log.LogInfo("[ClassicDefaultWindow] S1 WindowColorTable restored: [0]=Black, [4]=Dark Green.");
+                    }
                 }
             }
             catch (Exception ex)
             {
-                Plugin.Log.LogError($"[ClassicDefaultWindow] Failed to remap S1 WindowManager tables: {ex.Message}");
+                Plugin.Log.LogError($"[ClassicDefaultWindow] Failed to sync S1 WindowManager tables: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Immediately reloads the active window frame and refreshes all open windows
+        /// when ClassicDefaultWindow is toggled live from the in-game Settings menu.
+        /// </summary>
+        public static void RefreshLiveWindows()
+        {
+            try
+            {
+                if (GameDetection.IsGSD1())
+                {
+                    var wm = GSD1::WindowManager.Instance;
+                    if (wm == null)
+                        return;
+
+                    ApplyS1WindowManagerTables(wm);
+
+                    var spriteTable = wm.windowSpritesTable;
+                    if (spriteTable != null)
+                    {
+                        spriteTable.Remove(0);
+                        spriteTable.Remove(S1ClassicFrameSlot);
+                    }
+
+                    if (GSD1::OldSrcBase.game_work != null)
+                        wm.ChangeWindowFrame();
+                }
+                else if (GameDetection.IsGSD2())
+                {
+                    var wm = GSD2::WindowManager.Instance;
+                    if (wm == null)
+                        return;
+
+                    var winTyp = GSD2::OldSrcBase.game_work?.game_data?.win_typ;
+                    if (winTyp != null && winTyp.Length > 0)
+                        wm.ChangeWindowFrame();
+                }
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogError($"[ClassicDefaultWindow] Failed to refresh live windows: {ex.Message}");
             }
         }
 

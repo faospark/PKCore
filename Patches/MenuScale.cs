@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using HarmonyLib;
 using UnityEngine;
 using ShareUI.Menu;
@@ -13,16 +14,80 @@ namespace PKCore.Patches;
 /// </summary>
 public class MenuScalePatch
 {
+    private static readonly Dictionary<int, (Vector3 scale, Vector3 pos)> _originalTransforms = new();
+
+    private static void ApplyOrRestoreTransform(
+        Transform target,
+        Vector3 scaledScale,
+        Vector3? scaledPosition,
+        bool enabled,
+        bool animate = true)
+    {
+        if (target == null)
+            return;
+
+        int id = target.GetInstanceID();
+        if (enabled)
+        {
+            if (!_originalTransforms.ContainsKey(id))
+                _originalTransforms[id] = (target.localScale, target.localPosition);
+
+            target.DOKill();
+            if (animate)
+            {
+                target.DOScale(scaledScale, 0.2f).SetEase(Ease.OutCubic);
+                if (scaledPosition.HasValue)
+                    target.DOLocalMove(scaledPosition.Value, 0.2f).SetEase(Ease.OutCubic);
+            }
+            else
+            {
+                target.localScale = scaledScale;
+                if (scaledPosition.HasValue)
+                    target.localPosition = scaledPosition.Value;
+            }
+        }
+        else if (_originalTransforms.TryGetValue(id, out var orig))
+        {
+            target.DOKill();
+            if (animate)
+            {
+                target.DOScale(orig.scale, 0.2f).SetEase(Ease.OutCubic);
+                if (scaledPosition.HasValue)
+                    target.DOLocalMove(orig.pos, 0.2f).SetEase(Ease.OutCubic);
+            }
+            else
+            {
+                target.localScale = orig.scale;
+                if (scaledPosition.HasValue)
+                    target.localPosition = orig.pos;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Applies or restores Scaled-Down Menu live immediately when toggled in Settings.
+    /// </summary>
+    public static void ApplyLive()
+    {
+        bool enabled = IsScaledDownMenuEnabled();
+
+        var uiCanvasRootObj = GameObject.Find("UI_Canvas_Root");
+        if (uiCanvasRootObj != null)
+            ApplyMenuTransformationsToCanvasRoot(uiCanvasRootObj.transform, enabled);
+
+        if (GameDetection.IsMain())
+            ApplyLauncherConfigScaling();
+    }
+
     /// <summary>
     /// Shared method to apply menu transformations
     /// </summary>
     private static void ApplyMenuTransformations(GameObject menuObject, string menuType)
     {
-        // Check configuration setting
-        string menuScaleSetting = Plugin.Config.ScaledDownMenu.Value.ToLower();
-        if (menuScaleSetting != "true")
+        bool enabled = IsScaledDownMenuEnabled();
+        if (!enabled)
             return;
-        
+
         // Navigate to UI_Set: UIMainMenu -> UI_Canvas_Root -> UIMainMenu(Clone) -> UI_Set
         // First go up to UI_Canvas_Root
         Transform uiCanvasRoot = menuObject.transform.parent;
@@ -48,69 +113,36 @@ public class MenuScalePatch
             return;
         }
 
+        ApplyMenuTransformationsToCanvasRoot(uiCanvasRoot, enabled);
+    }
+
+    private static void ApplyMenuTransformationsToCanvasRoot(Transform uiCanvasRoot, bool enabled)
+    {
+        if (uiCanvasRoot == null)
+            return;
+
         // Apply transformations to elements directly under UI_Canvas_Root
-        
+
         // Header: Apply scale and position
         Transform header = uiCanvasRoot.Find("UI_Com_Header(Clone)") ?? uiCanvasRoot.Find("UI_Com_Header");
-        if (header != null)
-        {
-            Vector3 targetScale = new Vector3(0.8f, 0.8f, 1f);
-            Vector3 targetPosition = new Vector3(194.4f, 108f, 0f);
-            header.DOKill();
-            header.DOScale(targetScale, 0.2f).SetEase(Ease.OutCubic);
-            header.DOLocalMove(targetPosition, 0.2f).SetEase(Ease.OutCubic);
-        }
+        ApplyOrRestoreTransform(header, new Vector3(0.8f, 0.8f, 1f), new Vector3(194.4f, 108f, 0f), enabled);
 
         // BackLog: Apply scale and position to Set01 child
         Transform backLog = uiCanvasRoot.Find("UI_Com_BackLog01(Clone)") ?? uiCanvasRoot.Find("UI_Com_BackLog01");
         if (backLog != null)
-        {
-            Transform set01 = backLog.Find("Set01");
-            if (set01 != null)
-            {
-                Vector3 targetScale = new Vector3(0.8f, 0.8f, 1f);
-                Vector3 targetPosition = new Vector3(0f, 86.4f, 0f);
-                set01.DOKill();
-                set01.DOScale(targetScale, 0.2f).SetEase(Ease.OutCubic);
-                set01.DOLocalMove(targetPosition, 0.2f).SetEase(Ease.OutCubic);
-            }
-        }
+            ApplyOrRestoreTransform(backLog.Find("Set01"), new Vector3(0.8f, 0.8f, 1f), new Vector3(0f, 86.4f, 0f), enabled);
 
         // Config: Apply scale and position (handles both 01 and 02)
         Transform config01 = uiCanvasRoot.Find("UI_Config_01(Clone)") ?? uiCanvasRoot.Find("UI_Config_01");
-        if (config01 != null)
-        {
-            Vector3 targetScale = new Vector3(0.8f, 0.8f, 1f);
-            Vector3 targetPosition = new Vector3(0f, 86.4f, 0f);
-            config01.DOKill();
-            config01.DOScale(targetScale, 0.2f).SetEase(Ease.OutCubic);
-            config01.DOLocalMove(targetPosition, 0.2f).SetEase(Ease.OutCubic);
-        }
+        ApplyOrRestoreTransform(config01, new Vector3(0.8f, 0.8f, 1f), new Vector3(0f, 86.4f, 0f), enabled);
 
         Transform config02 = uiCanvasRoot.Find("UI_Config_02(Clone)") ?? uiCanvasRoot.Find("UI_Config_02");
-        if (config02 != null)
-        {
-            Vector3 targetScale = new Vector3(0.8f, 0.8f, 1f);
-            Vector3 targetPosition = new Vector3(0f, 86.4f, 0f);
-            config02.DOKill();
-            config02.DOScale(targetScale, 0.2f).SetEase(Ease.OutCubic);
-            config02.DOLocalMove(targetPosition, 0.2f).SetEase(Ease.OutCubic);
-        }
+        ApplyOrRestoreTransform(config02, new Vector3(0.8f, 0.8f, 1f), new Vector3(0f, 86.4f, 0f), enabled);
 
         // Battle Result: Apply scale and position to Result_layout child
         Transform battleresult = uiCanvasRoot.Find("UI_Battle_Result_Main(Clone)") ?? uiCanvasRoot.Find("UI_Battle_Result_Main");
         if (battleresult != null)
-        {
-            Transform resultLayout = battleresult.Find("Result_layout");
-            if (resultLayout != null)
-            {
-                Vector3 targetScale = new Vector3(0.8f, 0.8f, 1f);
-                Vector3 targetPosition = new Vector3(0f, 86.4f, 0f);
-                resultLayout.DOKill();
-                resultLayout.DOScale(targetScale, 0.2f).SetEase(Ease.OutCubic);
-                resultLayout.DOLocalMove(targetPosition, 0.2f).SetEase(Ease.OutCubic);
-            }
-        }
+            ApplyOrRestoreTransform(battleresult.Find("Result_layout"), new Vector3(0.8f, 0.8f, 1f), new Vector3(0f, 86.4f, 0f), enabled);
 
         // Now look for UIMainMenu(Clone) -> UI_Set for specific menu items
         Transform uiMainMenuClone = uiCanvasRoot.Find("UIMainMenu(Clone)");
@@ -120,70 +152,34 @@ public class MenuScalePatch
             if (uiSet != null)
             {
                 // TopMenu: Apply scale only (no position change)
-                Transform topMenu = uiSet.Find("TopMenu");
-                if (topMenu != null)
-                {
-                    Vector3 targetScale = new Vector3(0.8f, 0.8f, 1f);
-                    topMenu.DOKill();
-                    topMenu.DOScale(targetScale, 0.2f).SetEase(Ease.OutCubic);
-                }
-                
+                ApplyOrRestoreTransform(uiSet.Find("TopMenu"), new Vector3(0.8f, 0.8f, 1f), null, enabled);
+
                 // Other menus: Apply both scale and position
                 string[] menuNames = { "ItemMenu", "EmblemMenu", "Equipment_Set", "State_Set", "Formation_Set" };
-                
                 foreach (string menuName in menuNames)
                 {
-                    Transform menuTransform = uiSet.Find(menuName);
-                    if (menuTransform != null)
-                    {
-                        // Apply transformations with smooth animation
-                        Vector3 targetScale = new Vector3(0.8f, 0.8f, 1f);
-                        Vector3 targetPosition = new Vector3(0f, 75.6f, 0f);
-                        
-                        // Kill any existing tweens on this transform
-                        menuTransform.DOKill();
-                        
-                        // Animate scale and position smoothly
-                        menuTransform.DOScale(targetScale, 0.2f).SetEase(Ease.OutCubic);
-                        menuTransform.DOLocalMove(targetPosition, 0.2f).SetEase(Ease.OutCubic);
-                    }
+                    ApplyOrRestoreTransform(uiSet.Find(menuName), new Vector3(0.8f, 0.8f, 1f), new Vector3(0f, 75.6f, 0f), enabled);
                 }
-                
+
                 // Handle Formation_Set's Set_01 child after parent transformations
                 Transform formationSet = uiSet.Find("Formation_Set");
                 if (formationSet != null)
                 {
                     Transform set01 = formationSet.Find("Set_01");
                     if (set01 != null)
-                    {
-                        Vector3 set01Position = new Vector3(0f, -162f, 0f);
-                        set01.DOKill();
-                        set01.DOLocalMove(set01Position, 0.2f).SetEase(Ease.OutCubic);
-                    }
+                        ApplyOrRestoreTransform(set01, set01.localScale, new Vector3(0f, -162f, 0f), enabled);
                 }
-                
+
                 // Footer Container: Apply scale and position to UI_Com_Footer/Img_Bg/Container
                 Transform footerPath = uiSet.Find("UI_Com_Footer");
                 if (footerPath != null)
                 {
                     Transform imgBg = footerPath.Find("Img_Bg");
                     if (imgBg != null)
-                    {
-                        Transform container = imgBg.Find("Container");
-                        if (container != null)
-                        {
-                            Vector3 targetScale = new Vector3(0.8f, 0.8f, 1f);
-                            Vector3 targetPosition = new Vector3(-171.5999f, 0f, 0f);
-                            
-                            container.DOKill();
-                            container.DOScale(targetScale, 0.2f).SetEase(Ease.OutCubic);
-                            container.DOLocalMove(targetPosition, 0.2f).SetEase(Ease.OutCubic);
-                        }
-                    }
+                        ApplyOrRestoreTransform(imgBg.Find("Container"), new Vector3(0.8f, 0.8f, 1f), new Vector3(-171.5999f, 0f, 0f), enabled);
                 }
             }
         }
-        
     }
     
     /// <summary>
@@ -344,17 +340,20 @@ public class MenuScalePatch
     private static void ApplyLauncherWindowTransform(Transform windowTransform)
     {
         if (windowTransform == null) return;
-        windowTransform.localScale = new Vector3(0.8f, 0.8f, 1f);
-        windowTransform.localPosition = new Vector3(windowTransform.localPosition.x, 86.4f, windowTransform.localPosition.z);
+        bool enabled = IsScaledDownMenuEnabled();
+        ApplyOrRestoreTransform(
+            windowTransform,
+            new Vector3(0.8f, 0.8f, 1f),
+            new Vector3(windowTransform.localPosition.x, 86.4f, windowTransform.localPosition.z),
+            enabled,
+            animate: false);
     }
 
     /// <summary>
-    /// Applies config/lang-select scaling for the LauncherView UI hierarchy.
+    /// Applies or restores config/lang-select scaling for the LauncherView UI hierarchy.
     /// </summary>
     public static void ApplyLauncherConfigScaling(LauncherView launcherView = null)
     {
-        if (!IsScaledDownMenuEnabled()) return;
-
         if (launcherView != null)
         {
             if (launcherView.uiConfigWindow != null)

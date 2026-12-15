@@ -87,6 +87,8 @@ public sealed class ModConfiguration
     public ConfigEntry<bool> EnableSquirrelSquadEndingCards { get; private set; }
     public ConfigEntry<bool> EnableHaiYoAllSeasonings { get; private set; }
     public ConfigEntry<bool> EnableS2CustomObjectInsertion { get; private set; }
+    public ConfigEntry<bool> EnableS1NewGamePlus { get; private set; }
+    public ConfigEntry<int> S1NewGamePlusSourceSlot { get; private set; }
     public ConfigEntry<bool> EnableS2NewGamePlus { get; private set; }
     public ConfigEntry<int> S2NewGamePlusSourceSlot { get; private set; }
 
@@ -377,6 +379,20 @@ public sealed class ModConfiguration
             "TirRunTexture",
             "default",
             "Texture variant for Tir running animation. Options: default, alt, pixel. 'alt' is for Smooth Sprite variant and looks for '..._alt.png'. 'pixel' is for Pixel Sprite variant and looks for '..._pixel.png'. Now supports with Project Kyaro Sprites off"
+        );
+
+        EnableS1NewGamePlus = _config.Bind(
+            "04 Game : Suikoden 1",
+            "EnableS1NewGamePlus",
+            true,
+            "Enables New Game+ on the Suikoden 1 Title Screen whenever a cleared Suikoden 1 save exists. Selecting New Game+ opens the save slot picker to carry over Potch, Storage items, and Character levels/stats/weapon levels/runes/gear (excluding the story-granted Soul Eater Rune)."
+        );
+
+        S1NewGamePlusSourceSlot = _config.Bind(
+            "04 Game : Suikoden 1",
+            "S1NewGamePlusSourceSlot",
+            -1,
+            "Save slot number to import for Suikoden 1 New Game+ (e.g. 0 = Data0). Set to -1 to automatically use the most recently modified Suikoden 1 save."
         );
 
         // Game Specific

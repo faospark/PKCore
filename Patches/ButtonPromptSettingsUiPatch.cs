@@ -15,6 +15,7 @@ namespace PKCore.Patches;
 public class ButtonPromptSettingsUiPatch
 {
     private const int ControllerTypeIndex = (int)UIConfigWindow.ConfigItemType.ControllerType; // 7
+    private const int ResolutionIndex = (int)UIConfigWindow.ConfigItemType.Resolution;         // 10
     private const int MaxVanillaItemIndex = (int)UIConfigWindow.ConfigItemType.MAX;            // 14 (Default button)
 
     private sealed class CustomRowDefinition
@@ -24,6 +25,7 @@ public class ButtonPromptSettingsUiPatch
         public string TitleFallback;
         public string DescriptionKey;
         public string DescriptionFallback;
+        public int AnchorAfterItemType = ControllerTypeIndex;
         public Func<int> GetCurrentIndex;
         public Func<int> GetOptionCount;
         public Func<int, string> GetDisplayName;
@@ -71,30 +73,30 @@ public class ButtonPromptSettingsUiPatch
         },
         new CustomRowDefinition
         {
-            ObjectName = "PKCore_SavePointGlowItem",
-            TitleKey = "SavePointGlow",
-            TitleFallback = "Save Point Glow",
-            DescriptionKey = "SavePointGlow.Description",
-            DescriptionFallback = "Toggles the glow effect on save point orbs on or off.",
-            GetCurrentIndex = () => Plugin.Config.DisableSavePointGlow.Value ? 0 : 1,
+            ObjectName = "PKCore_ClassicWindowSetItem",
+            TitleKey = "ClassicWindowSet",
+            TitleFallback = "Classic Window Set",
+            DescriptionKey = "ClassicWindowSet.Description",
+            DescriptionFallback = "Replaces the modern default window with the classic one.",
+            GetCurrentIndex = () => Plugin.Config.ClassicDefaultWindow.Value ? 1 : 0,
             GetOptionCount = () => 2,
             GetDisplayName = idx => idx == 1
                 ? SettingsUiLocalization.Get("On", "On")
                 : SettingsUiLocalization.Get("Off", "Off"),
             ApplyByIndex = idx =>
             {
-                bool glowEnabled = idx == 1;
-                Plugin.Config.DisableSavePointGlow.Value = !glowEnabled;
+                bool enabled = idx == 1;
+                Plugin.Config.ClassicDefaultWindow.Value = enabled;
+                ClassicDefaultWindowPatch.RefreshLiveWindows();
                 try
                 {
-                    Plugin.Config.DisableSavePointGlow.ConfigFile.Save();
+                    Plugin.Config.ClassicDefaultWindow.ConfigFile.Save();
                 }
                 catch (Exception ex)
                 {
-                    Plugin.Log.LogWarning($"[SavePointGlow] Failed to save config: {ex.Message}");
+                    Plugin.Log.LogWarning($"[ClassicWindowSet] Failed to save config: {ex.Message}");
                 }
-                SavePointSpriteMonitor.ApplyGlowLive();
-                Plugin.Log.LogInfo($"[SavePointGlow] Switched to: {(glowEnabled ? "On" : "Off")}");
+                Plugin.Log.LogInfo($"[ClassicWindowSet] Switched to: {(enabled ? "On" : "Off")}");
             }
         },
         new CustomRowDefinition
@@ -241,6 +243,7 @@ public class ButtonPromptSettingsUiPatch
             TitleFallback = "Resolution Scale",
             DescriptionKey = "ResolutionScale.Description",
             DescriptionFallback = "Adjusts world render resolution scale (50% to 200% in 5% steps) while keeping UI at native resolution.",
+            AnchorAfterItemType = ResolutionIndex,
             GetCurrentIndex = ResolutionPatch.GetCurrentScaleIndex,
             GetOptionCount = () => ResolutionPatch.ScaleOptionCount,
             GetDisplayName = ResolutionPatch.GetScaleDisplayName,
@@ -271,6 +274,34 @@ public class ButtonPromptSettingsUiPatch
                     Plugin.Log.LogWarning($"[StatsUniteBox] Failed to save config: {ex.Message}");
                 }
                 Plugin.Log.LogInfo($"[StatsUniteBox] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_DialogBoxSizeItem",
+            TitleKey = "DialogBoxSize",
+            TitleFallback = "Dialog Box Size",
+            DescriptionKey = "DialogBoxSize.Description",
+            DescriptionFallback = "Switches between Normal (100%) and Compact (80%) dialog box size.",
+            GetCurrentIndex = () => Plugin.Config.ScaleDownDialogBox.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("DialogBoxSize.Compact", "Compact")
+                : SettingsUiLocalization.Get("DialogBoxSize.Normal", "Normal"),
+            ApplyByIndex = idx =>
+            {
+                bool compact = idx == 1;
+                Plugin.Config.ScaleDownDialogBox.Value = compact;
+                try
+                {
+                    Plugin.Config.ScaleDownDialogBox.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[DialogBoxSize] Failed to save config: {ex.Message}");
+                }
+                DialogBoxScalePatch.ApplyLive();
+                Plugin.Log.LogInfo($"[DialogBoxSize] Switched to: {(compact ? "Compact" : "Normal")}");
             }
         },
         new CustomRowDefinition
@@ -366,6 +397,7 @@ public class ButtonPromptSettingsUiPatch
                 {
                     Plugin.Log.LogWarning($"[ScaledDownMenu] Failed to save config: {ex.Message}");
                 }
+                MenuScalePatch.ApplyLive();
                 Plugin.Log.LogInfo($"[ScaledDownMenu] Switched to: {(enabled ? "On" : "Off")}");
             }
         },
@@ -427,12 +459,7 @@ public class ButtonPromptSettingsUiPatch
         try
         {
             var state = new WindowCustomRowsState();
-            int baseSibling = -1;
-            if (window.ItemObjectList.Length > ControllerTypeIndex &&
-                window.ItemObjectList[ControllerTypeIndex] != null)
-            {
-                baseSibling = window.ItemObjectList[ControllerTypeIndex].transform.GetSiblingIndex();
-            }
+            var insertedPerAnchor = new Dictionary<int, int>();
 
             for (int i = 0; i < RowDefinitions.Length; i++)
             {
@@ -440,8 +467,14 @@ public class ButtonPromptSettingsUiPatch
                 GameObject clone = UnityEngine.Object.Instantiate(template, window.Content);
                 clone.name = def.ObjectName;
 
-                if (baseSibling >= 0)
-                    clone.transform.SetSiblingIndex(baseSibling + 1 + i);
+                int anchor = def.AnchorAfterItemType;
+                if (anchor >= 0 && anchor < window.ItemObjectList.Length && window.ItemObjectList[anchor] != null)
+                {
+                    int anchorSibling = window.ItemObjectList[anchor].transform.GetSiblingIndex();
+                    insertedPerAnchor.TryGetValue(anchor, out int offset);
+                    clone.transform.SetSiblingIndex(anchorSibling + 1 + offset);
+                    insertedPerAnchor[anchor] = offset + 1;
+                }
 
                 var item = new UIConfigWindow.ConfigWindowItem(clone);
                 item.arrowSelectMax = 3; // Keep both left & right arrows visible for wrap-around cycling
@@ -500,12 +533,29 @@ public class ButtonPromptSettingsUiPatch
         return count;
     }
 
+    private static bool IsAnchorVisible(UIConfigWindow window, int anchorItemType)
+    {
+        if (window == null || anchorItemType < 0 || anchorItemType >= MaxVanillaItemIndex)
+            return false;
+
+        if (!window.isActiveContent(anchorItemType))
+            return false;
+
+        if (window.ItemObjectList != null &&
+            anchorItemType < window.ItemObjectList.Length &&
+            window.ItemObjectList[anchorItemType] != null &&
+            !window.ItemObjectList[anchorItemType].activeSelf)
+        {
+            return false;
+        }
+
+        return true;
+    }
+
     private static void SyncRowsVisibilityAndText(UIConfigWindow window, WindowCustomRowsState state)
     {
         if (window == null || state == null)
             return;
-
-        bool shouldShow = window.isActiveContent(ControllerTypeIndex);
 
         for (int i = 0; i < state.Rows.Count; i++)
         {
@@ -513,6 +563,7 @@ public class ButtonPromptSettingsUiPatch
             if (row.RowObject == null || row.Item == null)
                 continue;
 
+            bool shouldShow = IsAnchorVisible(window, row.Definition.AnchorAfterItemType);
             if (row.RowObject.activeSelf != shouldShow)
                 row.RowObject.SetActive(shouldShow);
 
@@ -526,15 +577,18 @@ public class ButtonPromptSettingsUiPatch
             row.Item.SetArrowMessageTextColor(window.DefaultColor);
         }
 
-        if (!shouldShow && state.SelectedRowIndex >= 0)
+        if (state.SelectedRowIndex >= 0 && state.SelectedRowIndex < state.Rows.Count)
         {
-            DeselectAllCustomRows(state);
-        }
-        else if (shouldShow && state.SelectedRowIndex >= 0 && state.SelectedRowIndex < state.Rows.Count)
-        {
-            var selectedDef = state.Rows[state.SelectedRowIndex].Definition;
-            string desc = SettingsUiLocalization.Get(selectedDef.DescriptionKey, selectedDef.DescriptionFallback);
-            SettingsUiLocalization.SetCustomTooltipText(window.TIPS_TEXT, desc);
+            var selectedRow = state.Rows[state.SelectedRowIndex];
+            if (selectedRow.RowObject == null || !selectedRow.RowObject.activeSelf)
+            {
+                DeselectAllCustomRows(state);
+            }
+            else
+            {
+                string desc = SettingsUiLocalization.Get(selectedRow.Definition.DescriptionKey, selectedRow.Definition.DescriptionFallback);
+                SettingsUiLocalization.SetCustomTooltipText(window.TIPS_TEXT, desc);
+            }
         }
     }
 
@@ -619,26 +673,41 @@ public class ButtonPromptSettingsUiPatch
 
     private static void ScrollToCustomRow(UIConfigWindow window, int customRowIndex)
     {
+        if (!TryGetState(window, out var state) || customRowIndex < 0 || customRowIndex >= state.Rows.Count)
+            return;
+
         float itemHeight = UIConfigWindow.ItemHeightNum;
         if (itemHeight <= 0f)
             itemHeight = 80f;
 
+        int targetAnchor = state.Rows[customRowIndex].Definition.AnchorAfterItemType;
+
         float unitsBefore = 0f;
-        for (int i = 0; i <= ControllerTypeIndex; i++)
+        for (int i = 0; i <= targetAnchor; i++)
         {
             if (window.isActiveContent(i))
                 unitsBefore += GetItemRowUnits(i);
         }
 
-        unitsBefore += customRowIndex;
+        for (int i = 0; i < state.Rows.Count; i++)
+        {
+            var r = state.Rows[i];
+            if (r.RowObject == null || !r.RowObject.activeSelf)
+                continue;
+
+            int rAnchor = r.Definition.AnchorAfterItemType;
+            if (rAnchor < targetAnchor || (rAnchor == targetAnchor && i < customRowIndex))
+                unitsBefore += 1f;
+        }
+
         float topY = unitsBefore * itemHeight;
         float bottomY = (unitsBefore + 1f) * itemHeight;
         ScrollToRowRange(window, topY, bottomY, unitsBefore + 1f);
     }
 
-    private static bool IsVanillaItemNavigableBelowControls(UIConfigWindow window, int itemType)
+    private static bool IsVanillaItemNavigable(UIConfigWindow window, int itemType)
     {
-        if (itemType <= ControllerTypeIndex || itemType >= MaxVanillaItemIndex)
+        if (itemType < 0 || itemType >= MaxVanillaItemIndex)
             return false;
 
         if (!window.isActiveContent(itemType))
@@ -656,30 +725,63 @@ public class ButtonPromptSettingsUiPatch
         return true;
     }
 
-    private static int FindFirstActiveVanillaItemAfterControls(UIConfigWindow window)
+    private static int FindFirstActiveVanillaItemAfter(UIConfigWindow window, int anchorItemType)
     {
-        for (int i = ControllerTypeIndex + 1; i < MaxVanillaItemIndex; i++)
+        for (int i = anchorItemType + 1; i < MaxVanillaItemIndex; i++)
         {
-            if (IsVanillaItemNavigableBelowControls(window, i))
+            if (IsVanillaItemNavigable(window, i))
                 return i;
         }
 
         return MaxVanillaItemIndex; // Default (Reset) bottom button
     }
 
-    private static bool WouldUpFromCurrentLandOnControls(UIConfigWindow window)
+    private static int FindPrevActiveVanillaItemBefore(UIConfigWindow window, int currentItemType)
     {
-        int current = window.currentItemType;
-        if (current <= ControllerTypeIndex || current > MaxVanillaItemIndex)
-            return false;
-
-        for (int i = current - 1; i > ControllerTypeIndex; i--)
+        for (int i = currentItemType - 1; i >= 0; i--)
         {
-            if (IsVanillaItemNavigableBelowControls(window, i))
-                return false;
+            if (IsVanillaItemNavigable(window, i))
+                return i;
         }
 
-        return true;
+        return -1;
+    }
+
+    private static int FindFirstVisibleCustomRowForAnchor(WindowCustomRowsState state, int anchorItemType)
+    {
+        for (int i = 0; i < state.Rows.Count; i++)
+        {
+            var r = state.Rows[i];
+            if (r.RowObject != null && r.RowObject.activeSelf && r.Definition.AnchorAfterItemType == anchorItemType)
+                return i;
+        }
+        return -1;
+    }
+
+    private static int FindLastVisibleCustomRowForAnchor(WindowCustomRowsState state, int anchorItemType)
+    {
+        for (int i = state.Rows.Count - 1; i >= 0; i--)
+        {
+            var r = state.Rows[i];
+            if (r.RowObject != null && r.RowObject.activeSelf && r.Definition.AnchorAfterItemType == anchorItemType)
+                return i;
+        }
+        return -1;
+    }
+
+    private static int FindAdjacentVisibleCustomRowInGroup(WindowCustomRowsState state, int currentIndex, int direction)
+    {
+        if (currentIndex < 0 || currentIndex >= state.Rows.Count)
+            return -1;
+
+        int anchor = state.Rows[currentIndex].Definition.AnchorAfterItemType;
+        for (int i = currentIndex + direction; i >= 0 && i < state.Rows.Count; i += direction)
+        {
+            var r = state.Rows[i];
+            if (r.RowObject != null && r.RowObject.activeSelf && r.Definition.AnchorAfterItemType == anchor)
+                return i;
+        }
+        return -1;
     }
 
     private static void FocusVanillaItem(UIConfigWindow window, int targetItemType)
@@ -768,9 +870,17 @@ public class ButtonPromptSettingsUiPatch
             if (state.SelectedRowIndex >= 0)
                 DeselectAllCustomRows(state);
 
-            // Vanilla SetItemSelect does not know about our inserted rows below ControllerType,
-            // so adjust the scroll position for items below ControllerType (+visibleCustomCount rows).
-            if (index > ControllerTypeIndex && index < MaxVanillaItemIndex)
+            // Vanilla SetItemSelect does not know about our inserted custom rows,
+            // so adjust the scroll position by counting all visible custom rows above this vanilla item.
+            int customAbove = 0;
+            for (int i = 0; i < state.Rows.Count; i++)
+            {
+                var r = state.Rows[i];
+                if (r.RowObject != null && r.RowObject.activeSelf && r.Definition.AnchorAfterItemType < index)
+                    customAbove++;
+            }
+
+            if (customAbove > 0 && index < MaxVanillaItemIndex)
             {
                 float itemHeight = UIConfigWindow.ItemHeightNum;
                 if (itemHeight <= 0f)
@@ -783,7 +893,7 @@ public class ButtonPromptSettingsUiPatch
                         unitsBefore += GetItemRowUnits(i);
                 }
 
-                unitsBefore += visibleCustomCount;
+                unitsBefore += customAbove;
                 float rowUnits = GetItemRowUnits(index);
                 ScrollToRowRange(__instance, unitsBefore * itemHeight, (unitsBefore + rowUnits) * itemHeight, unitsBefore + rowUnits);
             }
@@ -806,29 +916,41 @@ public class ButtonPromptSettingsUiPatch
         if (!TryGetState(__instance, out var state) || GetVisibleCustomRowCount(state) <= 0)
             return true;
 
-        // Case 1: No custom row is selected yet — intercept Down from Controls or Up from the item below them
+        // Case 1: No custom row is selected yet — intercept Down from any anchor item or Up from the item below a custom group
         if (state.SelectedRowIndex < 0)
         {
-            if (__instance.currentItemType == ControllerTypeIndex &&
-                GRInputManager.IsRepeat(GRInputManager.Type.Down))
+            if (GRInputManager.IsRepeat(GRInputManager.Type.Down))
             {
-                __instance.SD_MOVE?.Invoke();
-                SelectCustomRow(__instance, state, 0);
-                __result = 0;
-                return false;
+                int firstInGroup = FindFirstVisibleCustomRowForAnchor(state, __instance.currentItemType);
+                if (firstInGroup >= 0)
+                {
+                    __instance.SD_MOVE?.Invoke();
+                    SelectCustomRow(__instance, state, firstInGroup);
+                    __result = 0;
+                    return false;
+                }
             }
 
-            if (WouldUpFromCurrentLandOnControls(__instance) &&
-                GRInputManager.IsRepeat(GRInputManager.Type.Up))
+            if (GRInputManager.IsRepeat(GRInputManager.Type.Up))
             {
-                __instance.SD_MOVE?.Invoke();
-                SelectCustomRow(__instance, state, state.Rows.Count - 1);
-                __result = 0;
-                return false;
+                int prevVanilla = FindPrevActiveVanillaItemBefore(__instance, __instance.currentItemType);
+                if (prevVanilla >= 0)
+                {
+                    int lastInGroup = FindLastVisibleCustomRowForAnchor(state, prevVanilla);
+                    if (lastInGroup >= 0)
+                    {
+                        __instance.SD_MOVE?.Invoke();
+                        SelectCustomRow(__instance, state, lastInGroup);
+                        __result = 0;
+                        return false;
+                    }
+                }
             }
 
             return true;
         }
+
+        int currentAnchor = state.Rows[state.SelectedRowIndex].Definition.AnchorAfterItemType;
 
         // Case 2: A custom row IS currently selected
         // Allow Cancel / Menu to pass through cleanly so closing/saving Settings works normally
@@ -836,39 +958,41 @@ public class ButtonPromptSettingsUiPatch
             GRInputManager.IsOn(GRInputManager.Type.Menu))
         {
             DeselectAllCustomRows(state);
-            __instance.currentItemType = ControllerTypeIndex;
+            __instance.currentItemType = (byte)currentAnchor;
             return true;
         }
 
-        // Navigate Up -> previous custom row or back to Controls
+        // Navigate Up -> previous custom row in this anchor group or back to the anchor item
         if (GRInputManager.IsRepeat(GRInputManager.Type.Up))
         {
             __instance.SD_MOVE?.Invoke();
-            if (state.SelectedRowIndex > 0)
+            int prevRow = FindAdjacentVisibleCustomRowInGroup(state, state.SelectedRowIndex, -1);
+            if (prevRow >= 0)
             {
-                SelectCustomRow(__instance, state, state.SelectedRowIndex - 1);
+                SelectCustomRow(__instance, state, prevRow);
             }
             else
             {
                 DeselectAllCustomRows(state);
-                FocusVanillaItem(__instance, ControllerTypeIndex);
+                FocusVanillaItem(__instance, currentAnchor);
             }
             __result = 0;
             return false;
         }
 
-        // Navigate Down -> next custom row or next active vanilla item after Controls (or Default button)
+        // Navigate Down -> next custom row in this anchor group or next active vanilla item after the anchor (or Default button)
         if (GRInputManager.IsRepeat(GRInputManager.Type.Down))
         {
             __instance.SD_MOVE?.Invoke();
-            if (state.SelectedRowIndex + 1 < state.Rows.Count)
+            int nextRow = FindAdjacentVisibleCustomRowInGroup(state, state.SelectedRowIndex, +1);
+            if (nextRow >= 0)
             {
-                SelectCustomRow(__instance, state, state.SelectedRowIndex + 1);
+                SelectCustomRow(__instance, state, nextRow);
             }
             else
             {
                 DeselectAllCustomRows(state);
-                int nextItem = FindFirstActiveVanillaItemAfterControls(__instance);
+                int nextItem = FindFirstActiveVanillaItemAfter(__instance, currentAnchor);
                 FocusVanillaItem(__instance, nextItem);
             }
             __result = 0;

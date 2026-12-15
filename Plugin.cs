@@ -51,9 +51,6 @@ public class Plugin : BasePlugin
             Il2CppInterop.Runtime.Injection.ClassInjector.RegisterTypeInIl2Cpp<SavePointSpriteMonitor>();
             Il2CppInterop.Runtime.Injection.ClassInjector.RegisterTypeInIl2Cpp<S2CookOffPortraitMonitor>();
             Il2CppInterop.Runtime.Injection.ClassInjector.RegisterTypeInIl2Cpp<SaveSlotPartyPortraitPatch.SaveSlotPortraitMonitor>();
-            Il2CppInterop.Runtime.Injection.ClassInjector.RegisterTypeInIl2Cpp<SaveSlotScreenshotPatch.SaveSlotScreenshotMonitor>();
-
-
         }
         catch (System.Exception ex)
         {
@@ -285,6 +282,13 @@ public class Plugin : BasePlugin
             S2CustomObjectInsertionPatch.Initialize(Config.EnableS2CustomObjectInsertion.Value, harmony);
         }
 
+        // Suikoden 1 New Game+
+        if (Config.EnableS1NewGamePlus.Value)
+        {
+            Log.LogInfo("Patching S1NewGamePlusPatch...");
+            S1NewGamePlusPatch.Initialize(harmony);
+        }
+
         // Suikoden 2 New Game+
         if (Config.EnableS2NewGamePlus.Value)
         {
@@ -292,19 +296,13 @@ public class Plugin : BasePlugin
             S2NewGamePlusPatch.Initialize(harmony);
         }
 
-        // Apply Dialog Patch (Dialog Box Scaling)
-        if (Config.ScaleDownDialogBox.Value)
-        {
-            Log.LogInfo("Patching DialogBoxScalePatch...");
-            harmony.PatchAll(typeof(DialogBoxScalePatch));
-        }
+        // Apply Dialog Patch (Dialog Box Scaling — always patched so in-game Settings toggle takes effect live)
+        Log.LogInfo("Patching DialogBoxScalePatch...");
+        harmony.PatchAll(typeof(DialogBoxScalePatch));
 
-        // Classic PS1 Default Window Sets (S1: gold/green frame + dark green BG, S2: wooden rounded frame)
-        if (Config.ClassicDefaultWindow.Value)
-        {
-            Log.LogInfo("Patching ClassicDefaultWindowPatch...");
-            harmony.PatchAll(typeof(ClassicDefaultWindowPatch));
-        }
+        // Classic PS1 Default Window Sets (always patched so in-game Settings toggle takes effect)
+        Log.LogInfo("Patching ClassicDefaultWindowPatch...");
+        harmony.PatchAll(typeof(ClassicDefaultWindowPatch));
 
         // Apply Suikoden 1 World Map Scale Patch
         if (Config.S1ScaledDownWorldMap.Value)
@@ -332,12 +330,9 @@ public class Plugin : BasePlugin
         Log.LogInfo("Patching LanguageSelectionPatch...");
         harmony.PatchAll(typeof(LanguageSelectionPatch));
 
-        // Apply Menu Scale Patch (Menu Scaling)
-        if (Config.ScaledDownMenu.Value.Equals("true", System.StringComparison.OrdinalIgnoreCase))
-        {
-            Log.LogInfo("Patching MenuScalePatch...");
-            harmony.PatchAll(typeof(MenuScalePatch));
-        }
+        // Apply Menu Scale Patch (always patched so in-game Settings toggle takes effect live)
+        Log.LogInfo("Patching MenuScalePatch...");
+        harmony.PatchAll(typeof(MenuScalePatch));
 
         // Apply SMAA patches
         if (!Config.SMAAQuality.Value.Equals("Off", System.StringComparison.OrdinalIgnoreCase))

@@ -37,18 +37,41 @@ namespace PKCore.Patches
         }
 
         /// <summary>
+        /// Immediately applies the current Dialog Box Size setting to all loaded UIMessageWindow instances.
+        /// </summary>
+        public static void ApplyLive()
+        {
+            try
+            {
+                var windows = UnityEngine.Object.FindObjectsOfType<UIMessageWindow>(true);
+                if (windows == null)
+                    return;
+
+                for (int i = 0; i < windows.Length; i++)
+                {
+                    if (windows[i] != null)
+                        ApplyScaling(windows[i]);
+                }
+            }
+            catch (System.Exception ex)
+            {
+                Plugin.Log.LogWarning($"[DialogBoxScalePatch] ApplyLive failed: {ex.Message}");
+            }
+        }
+
+        /// <summary>
         /// Shared scaling logic
         /// </summary>
         private static void ApplyScaling(UIMessageWindow instance)
         {
-            if (!Plugin.Config.ScaleDownDialogBox.Value)
+            if (instance == null || instance.gameObject == null)
                 return;
 
-            float scale = 0.8f;
+            float scale = Plugin.Config.ScaleDownDialogBox.Value ? 0.8f : 1.0f;
             GameObject dialogWindow = instance.gameObject;
             ApplyTransform(dialogWindow, scale);
-            
-            if (!_hasLoggedFirstApplication)
+
+            if (Plugin.Config.ScaleDownDialogBox.Value && !_hasLoggedFirstApplication)
             {
                 Plugin.Log.LogInfo($"[DialogBoxScalePatch] Applied dialog transform to '{dialogWindow.name}' (scale: {scale})");
                 _hasLoggedFirstApplication = true;

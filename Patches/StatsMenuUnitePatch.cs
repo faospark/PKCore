@@ -38,6 +38,7 @@ public static class StatsMenuUnitePatch
     private static GameObject _uniteWindowObj;
     private static TextMeshProUGUI _titleText;
     private static TextMeshProUGUI _bodyText;
+    private static bool _headerNormalized = false;
     private static int _lastSelectedIndex = 0;
 
     // Cached S2 unite table (loaded once via ResourceLoader or BattleManager)
@@ -125,6 +126,7 @@ public static class StatsMenuUnitePatch
             PositionUniteWindow(__instance);
             SyncWindowFrameVisuals(__instance);
             RefreshUniteBox(__instance, _lastSelectedIndex);
+            NormalizeClonedHeader();
         }
         catch (Exception ex)
         {
@@ -214,13 +216,63 @@ public static class StatsMenuUnitePatch
             return;
 
         var partyList = menu.m_partyList;
+        var charStatus = menu.CharacterStatus;
         if (partyList == null || partyList.transform == null || partyList.transform.parent == null)
             return;
 
-        // Clone the party list window so we inherit the exact native 9-slice background & frame
-        var clone = UnityEngine.Object.Instantiate(partyList.gameObject, partyList.transform.parent);
+        // Clone CharacterStatus.statusWindow ("Stats") directly so we inherit the exact native
+        // gold border, dark background, AND properly-layered header bar + title text!
+        GameObject sourceWindowObj = (charStatus != null && charStatus.statusWindow != null)
+            ? charStatus.statusWindow.gameObject
+            : partyList.gameObject;
+
+        string titleObjName = (charStatus != null && charStatus.statusWindowTitleText != null)
+            ? charStatus.statusWindowTitleText.gameObject.name
+            : null;
+
+        var clone = UnityEngine.Object.Instantiate(sourceWindowObj, partyList.transform.parent);
         clone.name = UniteWindowName;
         clone.transform.SetAsLastSibling();
+
+        // Locate the cloned native title text AND native header background ("Img_TitleBG")
+        // FIRST so we can preserve both untouched before stripping Contents / list children.
+        _titleText = null;
+        Image titleBgImage = null;
+        if (!string.IsNullOrEmpty(titleObjName))
+        {
+            var allCloneTmps = clone.GetComponentsInChildren<TextMeshProUGUI>(true);
+            if (allCloneTmps != null)
+            {
+                foreach (var t in allCloneTmps)
+                {
+                    if (t != null && string.Equals(t.gameObject.name, titleObjName, StringComparison.Ordinal))
+                    {
+                        _titleText = t;
+                        break;
+                    }
+                }
+            }
+        }
+
+        var initialCloneImages = clone.GetComponentsInChildren<Image>(true);
+        if (initialCloneImages != null)
+        {
+            foreach (var img in initialCloneImages)
+            {
+                if (img != null && string.Equals(img.gameObject.name, "Img_TitleBG", StringComparison.Ordinal))
+                {
+                    titleBgImage = img;
+                    break;
+                }
+            }
+        }
+
+        // Rescue Img_TitleBG and _titleText directly onto clone BEFORE destroying Contents
+        // so Contents (and all NestSelectCursor / NestWindowListLine children) can be destroyed cleanly.
+        if (titleBgImage != null)
+            titleBgImage.transform.SetParent(clone.transform, false);
+        if (_titleText != null)
+            _titleText.transform.SetParent(clone.transform, false);
 
         // Capture references to interactive list sub-objects before stripping UIWindowList
         var clonedList = clone.GetComponent<UIWindowList>();
@@ -228,6 +280,7 @@ public static class StatsMenuUnitePatch
         {
             if (clonedList.contents != null && clonedList.contents.gameObject != null)
                 UnityEngine.Object.Destroy(clonedList.contents.gameObject);
+
             if (clonedList.pageRoot != null && clonedList.pageRoot.gameObject != null)
                 UnityEngine.Object.Destroy(clonedList.pageRoot.gameObject);
         }
@@ -255,8 +308,7 @@ public static class StatsMenuUnitePatch
             }
         }
 
-        // Recursively strip only interactive/text elements (cursors, grayout, arrows, cells, old text)
-        // while preserving all wrapper GameObjects and frame/panel Image visuals
+        // Strip only interactive/list sub-objects while keeping the frame, background, and header bar intact
         var allTransforms = clone.GetComponentsInChildren<Transform>(true);
         if (allTransforms != null)
         {
@@ -265,23 +317,29 @@ public static class StatsMenuUnitePatch
                 if (tr == null || tr == clone.transform)
                     continue;
 
+                // Never destroy the native title text or Img_TitleBG
+                if ((_titleText != null && (_titleText.transform == tr || _titleText.transform.IsChildOf(tr))) ||
+                    (titleBgImage != null && (titleBgImage.transform == tr || titleBgImage.transform.IsChildOf(tr))))
+                    continue;
+
                 string n = tr.name.ToLowerInvariant();
                 if (n.Contains("cursor") || n.Contains("gray") || n.Contains("arrow") ||
                     n.Contains("page") || n.Contains("cell") || n.Contains("content") ||
-                    n.Contains("scroll") || n.Contains("viewport"))
+                    n.Contains("scroll") || n.Contains("viewport") || n.Contains("status") ||
+                    n.Contains("param") || n.Contains("item") || n.Contains("line"))
                 {
                     UnityEngine.Object.Destroy(tr.gameObject);
                 }
             }
         }
 
-        // Strip any leftover TMP text from the clone
+        // Strip any leftover TMP text from the clone EXCEPT our preserved native title text
         var oldTexts = clone.GetComponentsInChildren<TextMeshProUGUI>(true);
         if (oldTexts != null)
         {
             foreach (var t in oldTexts)
             {
-                if (t != null && t.gameObject != null)
+                if (t != null && t != _titleText && t.gameObject != null)
                     UnityEngine.Object.Destroy(t.gameObject);
             }
         }
@@ -302,9 +360,9 @@ public static class StatsMenuUnitePatch
         }
 
         clone.transform.localScale = Vector3.one;
+        _headerNormalized = false;
 
-        // Sample native font/material/color from CharacterDetailSetter
-        var charStatus = menu.CharacterStatus;
+        // Sample native font/color from CharacterDetailSetter
         TextMeshProUGUI titleTemplate = charStatus != null ? charStatus.statusWindowTitleText : null;
         TextMeshProUGUI labelTemplate = null;
         if (charStatus != null && charStatus.statusNameTextList != null && charStatus.statusNameTextList.Length > 0)
@@ -316,31 +374,71 @@ public static class StatsMenuUnitePatch
         if (labelTemplate != null)
             _accentColorHex = "#" + ColorUtility.ToHtmlStringRGB(labelTemplate.color);
 
-        // Create Title header ("Unite")
-        var titleObj = new GameObject("UniteTitleText");
-        titleObj.transform.SetParent(clone.transform, false);
-        titleObj.transform.SetAsLastSibling();
-        var titleRect = titleObj.AddComponent<RectTransform>();
-        titleRect.anchorMin = new Vector2(0f, 1f);
-        titleRect.anchorMax = new Vector2(1f, 1f);
-        titleRect.pivot = new Vector2(0.5f, 1f);
-        titleRect.offsetMin = new Vector2(20f, -58f);
-        titleRect.offsetMax = new Vector2(-20f, -12f);
+        // Position native Img_TitleBG (height 58, inset 8 matching Img_BG) directly behind Img_Flame
+        // so the gold border frames the dark-red header bar identically to Stats/Runes/Equipment/Weapon.
+        const float headerInset = 8f;
+        const float headerHeight = 58f;
+        if (titleBgImage != null && titleBgImage.rectTransform != null)
+        {
+            Transform flameTr = clone.transform.Find("Img_Flame");
+            if (flameTr != null)
+                titleBgImage.transform.SetSiblingIndex(flameTr.GetSiblingIndex());
 
-        _titleText = titleObj.AddComponent<TextMeshProUGUI>();
-        CopyTmpStyle(titleTemplate, _titleText, 28f);
-        _titleText.color = Color.white;
-        _titleText.alignment = TextAlignmentOptions.Center;
-        _titleText.enableWordWrapping = false;
-        _titleText.enableAutoSizing = true;
-        _titleText.fontSizeMax = titleTemplate != null && titleTemplate.fontSize > 10f
-            ? Mathf.Clamp(titleTemplate.fontSize, 24f, 34f)
-            : 28f;
-        _titleText.fontSizeMin = 20f;
-        _titleText.overflowMode = TextOverflowModes.Overflow;
-        _titleText.raycastTarget = false;
+            var hRect = titleBgImage.rectTransform;
+            hRect.anchorMin = new Vector2(0f, 1f);
+            hRect.anchorMax = new Vector2(1f, 1f);
+            hRect.pivot = new Vector2(0.5f, 1f);
+            hRect.offsetMin = new Vector2(headerInset, -(headerInset + headerHeight));
+            hRect.offsetMax = new Vector2(-headerInset, -headerInset);
+            hRect.localScale = Vector3.one;
+            titleBgImage.preserveAspect = false;
+            titleBgImage.raycastTarget = false;
+            titleBgImage.enabled = true;
+        }
 
-        // Create Body text for Unite names + combatants
+        // Fallback only if native title text wasn't found inside statusWindow
+        if (_titleText == null)
+        {
+            var titleObj = new GameObject("UniteTitleText");
+            titleObj.transform.SetParent(clone.transform, false);
+            titleObj.transform.SetAsLastSibling();
+            var titleRect = titleObj.AddComponent<RectTransform>();
+            titleRect.anchorMin = new Vector2(0f, 1f);
+            titleRect.anchorMax = new Vector2(1f, 1f);
+            titleRect.pivot = new Vector2(0.5f, 1f);
+            titleRect.offsetMin = new Vector2(headerInset, -(headerInset + headerHeight));
+            titleRect.offsetMax = new Vector2(-headerInset, -headerInset);
+
+            _titleText = titleObj.AddComponent<TextMeshProUGUI>();
+            CopyTmpStyle(titleTemplate, _titleText, 28f);
+            _titleText.alignment = TextAlignmentOptions.Center;
+            _titleText.enableWordWrapping = false;
+            _titleText.overflowMode = TextOverflowModes.Overflow;
+            _titleText.raycastTarget = false;
+        }
+        else
+        {
+            _titleText.transform.SetParent(clone.transform, false);
+            _titleText.transform.SetAsLastSibling();
+            _titleText.color = Color.white;
+            _titleText.alignment = TextAlignmentOptions.Center;
+            _titleText.enableWordWrapping = false;
+            _titleText.overflowMode = TextOverflowModes.Overflow;
+            _titleText.raycastTarget = false;
+
+            var tr = _titleText.rectTransform;
+            if (tr != null)
+            {
+                tr.anchorMin = new Vector2(0f, 1f);
+                tr.anchorMax = new Vector2(1f, 1f);
+                tr.pivot = new Vector2(0.5f, 1f);
+                tr.offsetMin = new Vector2(headerInset, -(headerInset + headerHeight));
+                tr.offsetMax = new Vector2(-headerInset, -headerInset);
+                tr.localScale = Vector3.one;
+            }
+        }
+
+        // Create Body text for Unite names + combatants inside the cloned Stats window
         var bodyObj = new GameObject("UniteBodyText");
         bodyObj.transform.SetParent(clone.transform, false);
         bodyObj.transform.SetAsLastSibling();
@@ -349,7 +447,7 @@ public static class StatsMenuUnitePatch
         bodyRect.anchorMax = new Vector2(1f, 1f);
         bodyRect.pivot = new Vector2(0.5f, 0.5f);
         bodyRect.offsetMin = new Vector2(28f, 16f);
-        bodyRect.offsetMax = new Vector2(-24f, -62f);
+        bodyRect.offsetMax = new Vector2(-24f, -(headerInset + headerHeight + 8f));
 
         _bodyText = bodyObj.AddComponent<TextMeshProUGUI>();
         CopyTmpStyle(labelTemplate ?? titleTemplate, _bodyText, 26f);
@@ -370,6 +468,12 @@ public static class StatsMenuUnitePatch
         _uniteWindowObj.SetActive(false);
     }
 
+    private static void NormalizeClonedHeader()
+    {
+        // Img_TitleBG is now rescued directly onto clone behind Img_Flame in EnsureUniteWindow.
+        _headerNormalized = true;
+    }
+
     private static void PositionUniteWindow(UIMainStrengthMenu menu)
     {
         if (_uniteWindowObj == null || menu.m_partyList == null)
@@ -381,54 +485,57 @@ public static class StatsMenuUnitePatch
             return;
 
         // Use unscaled local rect + anchoredPosition so mid-tween localScale on Open() never collapses bounds
+        Canvas.ForceUpdateCanvases();
         float partyWidth = partyRect.rect.width;
         float partyHeight = partyRect.rect.height;
         if (partyWidth < 40f) partyWidth = 280f;
         if (partyHeight < 40f) partyHeight = 320f;
 
-        // Compute partyRect's bottom edge in its own anchor/pivot space
+        // Compute partyRect's top and bottom edges in its own anchor/pivot space
         uniteRect.anchorMin = partyRect.anchorMin;
         uniteRect.anchorMax = partyRect.anchorMax;
         uniteRect.pivot = new Vector2(partyRect.pivot.x, 1f); // Top-anchored relative to party bottom
 
-        float partyBottomOffsetFromPivot = partyHeight * partyRect.pivot.y;
-        float gap = 12f;
-        float uniteTopY = partyRect.anchoredPosition.y - partyBottomOffsetFromPivot - gap;
+        float partyTopY = partyRect.anchoredPosition.y + partyHeight * (1f - partyRect.pivot.y);
+        float partyBottomY = partyTopY - partyHeight;
+        float gap = 6f;
+        float uniteTopY = partyBottomY - gap;
 
-        // Default height matches the empty area below the party list (aligned with center portrait/HP/MP box)
-        float uniteHeight = 290f;
-
-        // Align our bottom edge with the lowest window in CharacterStatus (center portrait/HP/MP box)
-        // by summing unscaled localPosition up to the common ancestor (UIMainStrengthMenu.transform)
+        // Read the center portrait/HP/MP window's height (its top is aligned with partyTopY)
+        // so as m_partyList grows/shrinks with party size, the Unite box always fills cleanly
+        // down to the exact bottom of the center portrait box!
+        float portraitHeight = 0f;
         var charStatus = menu.CharacterStatus;
-        Transform rootAncestor = menu.transform;
-        if (charStatus != null && charStatus.windows != null && rootAncestor != null)
+        if (charStatus != null && charStatus.windows != null)
         {
-            float partyRootBottomY = GetUnscaledLocalYInAncestor(partyRect, -partyBottomOffsetFromPivot, rootAncestor);
-            float lowestRootBottomY = float.MaxValue;
-            bool foundAny = false;
-
-            for (int i = 0; i < charStatus.windows.Length; i++)
+            if (charStatus.faceImage != null)
             {
-                var win = charStatus.windows[i];
-                if (win == null)
-                    continue;
-
-                var wr = win.GetComponent<RectTransform>();
-                if (wr == null || wr.rect.height < 40f)
-                    continue;
-
-                float winBottomY = GetUnscaledLocalYInAncestor(wr, -wr.rect.height * wr.pivot.y, rootAncestor);
-                if (!float.IsNaN(winBottomY) && winBottomY < lowestRootBottomY)
+                for (int i = 0; i < charStatus.windows.Length; i++)
                 {
-                    lowestRootBottomY = winBottomY;
-                    foundAny = true;
+                    var w = charStatus.windows[i];
+                    if (w != null && charStatus.faceImage.transform.IsChildOf(w.transform))
+                    {
+                        var wr = w.GetComponent<RectTransform>();
+                        if (wr != null && wr.rect.height > 200f)
+                            portraitHeight = wr.rect.height;
+                        break;
+                    }
                 }
             }
 
-            if (foundAny && !float.IsNaN(partyRootBottomY) && lowestRootBottomY < partyRootBottomY - 80f)
-                uniteHeight = Mathf.Clamp((partyRootBottomY - gap) - lowestRootBottomY, 160f, 440f);
+            if (portraitHeight < 200f && charStatus.windows.Length > 0 && charStatus.windows[0] != null)
+            {
+                var wr0 = charStatus.windows[0].GetComponent<RectTransform>();
+                if (wr0 != null && wr0.rect.height > 200f)
+                    portraitHeight = wr0.rect.height;
+            }
         }
+
+        if (portraitHeight < 200f)
+            portraitHeight = 678f;
+
+        float portraitBottomY = partyTopY - portraitHeight;
+        float uniteHeight = Mathf.Max(140f, uniteTopY - portraitBottomY);
 
         uniteRect.sizeDelta = new Vector2(partyWidth, uniteHeight);
         uniteRect.anchoredPosition = new Vector2(partyRect.anchoredPosition.x, uniteTopY);
@@ -437,10 +544,16 @@ public static class StatsMenuUnitePatch
 
     private static void SyncWindowFrameVisuals(UIMainStrengthMenu menu)
     {
-        if (_uniteWindowObj == null || menu.m_partyList == null)
+        if (_uniteWindowObj == null)
             return;
 
-        var srcImages = menu.m_partyList.GetComponentsInChildren<Image>(true);
+        Transform srcRoot = (menu.CharacterStatus != null && menu.CharacterStatus.statusWindow != null)
+            ? menu.CharacterStatus.statusWindow.transform
+            : menu.m_partyList?.transform;
+        if (srcRoot == null)
+            return;
+
+        var srcImages = srcRoot.GetComponentsInChildren<Image>(true);
         var dstImages = _uniteWindowObj.GetComponentsInChildren<Image>(true);
         if (srcImages == null || dstImages == null)
             return;
@@ -511,29 +624,61 @@ public static class StatsMenuUnitePatch
             return;
         }
 
-        var sb = new StringBuilder();
+        var activePartyNames = new HashSet<string>(StringComparer.Ordinal);
+        bool isS2 = GameDetection.IsGSD2();
+        foreach (byte pid in activePartyIds)
+        {
+            string pName = isS2 ? GetS2CharacterName(pid) : GetS1CharacterName(pid);
+            if (!string.IsNullOrEmpty(pName))
+                activePartyNames.Add(pName);
+        }
+
+        // Group genuine alternative combinations under a single Unite title (preserving first-seen order)
+        var groupedOrder = new List<string>();
+        var groupedCombos = new Dictionary<string, List<List<byte>>>(StringComparer.Ordinal);
         for (int i = 0; i < unites.Count; i++)
         {
             var u = unites[i];
-            if (i > 0)
+            if (!groupedCombos.TryGetValue(u.Name, out var combos))
+            {
+                combos = new List<List<byte>>();
+                groupedCombos[u.Name] = combos;
+                groupedOrder.Add(u.Name);
+            }
+            combos.Add(u.MemberIds);
+        }
+
+        var sb = new StringBuilder();
+        for (int g = 0; g < groupedOrder.Count; g++)
+        {
+            string uniteName = groupedOrder[g];
+            var combos = groupedCombos[uniteName];
+
+            if (g > 0)
                 sb.Append('\n');
 
-            sb.Append("<color=").Append(_accentColorHex).Append('>').Append(u.Name).Append("</color>\n");
-            sb.Append("<size=92%>");
-            for (int m = 0; m < u.MemberIds.Count; m++)
+            sb.Append("<color=").Append(_accentColorHex).Append('>').Append(uniteName).Append("</color>");
+
+            for (int c = 0; c < combos.Count; c++)
             {
-                if (m > 0)
-                    sb.Append("<color=").Append(_inactiveMemberHex).Append(">, </color>");
+                var memberIds = combos[c];
+                sb.Append("\n<size=92%>");
+                for (int m = 0; m < memberIds.Count; m++)
+                {
+                    if (m > 0)
+                        sb.Append("<color=").Append(_inactiveMemberHex).Append(">, </color>");
 
-                byte memberId = u.MemberIds[m];
-                string memberName = GameDetection.IsGSD2()
-                    ? GetS2CharacterName(memberId)
-                    : GetS1CharacterName(memberId);
+                    byte memberId = memberIds[m];
+                    string memberName = isS2
+                        ? GetS2CharacterName(memberId)
+                        : GetS1CharacterName(memberId);
 
-                string col = activePartyIds.Contains(memberId) ? _activeMemberHex : _inactiveMemberHex;
-                sb.Append("<color=").Append(col).Append('>').Append(memberName).Append("</color>");
+                    bool isActive = activePartyIds.Contains(memberId) || activePartyNames.Contains(memberName);
+                    string col = isActive ? _activeMemberHex : _inactiveMemberHex;
+                    sb.Append("<color=").Append(col).Append('>').Append(memberName).Append("</color>");
+                }
+                sb.Append("</size>");
             }
-            sb.Append("</size>");
         }
 
         _bodyText.text = sb.ToString();
@@ -611,7 +756,9 @@ public static class StatsMenuUnitePatch
 
             for (int j = 0; j < count; j++)
             {
-                byte pid = data.player_id[j];
+                // Bit 7 (0x80) is a status/unbalanced flag in S2 UNITE_DATA.player_id;
+                // BattleManager.check_unite masks with 0x7F to get the actual character ID.
+                byte pid = (byte)(data.player_id[j] & 0x7F);
                 if (pid == 0)
                     continue;
 
@@ -632,7 +779,7 @@ public static class StatsMenuUnitePatch
 
             uniteName = uniteName.Trim();
 
-            // Deduplicate by unite name + resolved display names (collapses e.g. Jowy1 / Jowy2 duplicates)
+            // Deduplicate by unite name + resolved display names (collapses alternate character IDs like Millie 24/83 or Jowy 80/81)
             var sortedNames = new List<string>(members.Count);
             for (int m = 0; m < members.Count; m++)
                 sortedNames.Add(GetS2CharacterName(members[m]));
@@ -793,10 +940,10 @@ public static class StatsMenuUnitePatch
 
             uniteName = uniteName.Trim();
 
-            // Deduplicate by unite name + resolved display names (collapses e.g. Jowy1 / Jowy2 duplicates)
+            // Deduplicate by unite name + resolved display names
             var sortedNames = new List<string>(members.Count);
             for (int m = 0; m < members.Count; m++)
-                sortedNames.Add(GetS2CharacterName(members[m]));
+                sortedNames.Add(GetS1CharacterName(members[m]));
             sortedNames.Sort(StringComparer.Ordinal);
             string dedupKey = uniteName + "|" + string.Join(",", sortedNames);
             if (!seenKeys.Add(dedupKey))
@@ -811,6 +958,18 @@ public static class StatsMenuUnitePatch
     // =========================================================================
     // Unity UI Helpers
     // =========================================================================
+
+    private static float GetUnscaledLocalXInAncestor(Transform target, float localOffsetX, Transform ancestor)
+    {
+        float x = localOffsetX;
+        Transform cur = target;
+        while (cur != null && cur != ancestor)
+        {
+            x += cur.localPosition.x;
+            cur = cur.parent;
+        }
+        return cur == ancestor ? x : float.NaN;
+    }
 
     private static float GetUnscaledLocalYInAncestor(Transform target, float localOffsetY, Transform ancestor)
     {
@@ -839,6 +998,27 @@ public static class StatsMenuUnitePatch
         {
             dst.fontSize = fallbackSize;
             dst.color = Color.white;
+        }
+    }
+
+    private static void EnsureAncestorsStretchFull(Transform cur, Transform root)
+    {
+        while (cur != null && cur != root)
+        {
+            // Only stretch layout/container transforms that don't render an Image of their own
+            if (cur.GetComponent<Image>() == null)
+            {
+                var rt = cur.GetComponent<RectTransform>();
+                if (rt != null)
+                {
+                    rt.anchorMin = Vector2.zero;
+                    rt.anchorMax = Vector2.one;
+                    rt.offsetMin = Vector2.zero;
+                    rt.offsetMax = Vector2.zero;
+                    rt.localScale = Vector3.one;
+                }
+            }
+            cur = cur.parent;
         }
     }
 
