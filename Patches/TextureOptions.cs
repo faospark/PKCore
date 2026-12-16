@@ -25,7 +25,7 @@ public static class TextureOptions
             return false;
 
         // Disable Project Kyaro textures
-        if (!Plugin.Config.EnableProjectKyaroSprites.Value && 
+        if (!Plugin.Config.IsSmoothSprites && 
             (normalizedPath.Contains("PKS1", StringComparison.OrdinalIgnoreCase) ||
              normalizedPath.Contains("PKS2", StringComparison.OrdinalIgnoreCase)))
             return false;
@@ -53,7 +53,7 @@ public static class TextureOptions
         {
             string colorSuffix = CustomTexturePatch.GetActiveSavePointColorVariant();
             
-            if (colorSuffix == "default" || colorSuffix == "random")
+            if (colorSuffix == "default" || colorSuffix == "random" || colorSuffix == "continuous")
                 return textureName;
 
             if (!string.IsNullOrEmpty(colorSuffix))

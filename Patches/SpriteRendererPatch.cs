@@ -20,6 +20,10 @@ public partial class CustomTexturePatch
         if (value == null)
             return;
 
+        // Already a custom save point sprite assigned by SavePointSpriteMonitor — pass through untouched
+        if (IsCustomSavePointSprite(value))
+            return;
+
         string originalName = value.name;
         
         // NEW: Ignore atlas (sactx) sprites immediately.
@@ -28,25 +32,21 @@ public partial class CustomTexturePatch
         if (originalName.StartsWith("sactx-")) 
             return;
         
-        // DIAGNOSTIC: ALWAYS log save point sprites to see if Animator calls this
+        // Save point sprites are driven by SavePointSpriteMonitor in Continuous mode (and handled here only for static loads)
         bool isSavePoint = originalName.Contains("savePoint", StringComparison.OrdinalIgnoreCase);
         if (isSavePoint)
         {
-            Plugin.Log.LogInfo($"[SavePoint SETTER] SpriteRenderer.sprite setter called for: {originalName}");
-            if (value.texture != null)
-            {
-                Plugin.Log.LogInfo($"[SavePoint SETTER]   Original texture: {value.texture.name} ({value.texture.width}x{value.texture.height})");
-            }
-            
+            if (IsSavePointDefaultMode() || IsSavePointContinuousMode())
+                return;
+
             // Try to replace with custom sprite
             Sprite customSprite = LoadCustomSprite(originalName, value);
             if (customSprite != null)
             {
-                // Replacing save point sprite
                 value = customSprite;
                 return; // Early return - sprite replaced
             }
-            else
+            else if (Plugin.Config.DetailedLogs.Value)
             {
                 Plugin.Log.LogWarning($"[SavePoint SETTER] ✗ LoadCustomSprite returned null for {originalName}");
             }

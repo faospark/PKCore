@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using HarmonyLib;
 using UnityEngine;
 
@@ -9,6 +10,20 @@ namespace PKCore.Patches;
 /// </summary>
 public class GRSpriteRendererPatch
 {
+    private static readonly Dictionary<int, Sprite> _originalSprites = new();
+
+    internal static void ClearOriginalSpriteTracking()
+    {
+        _originalSprites.Clear();
+    }
+
+    private static void TrackOriginalSprite(GRSpriteRenderer renderer, Sprite sprite)
+    {
+        if (renderer == null || sprite == null || CustomTexturePatch.IsCustomSprite(sprite))
+            return;
+
+        _originalSprites[renderer.GetInstanceID()] = sprite;
+    }
     /// <summary>
     /// Intercept GRSpriteRenderer.sprite setter to replace with custom sprites
     /// This is the PRIMARY interception point for sprite assignments
@@ -38,6 +53,9 @@ public class GRSpriteRendererPatch
         {
             CustomTexturePatch.LogReplaceableTexture(spriteName, "Sprite - GRSpriteRenderer");
         }
+
+        // Remember original vanilla sprite for live Smooth <-> Pixel switching
+        TrackOriginalSprite(__instance, value);
 
         // Try to replace with custom sprite
         Sprite customSprite = CustomTexturePatch.LoadCustomSprite(spriteName, value);
@@ -78,6 +96,9 @@ public class GRSpriteRendererPatch
         {
             CustomTexturePatch.LogReplaceableTexture(spriteName, "Sprite - ForceSet");
         }
+
+        // Remember original vanilla sprite for live Smooth <-> Pixel switching
+        TrackOriginalSprite(__instance, spr);
 
         // Try to replace with custom sprite
         Sprite customSprite = CustomTexturePatch.LoadCustomSprite(spriteName, spr);
@@ -127,6 +148,9 @@ public class GRSpriteRendererPatch
             return;
         }
 
+        // Remember original vanilla sprite for live Smooth <-> Pixel switching
+        TrackOriginalSprite(__instance, currentSprite);
+
         // Load and apply custom sprite
         Sprite customSprite = CustomTexturePatch.LoadCustomSprite(spriteName, currentSprite);
         if (customSprite != null)
@@ -141,6 +165,33 @@ public class GRSpriteRendererPatch
         else if (isSavePoint)
         {
             Plugin.Log.LogWarning($"[SavePoint] Failed to load custom sprite for: {spriteName}");
+        }
+    }
+
+    public static void RefreshSpriteModeLive()
+    {
+        var renderers = Object.FindObjectsOfType<GRSpriteRenderer>();
+        if (renderers == null)
+            return;
+
+        foreach (var renderer in renderers)
+        {
+            if (renderer == null)
+                continue;
+
+            int id = renderer.GetInstanceID();
+            if (_originalSprites.TryGetValue(id, out Sprite origSprite) && origSprite != null)
+            {
+                // Re-assigning the original sprite runs through the setter prefix:
+                // - In Smooth mode, it loads & assigns the Project Kyaro smooth sprite.
+                // - In Pixel mode, PKS1/PKS2 are excluded so the original pixel sprite is restored.
+                renderer.sprite = origSprite;
+            }
+            else if (Plugin.Config.IsSmoothSprites && renderer._sprite != null && !CustomTexturePatch.IsCustomSprite(renderer._sprite))
+            {
+                TrackOriginalSprite(renderer, renderer._sprite);
+                renderer.sprite = renderer._sprite;
+            }
         }
     }
 

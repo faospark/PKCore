@@ -9,18 +9,24 @@ public enum CookOffCooldownMode
     MenuBoard
 }
 
+public enum SpriteRenderMode
+{
+    Smooth,
+    Pixel
+}
+
 public sealed class ModConfiguration
 {
     private ConfigFile _config;
 
-    // Sprite Filtering Settings
-    public ConfigEntry<bool> SpriteFilteringEnabled { get; private set; }
+    // Project Kyaro Sprite Mode (unified live setting: Smooth vs Pixel)
+    public ConfigEntry<SpriteRenderMode> SpriteMode { get; private set; }
+    public bool IsSmoothSprites => SpriteMode != null && SpriteMode.Value == SpriteRenderMode.Smooth;
 
     // Display Settings
     public ConfigEntry<float> ResolutionScale { get; private set; }
 
     // Visual Settings
-    public ConfigEntry<bool> DisableSpritePostProcessing { get; private set; }
     public ConfigEntry<bool> DisablePortraitDialogMask { get; private set; }
 
     // Display Settings
@@ -31,7 +37,6 @@ public sealed class ModConfiguration
     public HiddenConfigEntry<bool> EnableCustomTextures { get; private set; }
     public ConfigEntry<bool> DetailedLogs { get; private set; }
     public ConfigEntry<bool> LoadLauncherUITextures { get; private set; }
-    public ConfigEntry<bool> EnableProjectKyaroSprites { get; private set; }
     public ConfigEntry<bool> MinimalUI { get; private set; }
 
     // NPC Portrait & Asset Settings
@@ -133,7 +138,6 @@ public sealed class ModConfiguration
     // UI Settings
     public ConfigEntry<bool> ScaleDownDialogBox { get; private set; }
     public ConfigEntry<string> ScaledDownMenu { get; private set; }
-    public ConfigEntry<string> SMAAQuality { get; private set; }
     public ConfigEntry<bool> PSPLauncher { get; private set; }
     public ConfigEntry<bool> EnhancedGallery { get; private set; }
     public ConfigEntry<bool> DisableUITips { get; private set; }
@@ -182,32 +186,11 @@ public sealed class ModConfiguration
     {
 
 
-        EnableProjectKyaroSprites = _config.Bind(
+        SpriteMode = _config.Bind(
             "01 Project Kyaro Sprites",
-            "EnableProjectKyaroSprites",
-            true,
-            "Enable Project Kyaro sprite textures from PKS1 and PKS2 folders. Set to false to use original Pixel Based Sprites"
-        );
-
-        DisableSpritePostProcessing = _config.Bind(
-            "01 Project Kyaro Sprites",
-            "DisableSpritePostProcessing",
-            true,
-            "Prevent post-processing effects (bloom, vignette, depth of field, etc.) from affecting sprites and Prevents white outlines on edges and exposing sprite seams"
-        );
-
-        SpriteFilteringEnabled = _config.Bind(
-            "01 Project Kyaro Sprites",
-            "SpriteFilteringEnabled",
-            true,
-            "Enable texture filtering for sprites. false = to retain the Point Filtering, true = Enabled (Bilinear + 2x Aniso). Turn this off if you want to retain the original pixelated look of the game"
-        );
-
-        SMAAQuality = _config.Bind(
-            "01 Project Kyaro Sprites",
-            "SMAAQuality",
-            "Low",
-            "SMAA anti-aliasing quality for sprites. Options: Off, Low, Medium, High. NOTE: 'Low' is recommended. While this mod can be techincally under general. this feature is best used the project Kyaro sprites options. this also wont effect the game UI"
+            "SpriteMode",
+            SpriteRenderMode.Smooth,
+            "Unified sprite rendering mode (live-switchable in Settings). Smooth = Project Kyaro HD sprites + Bilinear/2x Aniso filtering + SMAA (Low) + Sprite Post-Processing disabled. Pixel = Original pixel sprites + Point filtering + SMAA Off + vanilla sprite post-processing."
         );
 
 
@@ -330,7 +313,7 @@ public sealed class ModConfiguration
             "03 General",
             "SavePointColor",
             "default",
-            "Save point orb color. Options: black, blue, cyan, green, navy, pink, purple, red, white, yellow, default, random. 'random' picks a new color each room/scene entry.Note some Save Points are hardcoded by the game and will not change."
+            "Save point orb color. Options: black, blue, cyan, green, navy, pink, purple, red, white, yellow, default, random, continuous. 'random' picks a new color each room/area entry; 'continuous' cycles through all color variants after each animation loop. Note some Save Points are hardcoded by the game and will not change."
         );
 
         DisableSavePointGlow = _config.Bind(

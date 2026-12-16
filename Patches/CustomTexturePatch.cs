@@ -42,6 +42,8 @@ public partial class CustomTexturePatch
     internal static HashSet<string> replacedTextures = new HashSet<string>();
     internal static HashSet<int> processedTextureIds = new HashSet<int>();
     internal static HashSet<string> processedAtlases = new HashSet<string>();
+    internal static HashSet<string> pkSpriteCacheKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    internal static HashSet<int> createdCustomSpriteIds = new HashSet<int>();
     
     // Preloaded sprites
     internal static Dictionary<string, Sprite> preloadedBathSprites = new Dictionary<string, Sprite>();
@@ -328,6 +330,7 @@ public partial class CustomTexturePatch
         UnityEngine.Object.DontDestroyOnLoad(sprite);
         UnityEngine.Object.DontDestroyOnLoad(texture);
 
+        createdCustomSpriteIds.Add(sprite.GetInstanceID());
         customSpriteCache[spriteName] = sprite;
         
         return sprite;
@@ -396,6 +399,9 @@ public partial class CustomTexturePatch
         
         if (texture != null)
         {
+            if (IsProjectKyaroSpritePath(resolvedPath))
+                pkSpriteCacheKeys.Add(textureName);
+
             customTextureCache[textureName] = texture;
             return texture;
         }
@@ -868,6 +874,74 @@ public partial class CustomTexturePatch
         processedAtlases.Clear();
         replacedTextures.Clear();
         rawFileBytesCache.Clear();
+        GRSpriteRendererPatch.ClearOriginalSpriteTracking();
+    }
+
+    internal static bool IsProjectKyaroSpritePath(string filePath)
+    {
+        if (string.IsNullOrEmpty(filePath))
+            return false;
+
+        return filePath.Contains("PKS1", StringComparison.OrdinalIgnoreCase) ||
+               filePath.Contains("PKS2", StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static bool IsCustomSprite(Sprite sprite)
+    {
+        return sprite != null && createdCustomSpriteIds.Contains(sprite.GetInstanceID());
+    }
+
+    /// <summary>
+    /// Unified live switcher for Sprite Mode (Smooth vs Pixel).
+    /// Updates config, rebuilds the texture index, evicts cached PKS1/PKS2 sprites,
+    /// swaps active scene sprites, and refreshes Sprite Filtering, Sprite Post-Processing, and SMAA.
+    /// </summary>
+    public static void ApplySpriteModeLive(SpriteRenderMode mode)
+    {
+        Plugin.Config.SpriteMode.Value = mode;
+        try
+        {
+            Plugin.Config.SpriteMode.ConfigFile.Save();
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogWarning($"[SpriteMode] Failed to save config: {ex.Message}");
+        }
+
+        // Rebuild texture index so PKS1/PKS2 entries are included (Smooth) or excluded (Pixel)
+        BuildTextureIndex();
+
+        // Evict cached PKS1/PKS2 textures and sprites so they don't linger across mode switches
+        foreach (string key in pkSpriteCacheKeys.ToList())
+        {
+            if (customSpriteCache.TryGetValue(key, out Sprite spr) && spr != null)
+            {
+                createdCustomSpriteIds.Remove(spr.GetInstanceID());
+                if (spr.texture != null)
+                    UnityEngine.Object.Destroy(spr.texture);
+                UnityEngine.Object.Destroy(spr);
+            }
+            customSpriteCache.Remove(key);
+
+            if (customTextureCache.TryGetValue(key, out Texture2D tex) && tex != null)
+            {
+                UnityEngine.Object.Destroy(tex);
+            }
+            customTextureCache.Remove(key);
+        }
+        pkSpriteCacheKeys.Clear();
+
+        processedTextureIds.Clear();
+        processedAtlases.Clear();
+        replacedTextures.Clear();
+
+        // Swap active scene sprites, then apply filtering, post-processing, and SMAA
+        GRSpriteRendererPatch.RefreshSpriteModeLive();
+        SpriteFilteringPatch.RefreshLive();
+        DisableSpritePostProcessingPatch.RefreshLive();
+        SMAAPatch.RefreshLive();
+
+        Plugin.Log.LogInfo($"[SpriteMode] Switched live to: {mode}");
     }
     
     #endregion

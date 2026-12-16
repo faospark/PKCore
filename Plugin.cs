@@ -151,13 +151,10 @@ public class Plugin : BasePlugin
             TextureMemoryCachePatch.Initialize();
         }
 
-        // Apply Sprite Filtering patch independently
-        if (Config.SpriteFilteringEnabled.Value)
-        {
-            Log.LogInfo("Patching SpriteFilteringPatch...");
-            harmony.PatchAll(typeof(SpriteFilteringPatch));
-            SpriteFilteringPatch.Initialize();
-        }
+        // Apply Sprite Filtering patch (always patched so live Sprite Mode toggle takes effect immediately)
+        Log.LogInfo($"Patching SpriteFilteringPatch (SpriteMode: {Config.SpriteMode.Value})...");
+        harmony.PatchAll(typeof(SpriteFilteringPatch));
+        SpriteFilteringPatch.Initialize();
 
         // Mouse Cursor Visibility (for debugging)
         if (Config.ShowMouseCursor.Value)
@@ -229,13 +226,10 @@ public class Plugin : BasePlugin
         Log.LogInfo("Patching WorldMapEffectsPatch...");
         harmony.PatchAll(typeof(WorldMapEffectsPatch));
 
-        // Sprite Post-Processing patch
-        if (Config.DisableSpritePostProcessing.Value)
-        {
-            Log.LogInfo("Patching DisableSpritePostProcessingPatch...");
-            harmony.PatchAll(typeof(DisableSpritePostProcessingPatch));
-            DisableSpritePostProcessingPatch.Initialize();
-        }
+        // Sprite Post-Processing patch (always patched so live Sprite Mode toggle takes effect immediately)
+        Log.LogInfo("Patching DisableSpritePostProcessingPatch...");
+        harmony.PatchAll(typeof(DisableSpritePostProcessingPatch));
+        DisableSpritePostProcessingPatch.Initialize();
 
         // NPC Portrait Injection
         if (Config.EnablePortraitSystem.Value)
@@ -348,12 +342,9 @@ public class Plugin : BasePlugin
         Log.LogInfo("Patching MenuScalePatch...");
         harmony.PatchAll(typeof(MenuScalePatch));
 
-        // Apply SMAA patches
-        if (!Config.SMAAQuality.Value.Equals("Off", System.StringComparison.OrdinalIgnoreCase))
-        {
-            Log.LogInfo($"Patching SMAAPatch (quality: {Config.SMAAQuality.Value})...");
-            harmony.PatchAll(typeof(SMAAPatch));
-        }
+        // Apply SMAA patch (always patched so live Sprite Mode toggle takes effect immediately)
+        Log.LogInfo($"Patching SMAAPatch (SpriteMode: {Config.SpriteMode.Value})...");
+        harmony.PatchAll(typeof(SMAAPatch));
 
         // Mask Replacement System (Always Active)
         // Replaces _Mask_Map textures with corresponding files from PKCore/Textures
@@ -447,6 +438,7 @@ public class Plugin : BasePlugin
         harmony.PatchAll(typeof(Patches.S2CookOffLoopPatch.OverlayRbattleInitPatch));
         harmony.PatchAll(typeof(Patches.S2CookOffScorePatch));
         MACHICON_OnMapInitPatch.OnMapChangedEvent += () => Patches.S2CookOffLoopPatch.CheckAndResetCookOffs(MACHICON_OnMapInitPatch.CurrentMapId);
+        MACHICON_OnMapInitPatch.OnMapChangedEvent += () => Patches.CustomTexturePatch.RefreshSavePointColorForRoomEntry(MACHICON_OnMapInitPatch.CurrentMapId);
 
         // Suikoden 2 Rope Climbing (Kikori) minigame enhancements
         if (Config.S2RopeClimbingHoldR1RollSix.Value || Config.S2RopeClimbingWinnerTakesAll.Value)

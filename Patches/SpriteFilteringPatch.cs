@@ -14,31 +14,57 @@ public class SpriteFilteringPatch
     [HarmonyPostfix]
     static void ApplySpriteFiltering(GRSpriteRenderer __instance)
     {
-        if (__instance == null || __instance._mat == null || !_spriteFilteringEnabled)
+        if (__instance == null || __instance._mat == null)
         {
             return;
         }
 
-        var material = __instance._mat;
-        var texture = material.mainTexture;
-        
-        if (texture != null)
+        ApplyToRenderer(__instance, _spriteFilteringEnabled);
+    }
+
+    private static void ApplyToRenderer(GRSpriteRenderer renderer, bool smooth)
+    {
+        var material = renderer?._mat;
+        var texture = material?.mainTexture;
+        if (texture == null)
+            return;
+
+        if (smooth)
         {
-            // Use Bilinear filtering when enabled
             texture.filterMode = FilterMode.Bilinear;
-            
-            // Use 2x anisotropic filtering
             texture.anisoLevel = 2;
-            
-            // Apply mipmap bias to control sharpness and prevent white outlines
             texture.mipMapBias = _spriteMipmapBias;
+        }
+        else
+        {
+            texture.filterMode = FilterMode.Point;
+            texture.anisoLevel = 0;
+            texture.mipMapBias = 0f;
         }
     }
 
     public static void Initialize()
     {
-        _spriteFilteringEnabled = Plugin.Config.SpriteFilteringEnabled.Value;
+        _spriteFilteringEnabled = Plugin.Config.IsSmoothSprites;
         _spriteMipmapBias = Plugin.Config.SpriteMipmapBias.Value;
+    }
+
+    public static void RefreshLive()
+    {
+        _spriteFilteringEnabled = Plugin.Config.IsSmoothSprites;
+        _spriteMipmapBias = Plugin.Config.SpriteMipmapBias.Value;
+
+        var renderers = Object.FindObjectsOfType<GRSpriteRenderer>();
+        if (renderers == null)
+            return;
+
+        foreach (var renderer in renderers)
+        {
+            if (renderer != null && renderer._mat != null)
+            {
+                ApplyToRenderer(renderer, _spriteFilteringEnabled);
+            }
+        }
     }
 
     public static bool GetSpriteQuality()

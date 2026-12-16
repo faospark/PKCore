@@ -17,6 +17,9 @@ public class UnitySpriteRendererPatch
         if (value == null)
             return;
 
+        // Already a custom save point sprite assigned by SavePointSpriteMonitor — pass through untouched
+        if (CustomTexturePatch.IsCustomSavePointSprite(value))
+            return;
 
         string spriteName = value.name;
         
@@ -33,16 +36,10 @@ public class UnitySpriteRendererPatch
             }
         }
         
-        // DIAGNOSTIC: Log save point sprites specifically
+        // Save point sprites are driven by SavePointSpriteMonitor in Default/Continuous modes
         bool isSavePoint = spriteName.Contains("savePoint", System.StringComparison.OrdinalIgnoreCase);
-        if (isSavePoint)
-        {
-            Plugin.Log.LogInfo($"[UnitySpriteRenderer] Save point sprite assignment: {spriteName}");
-            if (value.texture != null)
-            {
-                Plugin.Log.LogInfo($"[UnitySpriteRenderer]   Original texture: {value.texture.name} ({value.texture.width}x{value.texture.height})");
-            }
-        }
+        if (isSavePoint && (CustomTexturePatch.IsSavePointDefaultMode() || CustomTexturePatch.IsSavePointContinuousMode()))
+            return;
         
         // Log replaceable sprite if enabled
         if (Plugin.Config.LogReplaceableTextures.Value && !CustomTexturePatch.IsTextureLogged(spriteName))
@@ -59,10 +56,10 @@ public class UnitySpriteRendererPatch
         {
             value = customSprite;
             
-            if (Plugin.Config.DetailedLogs.Value || isSavePoint || isDragon)
+            if (Plugin.Config.DetailedLogs.Value || isDragon)
             {
                 Plugin.Log.LogInfo($"[UnitySpriteRenderer] ✓ Replaced sprite: {spriteName}");
-                if ((isSavePoint || isDragon) && customSprite.texture != null)
+                if (isDragon && customSprite.texture != null)
                 {
                     Plugin.Log.LogInfo($"[UnitySpriteRenderer]   Custom texture: {customSprite.texture.name} ({customSprite.texture.width}x{customSprite.texture.height})");
                 }

@@ -1,4 +1,5 @@
 using HarmonyLib;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -163,26 +164,13 @@ namespace PKCore.Patches
                         Transform scrollbar = window01.Find("Panel/Panel/Scrollbar Vertical");
                         if (scrollbar != null)
                         {
-            
                             scrollbar.localPosition = new Vector3(720.1979f, 368.3988f, 0f);
                             scrollbar.localScale = new Vector3(1.8f, 0.9f, 1f);
 
-                            // Apply color to Handle
-                            Transform slidingArea = scrollbar.Find("Sliding Area");
-                            if (slidingArea != null)
+                            Scrollbar scrollbarComp = scrollbar.GetComponent<Scrollbar>();
+                            if (scrollbarComp != null)
                             {
-                                Transform handle = slidingArea.Find("Handle");
-                                if (handle != null)
-                                {
-                                    Image handleImage = handle.GetComponent<Image>();
-                                    if (handleImage != null)
-                                    {
-                                        // Apply game-specific color
-                                        handleImage.color = isSuikoden1 
-                                            ? new Color(1f, 1f, 1f, 1f)  // white
-                                            : new Color(1f, 1f, 1f, 1f); // white
-                                    }
-                                }
+                                ConfigureCircularScrollIndicator(scrollbarComp, GetClassicScrollCircleColor(isSuikoden1));
                             }
                         }
 
@@ -411,5 +399,266 @@ namespace PKCore.Patches
 
         private static Sprite s_cachedClassicMapS1 = null;
         private static Sprite s_cachedClassicMapS2 = null;
+
+        private const string CircleIndicatorName = "PK_ScrollCircleIndicator";
+        private const float CircleVisualDiameter = 24f;
+
+        private sealed class CircleScrollbarState
+        {
+            public Scrollbar Scrollbar;
+            public RectTransform SlidingAreaRect;
+            public RectTransform CircleRect;
+            public Image HandleImage;
+            public Image CircleImage;
+            public Color BaseColor;
+        }
+
+        private static readonly Dictionary<int, CircleScrollbarState> s_circleScrollbars = new();
+        private static Sprite s_cachedScrollCircleSprite = null;
+
+        [HarmonyPatch(typeof(UISaveLoadBase), nameof(UISaveLoadBase.OnPostSetupItems))]
+        [HarmonyPostfix]
+        public static void UISaveLoadBase_OnPostSetupItems_Postfix(UISaveLoadBase __instance)
+        {
+            try
+            {
+                if (__instance == null || __instance.scrollRect == null)
+                    return;
+
+                Scrollbar verticalScrollbar = __instance.scrollRect.verticalScrollbar;
+                if (verticalScrollbar == null)
+                    return;
+
+                bool useClassicColors = Plugin.Config.EnableCustomTextures.Value && Plugin.Config.ClassicSaveWindow.Value;
+                Color? overrideColor = null;
+                if (useClassicColors)
+                {
+                    string sceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+                    bool isSuikoden1 = GameDetection.IsGSD1()
+                        || sceneName.Contains("GSD1", System.StringComparison.OrdinalIgnoreCase)
+                        || __instance.gameObject.name.Contains("SaveLoad1")
+                        || (UISaveLoad1.Inst != null && UISaveLoad2.Inst == null);
+                    overrideColor = GetClassicScrollCircleColor(isSuikoden1);
+                }
+
+                ConfigureCircularScrollIndicator(verticalScrollbar, overrideColor);
+            }
+            catch { }
+        }
+
+        private static Color GetClassicScrollCircleColor(bool isSuikoden1)
+        {
+            return isSuikoden1
+                ? new Color(0.20f, 0.85f, 1.00f, 1f) // Cyan for Suikoden 1
+                : new Color(1.00f, 0.82f, 0.25f, 1f); // Gold for Suikoden 2
+        }
+
+        [HarmonyPatch(typeof(Scrollbar), "UpdateVisuals")]
+        [HarmonyPostfix]
+        public static void Scrollbar_UpdateVisuals_Postfix(Scrollbar __instance)
+        {
+            if (__instance == null || s_circleScrollbars.Count == 0)
+                return;
+
+            int id = __instance.GetInstanceID();
+            if (!s_circleScrollbars.TryGetValue(id, out CircleScrollbarState state))
+                return;
+
+            if (state.CircleRect == null || state.SlidingAreaRect == null || state.Scrollbar == null)
+            {
+                s_circleScrollbars.Remove(id);
+                return;
+            }
+
+            UpdateCircleIndicatorPosition(state);
+        }
+
+        private static void ConfigureCircularScrollIndicator(Scrollbar scrollbar, Color? overrideColor)
+        {
+            if (scrollbar == null)
+                return;
+
+            Transform slidingArea = scrollbar.transform.Find("Sliding Area");
+            if (slidingArea == null && scrollbar.handleRect != null)
+                slidingArea = scrollbar.handleRect.parent;
+            if (slidingArea == null)
+                return;
+
+            RectTransform slidingAreaRect = slidingArea.GetComponent<RectTransform>();
+            if (slidingAreaRect == null)
+                return;
+
+            Transform handleTransform = scrollbar.handleRect != null
+                ? scrollbar.handleRect.transform
+                : slidingArea.Find("Handle");
+
+            Image handleImage = handleTransform != null ? handleTransform.GetComponent<Image>() : null;
+
+            int id = scrollbar.GetInstanceID();
+            Color baseColor = Color.white;
+            if (overrideColor.HasValue)
+            {
+                baseColor = overrideColor.Value;
+            }
+            else if (s_circleScrollbars.TryGetValue(id, out CircleScrollbarState existingState) && existingState != null)
+            {
+                baseColor = existingState.BaseColor;
+            }
+            else if (handleImage != null && handleImage.color.a > 0.01f)
+            {
+                Color c = handleImage.color;
+                baseColor = new Color(c.r, c.g, c.b, 1f);
+            }
+
+            // Hide the squishable native handle graphic while keeping its RectTransform/raycast active for dragging
+            if (handleImage != null)
+            {
+                Color c = handleImage.color;
+                handleImage.color = new Color(c.r, c.g, c.b, 0f);
+            }
+
+            Transform existingCircle = slidingArea.Find(CircleIndicatorName);
+            GameObject circleObj;
+            RectTransform circleRect;
+            Image circleImage;
+
+            if (existingCircle == null)
+            {
+                circleObj = new GameObject(CircleIndicatorName);
+                circleObj.transform.SetParent(slidingArea, false);
+                circleRect = circleObj.AddComponent<RectTransform>();
+                circleRect.anchorMin = new Vector2(0.5f, 0.5f);
+                circleRect.anchorMax = new Vector2(0.5f, 0.5f);
+                circleRect.pivot = new Vector2(0.5f, 0.5f);
+                circleRect.sizeDelta = new Vector2(CircleVisualDiameter, CircleVisualDiameter);
+
+                circleImage = circleObj.AddComponent<Image>();
+                circleImage.sprite = GetOrCreateScrollCircleSprite();
+                circleImage.preserveAspect = true;
+                circleImage.raycastTarget = false;
+            }
+            else
+            {
+                circleObj = existingCircle.gameObject;
+                circleRect = circleObj.GetComponent<RectTransform>();
+                circleImage = circleObj.GetComponent<Image>();
+                if (circleImage != null && circleImage.sprite == null)
+                    circleImage.sprite = GetOrCreateScrollCircleSprite();
+            }
+
+            if (circleRect == null || circleImage == null)
+                return;
+
+            circleObj.transform.SetAsLastSibling();
+            circleImage.color = baseColor;
+
+            CircleScrollbarState state = new CircleScrollbarState
+            {
+                Scrollbar = scrollbar,
+                SlidingAreaRect = slidingAreaRect,
+                CircleRect = circleRect,
+                HandleImage = handleImage,
+                CircleImage = circleImage,
+                BaseColor = baseColor
+            };
+
+            s_circleScrollbars[id] = state;
+            UpdateCircleIndicatorPosition(state);
+        }
+
+        private static void UpdateCircleIndicatorPosition(CircleScrollbarState state)
+        {
+            if (state == null || state.Scrollbar == null || state.CircleRect == null || state.SlidingAreaRect == null)
+                return;
+
+            // Keep native handle graphic hidden in case Unity UI transitions re-tint it
+            if (state.HandleImage != null && state.HandleImage.color.a > 0f)
+            {
+                Color hc = state.HandleImage.color;
+                state.HandleImage.color = new Color(hc.r, hc.g, hc.b, 0f);
+            }
+
+            // Compensate for any non-uniform scale on the scrollbar (e.g. ClassicSaveWindow's (1.8, 0.9, 1))
+            Vector3 parentScale = state.Scrollbar.transform.localScale;
+            float scaleX = Mathf.Max(0.01f, Mathf.Abs(parentScale.x));
+            float scaleY = Mathf.Max(0.01f, Mathf.Abs(parentScale.y));
+
+            state.CircleRect.sizeDelta = new Vector2(CircleVisualDiameter, CircleVisualDiameter);
+            state.CircleRect.localScale = new Vector3(1f / scaleX, 1f / scaleY, 1f);
+
+            float t = Mathf.Clamp01(state.Scrollbar.value);
+            if (state.Scrollbar.direction == Scrollbar.Direction.TopToBottom)
+                t = 1f - t;
+
+            Rect trackRect = state.SlidingAreaRect.rect;
+            float halfHeightLocal = (CircleVisualDiameter * 0.5f) / scaleY;
+            float usableHalfHeight = Mathf.Max(0f, (trackRect.height * 0.5f) - halfHeightLocal);
+            float yFromCenter = Mathf.Lerp(-usableHalfHeight, usableHalfHeight, t);
+
+            state.CircleRect.anchoredPosition = new Vector2(0f, yFromCenter);
+        }
+
+        private static Sprite GetOrCreateScrollCircleSprite()
+        {
+            if (s_cachedScrollCircleSprite != null && s_cachedScrollCircleSprite.texture != null)
+                return s_cachedScrollCircleSprite;
+
+            const int size = 64;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.name = "PK_ScrollCircleTexture";
+            tex.filterMode = FilterMode.Bilinear;
+            tex.wrapMode = TextureWrapMode.Clamp;
+
+            Color[] pixels = new Color[size * size];
+            float center = (size - 1) * 0.5f;
+            const float outerRadius = 29.5f;
+            const float innerRadius = 25.0f;
+            const float edgeFeather = 1.5f;
+            Color outlineColor = new Color(0.08f, 0.08f, 0.08f, 1f);
+
+            for (int y = 0; y < size; y++)
+            {
+                float dy = y - center;
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = x - center;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+
+                    float outerAlpha = 1f - SmoothStep(outerRadius - edgeFeather, outerRadius, dist);
+                    if (outerAlpha <= 0f)
+                    {
+                        pixels[y * size + x] = new Color(0f, 0f, 0f, 0f);
+                        continue;
+                    }
+
+                    float outlineBlend = SmoothStep(innerRadius - 1.25f, innerRadius + 0.75f, dist);
+                    Color c = Color.Lerp(Color.white, outlineColor, outlineBlend);
+                    c.a = outerAlpha;
+                    pixels[y * size + x] = c;
+                }
+            }
+
+            tex.SetPixels(pixels);
+            tex.Apply(false, false);
+            UnityEngine.Object.DontDestroyOnLoad(tex);
+
+            Sprite sprite = Sprite.Create(
+                tex,
+                new Rect(0f, 0f, size, size),
+                new Vector2(0.5f, 0.5f),
+                100f
+            );
+            sprite.name = "PK_ScrollCircleSprite";
+            UnityEngine.Object.DontDestroyOnLoad(sprite);
+
+            s_cachedScrollCircleSprite = sprite;
+            return sprite;
+        }
+
+        private static float SmoothStep(float edge0, float edge1, float x)
+        {
+            float t = Mathf.Clamp01((x - edge0) / (edge1 - edge0));
+            return t * t * (3f - 2f * t);
+        }
     }
 }

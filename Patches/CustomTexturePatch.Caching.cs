@@ -96,7 +96,7 @@ public partial class CustomTexturePatch
             manifestVersion,
             Plugin.Config.SavePointColor.Value,
             Plugin.Config.LoadLauncherUITextures.Value,
-            Plugin.Config.EnableProjectKyaroSprites.Value,
+            Plugin.Config.SpriteMode.Value,
             Plugin.Config.MinimalUI.Value,
             Plugin.Config.MercFortFence.Value,
             Plugin.Config.ClassicSaveWindow.Value,

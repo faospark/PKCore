@@ -5,74 +5,91 @@ using UnityEngine.Rendering.PostProcessing;
 namespace PKCore.Patches
 {
     /// <summary>
-    /// Enables real SMAA (Subpixel Morphological Anti-Aliasing) using the game's post-processing system.
-    /// NOTE: 'Low' quality often provides the best results - higher settings add temporal sampling that can blur sprites.
+    /// Enables real SMAA (Subpixel Morphological Anti-Aliasing) using the game's post-processing system
+    /// when SpriteMode is Smooth, and disables it when SpriteMode is Pixel.
     /// </summary>
     [HarmonyPatch]
     public class SMAAPatch
     {
-        private static bool hasApplied = false;
-        
+        private static bool? _lastAppliedSmooth = null;
+
         /// <summary>
-        /// Hook into Camera rendering to enable SMAA on the main camera
+        /// Hook into Camera rendering to sync SMAA on non-UI game cameras.
         /// </summary>
         [HarmonyPatch(typeof(Camera), nameof(Camera.Render))]
         [HarmonyPrefix]
         public static void Camera_Render_Prefix(Camera __instance)
         {
-            if (hasApplied)
+            bool smooth = Plugin.Config.IsSmoothSprites;
+            if (_lastAppliedSmooth == smooth)
                 return;
-            
-            // Skip UI cameras - only apply to main game camera
-            if (__instance.name.Contains("UI"))
+
+            if (__instance == null || __instance.name.Contains("UI"))
                 return;
-            
+
             try
             {
-                string quality = Plugin.Config.SMAAQuality.Value.ToLower();
-                
-                if (quality == "off")
-                    return;
-                
-                // Find PostProcessLayer on the camera
                 var postProcessLayer = __instance.GetComponent<PostProcessLayer>();
                 if (postProcessLayer == null)
-                {
-                    Plugin.Log.LogWarning("[SMAA] No PostProcessLayer found on main camera");
                     return;
-                }
-                
-                // Enable SMAA on the post-process layer
-                postProcessLayer.antialiasingMode = PostProcessLayer.Antialiasing.SubpixelMorphologicalAntialiasing;
-                
-                // Configure quality based on setting
-                var smaaQuality = GetSMAAQuality(quality);
-                postProcessLayer.subpixelMorphologicalAntialiasing.quality = smaaQuality;
-                
-                hasApplied = true;
-                Plugin.Log.LogInfo($"[SMAA] ✓ Enabled with quality: {quality} ({smaaQuality})");
+
+                ApplyToLayer(postProcessLayer, smooth);
+                _lastAppliedSmooth = smooth;
+                Plugin.Log.LogInfo(smooth
+                    ? "[SMAA] ✓ Enabled (Low)"
+                    : "[SMAA] Disabled (Pixel mode)");
             }
             catch (System.Exception ex)
             {
-                Plugin.Log.LogError($"[SMAA] Failed to enable SMAA: {ex.Message}");
+                Plugin.Log.LogError($"[SMAA] Failed to update SMAA: {ex.Message}");
             }
         }
-        
-        /// <summary>
-        /// Convert quality string to SMAA quality enum
-        /// </summary>
-        private static SubpixelMorphologicalAntialiasing.Quality GetSMAAQuality(string quality)
+
+        private static void ApplyToLayer(PostProcessLayer postProcessLayer, bool smooth)
         {
-            switch (quality)
+            if (postProcessLayer == null)
+                return;
+
+            if (smooth)
             {
-                case "low":
-                    return SubpixelMorphologicalAntialiasing.Quality.Low;
-                case "medium":
-                    return SubpixelMorphologicalAntialiasing.Quality.Medium;
-                case "high":
-                    return SubpixelMorphologicalAntialiasing.Quality.High;
-                default:
-                    return SubpixelMorphologicalAntialiasing.Quality.Medium;
+                postProcessLayer.antialiasingMode = PostProcessLayer.Antialiasing.SubpixelMorphologicalAntialiasing;
+                postProcessLayer.subpixelMorphologicalAntialiasing.quality = SubpixelMorphologicalAntialiasing.Quality.Low;
+            }
+            else
+            {
+                postProcessLayer.antialiasingMode = PostProcessLayer.Antialiasing.None;
+            }
+        }
+
+        /// <summary>
+        /// Immediately updates SMAA on all active non-UI cameras when SpriteMode changes live.
+        /// </summary>
+        public static void RefreshLive()
+        {
+            bool smooth = Plugin.Config.IsSmoothSprites;
+            _lastAppliedSmooth = smooth;
+
+            try
+            {
+                var cameras = Object.FindObjectsOfType<Camera>();
+                if (cameras != null)
+                {
+                    foreach (var cam in cameras)
+                    {
+                        if (cam == null || cam.name.Contains("UI"))
+                            continue;
+
+                        var postProcessLayer = cam.GetComponent<PostProcessLayer>();
+                        if (postProcessLayer != null)
+                        {
+                            ApplyToLayer(postProcessLayer, smooth);
+                        }
+                    }
+                }
+            }
+            catch (System.Exception ex)
+            {
+                Plugin.Log.LogError($"[SMAA] Failed to refresh SMAA live: {ex.Message}");
             }
         }
     }

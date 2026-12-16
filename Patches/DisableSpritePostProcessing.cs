@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Rendering.PostProcessing;
@@ -8,6 +9,8 @@ public class DisableSpritePostProcessingPatch
 {
     private const int SpriteLayerMask = 1 << 31; // Use layer 31 for sprites to exclude from post-processing
     private static bool _isEnabled = false;
+    private static readonly Dictionary<int, int> _originalLayers = new();
+    private static readonly Dictionary<int, int> _originalRenderQueues = new();
 
     // Hook into GRSpriteRenderer to move sprites to a non-post-processed layer
     [HarmonyPatch(typeof(GRSpriteRenderer), nameof(GRSpriteRenderer.Awake))]
@@ -19,8 +22,7 @@ public class DisableSpritePostProcessingPatch
             return;
         }
 
-        // Move sprite to a layer that won't be affected by post-processing
-        __instance.gameObject.layer = 31;
+        ApplyLayer(__instance, true);
     }
 
     // Alternative approach: Disable specific post-processing effects on sprite materials
@@ -35,26 +37,59 @@ public class DisableSpritePostProcessingPatch
             return;
         }
 
-        var material = __instance._mat;
-        
-        // Disable post-processing keywords/features on the sprite material
-        if (material.HasProperty("_MainTex"))
+        ApplyMaterial(__instance, true);
+    }
+
+    private static void ApplyLayer(GRSpriteRenderer renderer, bool disablePostProcess)
+    {
+        if (renderer == null || renderer.gameObject == null)
+            return;
+
+        int id = renderer.gameObject.GetInstanceID();
+        if (disablePostProcess)
         {
-            // Only set render queue if it hasn't been modified by other patches
-            // Default sprite queue is 2000, if it's still default, move it to overlay
+            if (!_originalLayers.ContainsKey(id))
+                _originalLayers[id] = renderer.gameObject.layer;
+
+            renderer.gameObject.layer = 31;
+        }
+        else if (_originalLayers.TryGetValue(id, out int origLayer))
+        {
+            renderer.gameObject.layer = origLayer;
+        }
+        else if (renderer.gameObject.layer == 31)
+        {
+            renderer.gameObject.layer = 0;
+        }
+    }
+
+    private static void ApplyMaterial(GRSpriteRenderer renderer, bool disablePostProcess)
+    {
+        var material = renderer?._mat;
+        if (material == null || !material.HasProperty("_MainTex"))
+            return;
+
+        int matId = material.GetInstanceID();
+        if (disablePostProcess)
+        {
             if (material.renderQueue >= 2000 && material.renderQueue < 3000)
             {
+                if (!_originalRenderQueues.ContainsKey(matId))
+                    _originalRenderQueues[matId] = material.renderQueue;
+
                 material.renderQueue = 3000; // Overlay queue renders after post-processing
             }
-            
-            // Disable shader features that would apply post-processing effects
-            // These don't affect texture filtering (used by anti-aliasing)
+
             material.DisableKeyword("BLOOM");
             material.DisableKeyword("BLOOM_LENS_DIRT");
             material.DisableKeyword("CHROMATIC_ABERRATION");
             material.DisableKeyword("DISTORT");
             material.DisableKeyword("VIGNETTE");
             material.DisableKeyword("GRAIN");
+        }
+        else if (_originalRenderQueues.TryGetValue(matId, out int origQueue))
+        {
+            material.renderQueue = origQueue;
         }
     }
 
@@ -74,34 +109,47 @@ public class DisableSpritePostProcessingPatch
 
     public static void Initialize()
     {
-        _isEnabled = Plugin.Config.DisableSpritePostProcessing.Value;
-
+        _isEnabled = Plugin.Config.IsSmoothSprites;
         if (_isEnabled)
         {
-            // Find all existing sprite renderers and update them
-            var spriteRenderers = Object.FindObjectsOfType<GRSpriteRenderer>();
-            
+            RefreshLive();
+        }
+    }
+
+    public static void RefreshLive()
+    {
+        _isEnabled = Plugin.Config.IsSmoothSprites;
+
+        // Update all existing sprite renderers
+        var spriteRenderers = Object.FindObjectsOfType<GRSpriteRenderer>();
+        if (spriteRenderers != null)
+        {
             foreach (var renderer in spriteRenderers)
             {
-                if (renderer != null && renderer.gameObject != null)
+                if (renderer == null)
+                    continue;
+
+                ApplyLayer(renderer, _isEnabled);
+                if (renderer._mat != null)
                 {
-                    renderer.gameObject.layer = 31;
-                }
-                
-                if (renderer != null && renderer._mat != null)
-                {
-                    DisablePostProcessOnMaterial(renderer);
+                    ApplyMaterial(renderer, _isEnabled);
                 }
             }
+        }
 
-            // Update existing post-process layers
-            var postProcessLayers = Object.FindObjectsOfType<PostProcessLayer>();
+        // Update existing post-process layers
+        var postProcessLayers = Object.FindObjectsOfType<PostProcessLayer>();
+        if (postProcessLayers != null)
+        {
             foreach (var layer in postProcessLayers)
             {
-                if (layer != null)
-                {
+                if (layer == null)
+                    continue;
+
+                if (_isEnabled)
                     layer.volumeLayer &= ~SpriteLayerMask;
-                }
+                else
+                    layer.volumeLayer |= SpriteLayerMask;
             }
         }
     }

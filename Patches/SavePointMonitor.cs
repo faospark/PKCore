@@ -1,16 +1,34 @@
+using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace PKCore.Patches;
 
 /// <summary>
-/// MonoBehaviour that monitors a save point SpriteRenderer and ensures custom sprites are applied
-/// This is needed because the Animator uses direct field access, bypassing our Harmony patches
+/// MonoBehaviour that monitors a save point SpriteRenderer and ensures custom sprites are applied.
+/// Handles fixed colors, per-room Random colors, Continuous animation-cycle color rotation, and live Settings changes.
 /// </summary>
 public class SavePointSpriteMonitor : MonoBehaviour
 {
+    private const string SavePointFramePrefix = "t_obj_savePoint_ball_";
+
     private SpriteRenderer spriteRenderer;
+    private Sprite _lastVanillaSprite;
+    private int _lastFrameNum = -1;
+    private int _continuousVariantIndex = 0;
     private static bool hasLoggedGlowDisable = false; // Track if we've logged glow disable
-    
+
+    void OnEnable()
+    {
+        _lastFrameNum = -1;
+
+        // Re-roll Random color whenever a save point becomes active in a newly entered/re-entered room
+        if (CustomTexturePatch.IsSavePointRandomMode())
+        {
+            CustomTexturePatch.NotifySavePointRoomEntered(gameObject != null ? gameObject.name : "SavePoint");
+        }
+    }
+
     void Start()
     {
         spriteRenderer = GetComponent<SpriteRenderer>();
@@ -18,49 +36,59 @@ public class SavePointSpriteMonitor : MonoBehaviour
         {
             Plugin.Log.LogWarning("[SavePoint Monitor] No SpriteRenderer found on GameObject!");
             enabled = false;
+            return;
         }
-        else
-        {
-            // Plugin.Log.LogInfo($"[SavePoint Monitor] Started monitoring: {gameObject.name}");
-            
-            // Try to replace the underlying texture directly (better solution)
-            if (spriteRenderer.sprite != null && spriteRenderer.sprite.texture != null)
-            {
-                string textureName = spriteRenderer.sprite.texture.name;
-                // Plugin.Log.LogInfo($"[SavePoint Monitor] Original Texture Name: {textureName}");
 
-                if (textureName == "t_obj_savePoint_ball")
-                {
-                    if (CustomTexturePatch.HasCustomTexture(textureName))
-                    {
-                        bool success = CustomTexturePatch.ReplaceTextureInPlace(spriteRenderer.sprite.texture, textureName);
-                        if (success)
-                        {
-                            if (Plugin.Config.DetailedLogs.Value)
-                            {
-                                Plugin.Log.LogInfo("[SavePoint Monitor] ✓ Successfully replaced texture in-place. Disabling monitor.");
-                            }
-                            enabled = false; // No need to monitor frames anymore!
-                        }
-                    }
-                    else if (!CustomTexturePatch.HasCustomTexture(spriteRenderer.sprite.name))
-                    {
-                        // Neither full sheet nor per-frame custom sprite exists — disable LateUpdate overhead
-                        enabled = false;
-                    }
-                }
-            }
-            
-            // Disable glow effect if configured
-            if (Plugin.Config.DisableSavePointGlow.Value)
+        if (spriteRenderer.sprite != null && !CustomTexturePatch.IsCustomSavePointSprite(spriteRenderer.sprite))
+        {
+            _lastVanillaSprite = spriteRenderer.sprite;
+        }
+
+        // Disable glow effect if configured
+        if (Plugin.Config.DisableSavePointGlow.Value)
+        {
+            if (ApplyGlowState(transform, true) && !hasLoggedGlowDisable)
             {
-                if (ApplyGlowState(transform, true) && !hasLoggedGlowDisable)
-                {
-                    Plugin.Log.LogInfo("[SavePoint] ✓ Disabled save point glow effect");
-                    hasLoggedGlowDisable = true;
-                }
+                Plugin.Log.LogInfo("[SavePoint] ✓ Disabled save point glow effect");
+                hasLoggedGlowDisable = true;
             }
         }
+
+        if (CustomTexturePatch.IsSavePointDefaultMode())
+        {
+            enabled = false;
+        }
+    }
+
+    /// <summary>
+    /// Called when the user changes SavePointColor in the in-game Settings menu.
+    /// </summary>
+    public void OnSavePointColorSettingChanged()
+    {
+        if (spriteRenderer == null)
+            spriteRenderer = GetComponent<SpriteRenderer>();
+
+        _lastFrameNum = -1;
+
+        if (CustomTexturePatch.IsSavePointDefaultMode())
+        {
+            if (spriteRenderer != null &&
+                _lastVanillaSprite != null &&
+                CustomTexturePatch.IsCustomSavePointSprite(spriteRenderer.sprite))
+            {
+                spriteRenderer.sprite = _lastVanillaSprite;
+            }
+
+            enabled = false;
+            return;
+        }
+
+        if (CustomTexturePatch.IsSavePointContinuousMode())
+        {
+            _continuousVariantIndex = 0;
+        }
+
+        enabled = true;
     }
 
     private static bool ApplyGlowState(Transform origin, bool disableGlow)
@@ -97,7 +125,7 @@ public class SavePointSpriteMonitor : MonoBehaviour
         try
         {
             bool disableGlow = Plugin.Config.DisableSavePointGlow.Value;
-            var monitors = Object.FindObjectsOfType<SavePointSpriteMonitor>(true);
+            var monitors = UnityEngine.Object.FindObjectsOfType<SavePointSpriteMonitor>(true);
             if (monitors != null)
             {
                 for (int i = 0; i < monitors.Length; i++)
@@ -107,66 +135,92 @@ public class SavePointSpriteMonitor : MonoBehaviour
                 }
             }
         }
-        catch (System.Exception ex)
+        catch (Exception ex)
         {
             Plugin.Log.LogWarning($"[SavePoint Monitor] Failed to apply live glow toggle: {ex.Message}");
         }
     }
-    
+
+    private static bool TryParseSavePointFrame(string spriteName, out int frameNum)
+    {
+        frameNum = 0;
+        if (string.IsNullOrEmpty(spriteName) || !spriteName.StartsWith(SavePointFramePrefix, StringComparison.Ordinal))
+            return false;
+
+        int start = SavePointFramePrefix.Length;
+        if (start >= spriteName.Length)
+            return false;
+
+        int value = 0;
+        for (int i = start; i < spriteName.Length; i++)
+        {
+            char c = spriteName[i];
+            if (c < '0' || c > '9')
+                return false;
+            value = (value * 10) + (c - '0');
+        }
+
+        frameNum = value;
+        return true;
+    }
+
     void LateUpdate()
     {
         // Must check EVERY frame to fight the Animator
         // Flickering happens if we skip frames (Animator wins on skipped frames)
-            
         if (spriteRenderer == null || spriteRenderer.sprite == null)
             return;
-        
-        string currentSpriteName = spriteRenderer.sprite.name;
-        
-            // Check if this is a save point ball sprite
-        if (currentSpriteName.StartsWith("t_obj_savePoint_ball_"))
+
+        if (CustomTexturePatch.IsSavePointDefaultMode())
         {
-            // STRATEGY: Check if the current sprite is our custom sprite instance
-            // checking texture width is unreliable because our Harmony patch might intercept Sprite.texture getter
-            // for the original sprite too!
-            
-            bool isWrongSprite = true;
-            
-            // Try to find the custom sprite in cache
-            if (CustomTexturePatch.customSpriteCache.TryGetValue(currentSpriteName, out Sprite cachedCustomSprite))
+            if (_lastVanillaSprite != null && CustomTexturePatch.IsCustomSavePointSprite(spriteRenderer.sprite))
             {
-                // If we have a cached custom sprite, and the current sprite is NOT it, then it's wrong
-                if (spriteRenderer.sprite == cachedCustomSprite)
-                {
-                    isWrongSprite = false;
-                }
+                spriteRenderer.sprite = _lastVanillaSprite;
             }
-            
-            if (isWrongSprite)
+            enabled = false;
+            return;
+        }
+
+        Sprite currentSprite = spriteRenderer.sprite;
+        if (!CustomTexturePatch.IsCustomSavePointSprite(currentSprite))
+        {
+            _lastVanillaSprite = currentSprite;
+        }
+
+        if (!TryParseSavePointFrame(currentSprite.name, out int frameNum))
+            return;
+
+        string targetVariant;
+        if (CustomTexturePatch.IsSavePointContinuousMode())
+        {
+            List<string> variants = CustomTexturePatch.GetAvailableSavePointVariants(spectrumOrder: true);
+            if (variants.Count == 0)
+                return;
+
+            // Advance to the next color variant whenever the animation finishes a full cycle and wraps around
+            if (_lastFrameNum >= 0 && frameNum < _lastFrameNum)
             {
-                // Try to get custom sprite (from cache or load it)
-                if (cachedCustomSprite != null)
-                {
-                    // IMPORTANT: Duplicate assignment is intentional and necessary!
-                    // Setting the sprite twice ensures it "sticks" in IL2CPP/Unity.
-                    // Removing the duplicate breaks texture replacement. Do not remove!
-                    //spriteRenderer.sprite = cachedCustomSprite;
-                    spriteRenderer.sprite = cachedCustomSprite;
-                }
-                else
-                {
-                    // Sprite not in cache, try to load it
-                    Sprite loadedSprite = CustomTexturePatch.LoadCustomSprite(currentSpriteName, spriteRenderer.sprite);
-                    if (loadedSprite != null)
-                    {
-                        // IMPORTANT: Duplicate assignment is intentional and necessary!
-                        // Setting the sprite twice ensures it "sticks" in IL2CPP/Unity.
-                        // Removing the duplicate breaks texture replacement. Do not remove!
-                        //spriteRenderer.sprite = loadedSprite;
-                        spriteRenderer.sprite = loadedSprite;
-                    }
-                }
+                _continuousVariantIndex = (_continuousVariantIndex + 1) % variants.Count;
             }
+
+            _lastFrameNum = frameNum;
+            targetVariant = variants[_continuousVariantIndex % variants.Count];
+        }
+        else
+        {
+            _lastFrameNum = frameNum;
+            targetVariant = CustomTexturePatch.GetActiveSavePointColorVariant();
+        }
+
+        Sprite desiredSprite = CustomTexturePatch.GetSavePointSpriteForVariant(
+            targetVariant,
+            frameNum,
+            _lastVanillaSprite != null ? _lastVanillaSprite : currentSprite
+        );
+
+        if (desiredSprite != null && spriteRenderer.sprite != desiredSprite)
+        {
+            spriteRenderer.sprite = desiredSprite;
         }
     }
 }

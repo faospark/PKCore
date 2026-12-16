@@ -13,10 +13,24 @@ public partial class CustomTexturePatch
 {
     private static bool _loggedSavePointColor = false;
     private static string _activeSavePointColorVariant;
+    private static int _lastRandomRollFrame = -1000;
+
+    private static readonly System.Collections.Generic.Dictionary<string, Sprite[]> savePointVariantSpriteCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly System.Collections.Generic.HashSet<int> savePointCustomSpriteIds = new();
+    private static System.Collections.Generic.List<string> _cachedAvailableSpectrumVariants;
+    private static System.Collections.Generic.List<string> _cachedAvailableStandardVariants;
+    private static int _cachedVariantsIndexCount = -1;
+    private static string _cachedVariantsGame;
 
     private static readonly string[] SavePointColorVariants =
     {
         "black", "blue", "cyan", "green", "navy", "pink", "purple", "red", "white", "yellow"
+    };
+
+    // Spectrum-ordered list for Continuous mode so all 10 variants play in a smooth sequence
+    private static readonly string[] SavePointContinuousOrder =
+    {
+        "red", "yellow", "green", "cyan", "blue", "navy", "purple", "pink", "white", "black"
     };
 
     private static readonly (string DisplayName, string ConfigValue)[] SavePointColorOptions =
@@ -33,7 +47,73 @@ public partial class CustomTexturePatch
         ("White", "white"),
         ("Yellow", "yellow"),
         ("Random", "random"),
+        ("Continuous", "continuous"),
     };
+
+    public static bool IsSavePointDefaultMode()
+    {
+        string configured = Plugin.Config.SavePointColor.Value?.Trim();
+        return string.IsNullOrEmpty(configured) || configured.Equals("default", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static bool IsSavePointRandomMode()
+    {
+        string configured = Plugin.Config.SavePointColor.Value?.Trim();
+        return string.Equals(configured, "random", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static bool IsSavePointContinuousMode()
+    {
+        string configured = Plugin.Config.SavePointColor.Value?.Trim();
+        return string.Equals(configured, "continuous", StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static bool IsCustomSavePointSprite(Sprite sprite)
+    {
+        return sprite != null && savePointCustomSpriteIds.Contains(sprite.GetInstanceID());
+    }
+
+    internal static System.Collections.Generic.List<string> GetAvailableSavePointVariants(bool spectrumOrder)
+    {
+        string currentGame = GameDetection.GetCurrentGame();
+        int indexCount = texturePathIndex.Count;
+
+        if (_cachedVariantsIndexCount == indexCount && _cachedVariantsGame == currentGame)
+        {
+            var cached = spectrumOrder ? _cachedAvailableSpectrumVariants : _cachedAvailableStandardVariants;
+            if (cached != null)
+                return cached;
+        }
+        else
+        {
+            _cachedAvailableSpectrumVariants = null;
+            _cachedAvailableStandardVariants = null;
+            _cachedVariantsIndexCount = indexCount;
+            _cachedVariantsGame = currentGame;
+        }
+
+        string[] source = spectrumOrder ? SavePointContinuousOrder : SavePointColorVariants;
+        var available = new System.Collections.Generic.List<string>(source.Length);
+
+        for (int i = 0; i < source.Length; i++)
+        {
+            string variant = source[i];
+            string key = $"t_obj_savePoint_ball_{variant}";
+            bool exists = texturePathIndex.ContainsKey(key);
+            if (!exists && (currentGame == "GSD1" || currentGame == "GSD2"))
+                exists = texturePathIndex.ContainsKey($"{currentGame}:{key}");
+
+            if (exists)
+                available.Add(variant);
+        }
+
+        if (spectrumOrder)
+            _cachedAvailableSpectrumVariants = available;
+        else
+            _cachedAvailableStandardVariants = available;
+
+        return available;
+    }
 
     public static int SavePointColorOptionCount => SavePointColorOptions.Length;
 
@@ -84,22 +164,21 @@ public partial class CustomTexturePatch
 
         _activeSavePointColorVariant = null;
         _loggedSavePointColor = false;
-        ClearSavePointVariantCaches();
+        _lastRandomRollFrame = -1000;
 
         if (option.ConfigValue.Equals("random", StringComparison.OrdinalIgnoreCase))
         {
             SelectRandomSavePointColor();
         }
 
-        // Re-enable any active SavePointSpriteMonitor in the current scene so nearby orbs update on resume
+        // Notify any active SavePointSpriteMonitor in the current scene so nearby orbs update immediately
         try
         {
-            bool useCustom = !option.ConfigValue.Equals("default", StringComparison.OrdinalIgnoreCase);
             var monitors = UnityEngine.Object.FindObjectsOfType<SavePointSpriteMonitor>(true);
             foreach (var monitor in monitors)
             {
                 if (monitor != null)
-                    monitor.enabled = useCustom;
+                    monitor.OnSavePointColorSettingChanged();
             }
         }
         catch (Exception ex)
@@ -113,6 +192,7 @@ public partial class CustomTexturePatch
     /// <summary>
     /// Returns the currently active save point color variant.
     /// In Random mode this value is selected per room/scene entry.
+    /// In Continuous mode returns the first available variant as a fallback for static lookups.
     /// </summary>
     internal static string GetActiveSavePointColorVariant()
     {
@@ -128,6 +208,12 @@ public partial class CustomTexturePatch
             return _activeSavePointColorVariant;
         }
 
+        if (configured.Equals("continuous", StringComparison.OrdinalIgnoreCase))
+        {
+            var available = GetAvailableSavePointVariants(spectrumOrder: true);
+            return available.Count > 0 ? available[0] : "default";
+        }
+
         if (configured.Equals("dark", StringComparison.OrdinalIgnoreCase))
             return "black";
 
@@ -139,40 +225,67 @@ public partial class CustomTexturePatch
     /// </summary>
     public static void RefreshSavePointColorForRoomEntry(string roomName)
     {
-        if (!string.Equals(Plugin.Config.SavePointColor.Value, "random", StringComparison.OrdinalIgnoreCase))
+        NotifySavePointRoomEntered(roomName);
+    }
+
+    /// <summary>
+    /// Re-rolls Random save point color on room/map entry (debounced per frame window so multiple hooks don't double-roll).
+    /// </summary>
+    public static void NotifySavePointRoomEntered(string source)
+    {
+        if (!IsSavePointRandomMode())
             return;
 
+        int currentFrame = Time.frameCount;
+        if (currentFrame - _lastRandomRollFrame <= 5 && !string.IsNullOrEmpty(_activeSavePointColorVariant))
+            return;
+
+        _lastRandomRollFrame = currentFrame;
         SelectRandomSavePointColor();
-        ClearSavePointVariantCaches();
 
         if (Plugin.Config.DetailedLogs.Value)
         {
-            Plugin.Log.LogInfo($"[SavePoint Color] Room '{roomName}' selected: {_activeSavePointColorVariant}");
+            Plugin.Log.LogInfo($"[SavePoint Color] Room '{source}' selected: {_activeSavePointColorVariant}");
         }
     }
 
     /// <summary>
     /// Pick a random save point color variant.
-    /// Tries to avoid repeating the previous color when possible.
+    /// Guaranteed not to repeat the previous color when more than one variant is available.
     /// </summary>
     private static void SelectRandomSavePointColor()
     {
-        string previous = _activeSavePointColorVariant;
-        string next = SavePointColorVariants[UnityEngine.Random.Range(0, SavePointColorVariants.Length)];
-
-        if (SavePointColorVariants.Length > 1 &&
-            !string.IsNullOrEmpty(previous) &&
-            next.Equals(previous, StringComparison.OrdinalIgnoreCase))
+        var available = GetAvailableSavePointVariants(spectrumOrder: false);
+        if (available.Count == 0)
         {
-            next = SavePointColorVariants[UnityEngine.Random.Range(0, SavePointColorVariants.Length)];
+            _activeSavePointColorVariant = SavePointColorVariants[UnityEngine.Random.Range(0, SavePointColorVariants.Length)];
+            _loggedSavePointColor = false;
+            return;
         }
 
-        _activeSavePointColorVariant = next;
+        string previous = _activeSavePointColorVariant;
+        int prevIdx = (available.Count > 1 && !string.IsNullOrEmpty(previous))
+            ? available.FindIndex(v => v.Equals(previous, StringComparison.OrdinalIgnoreCase))
+            : -1;
+
+        int chosenIdx;
+        if (prevIdx >= 0)
+        {
+            chosenIdx = UnityEngine.Random.Range(0, available.Count - 1);
+            if (chosenIdx >= prevIdx)
+                chosenIdx++;
+        }
+        else
+        {
+            chosenIdx = UnityEngine.Random.Range(0, available.Count);
+        }
+
+        _activeSavePointColorVariant = available[chosenIdx];
         _loggedSavePointColor = false;
     }
 
     /// <summary>
-    /// Clears only save point-related texture/sprite caches so Random mode can swap variants.
+    /// Clears save point-related texture/sprite caches.
     /// </summary>
     public static void ClearSavePointVariantCaches()
     {
@@ -205,6 +318,18 @@ public partial class CustomTexturePatch
 
             customSpriteCache.Remove(key);
         }
+
+        foreach (var kvp in savePointVariantSpriteCache)
+        {
+            if (kvp.Value == null) continue;
+            for (int i = 0; i < kvp.Value.Length; i++)
+            {
+                if (kvp.Value[i] != null && kvp.Value[i])
+                    UnityEngine.Object.Destroy(kvp.Value[i]);
+            }
+        }
+        savePointVariantSpriteCache.Clear();
+        savePointCustomSpriteIds.Clear();
 
         preloadedSavePointSprites.Clear();
     }
@@ -291,6 +416,42 @@ public partial class CustomTexturePatch
                     Plugin.Log.LogInfo($"[SavePoint GameObject] Found sprite: {spriteName} in {objectPath}");
                 }
 
+                if (spriteName.StartsWith("t_obj_savePoint_ball_"))
+                {
+                    if (IsSavePointRandomMode())
+                    {
+                        NotifySavePointRoomEntered(objectPath);
+                    }
+
+                    // Always attach monitor for animated save point balls so glow toggle and live color switching work
+                    try
+                    {
+                        var existingMonitor = sr.GetComponent<SavePointSpriteMonitor>();
+                        if (existingMonitor == null)
+                        {
+                            sr.gameObject.AddComponent<SavePointSpriteMonitor>();
+                            if (Plugin.Config.DetailedLogs.Value)
+                            {
+                                Plugin.Log.LogInfo($"[SavePoint Monitor] Added monitor to: {sr.gameObject.name}");
+                            }
+                        }
+                        else if (!IsSavePointDefaultMode())
+                        {
+                            existingMonitor.enabled = true;
+                        }
+                    }
+                    catch (System.Exception ex)
+                    {
+                        if (!ex.Message.Contains("already has"))
+                        {
+                            Plugin.Log.LogWarning($"[SavePoint Monitor] Note: {ex.Message}");
+                        }
+                    }
+
+                    if (IsSavePointDefaultMode())
+                        continue;
+                }
+
                 Sprite customSprite = LoadCustomSprite(spriteName, sr.sprite);
                 if (customSprite != null)
                 {
@@ -298,29 +459,6 @@ public partial class CustomTexturePatch
                     if (Plugin.Config.DetailedLogs.Value)
                     {
                         Plugin.Log.LogInfo($"[SavePoint GameObject] ✓ SET custom sprite: {spriteName}");
-                    }
-
-                    // Add monitor component for animated save point ball
-                    if (spriteName.StartsWith("t_obj_savePoint_ball_"))
-                    {
-                        try
-                        {
-                            if (sr.GetComponent<SavePointSpriteMonitor>() == null)
-                            {
-                                sr.gameObject.AddComponent<SavePointSpriteMonitor>();
-                                if (Plugin.Config.DetailedLogs.Value)
-                                {
-                                    Plugin.Log.LogInfo($"[SavePoint Monitor] Added monitor to: {sr.gameObject.name}");
-                                }
-                            }
-                        }
-                        catch (System.Exception ex)
-                        {
-                            if (!ex.Message.Contains("already has"))
-                            {
-                                Plugin.Log.LogWarning($"[SavePoint Monitor] Note: {ex.Message}");
-                            }
-                        }
                     }
                 }
                 else
@@ -332,7 +470,7 @@ public partial class CustomTexturePatch
     }
 
     /// <summary>
-    /// Try to load a save point sprite (returns null if not a save point sprite or atlas not found)
+    /// Try to load a save point sprite (returns null if not a save point sprite, default mode, or atlas not found)
     /// </summary>
     private static Sprite TryLoadSavePointSprite(string spriteName, Sprite originalSprite)
     {
@@ -340,38 +478,47 @@ public partial class CustomTexturePatch
         if (!spriteName.StartsWith("t_obj_savePoint_ball_"))
             return null;
 
-        // Check if we have the atlas texture (including selected color variant)
-        string atlasLookupName = TextureOptions.GetTextureNameWithVariant("t_obj_savePoint_ball");
-        if (!texturePathIndex.ContainsKey(atlasLookupName))
-        {
-            Plugin.Log.LogWarning($"[SavePoint] Atlas texture '{atlasLookupName}' not found in texture index");
+        if (IsSavePointDefaultMode())
             return null;
-        }
 
-        Sprite sprite = CreateSavePointSpriteFromAtlas(spriteName, originalSprite);
-        if (sprite != null)
-        {
-            customSpriteCache[spriteName] = sprite;
-        }
-        return sprite;
-    }
-
-    /// <summary>
-    /// Create a save point sprite from the atlas texture for a specific frame
-    /// </summary>
-    private static Sprite CreateSavePointSpriteFromAtlas(string spriteName, Sprite originalSprite)
-    {
-        // Extract frame number from sprite name (e.g., "t_obj_savePoint_ball_0" -> 0)
         string frameNumStr = spriteName.Substring("t_obj_savePoint_ball_".Length);
         if (!int.TryParse(frameNumStr, out int frameNum))
             return null;
 
-        // Removed individual frame logging
-        // Load the atlas texture
-        Texture2D atlasTexture = LoadCustomTexture("t_obj_savePoint_ball");
+        string variant = GetActiveSavePointColorVariant();
+        if (string.IsNullOrEmpty(variant) || variant.Equals("default", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        return GetSavePointSpriteForVariant(variant, frameNum, originalSprite);
+    }
+
+    /// <summary>
+    /// Returns a cached custom Sprite for a specific save point color variant and animation frame (0..7).
+    /// Lazily loads the variant atlas and builds its 8 frame sprites once so Random and Continuous modes
+    /// switch colors with zero per-loop allocation or disk I/O.
+    /// </summary>
+    internal static Sprite GetSavePointSpriteForVariant(string variant, int frameNum, Sprite originalSprite)
+    {
+        if (string.IsNullOrEmpty(variant) || variant.Equals("default", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        int frameIndex = ((frameNum % 8) + 8) % 8;
+
+        if (savePointVariantSpriteCache.TryGetValue(variant, out Sprite[] cachedFrames) &&
+            cachedFrames != null &&
+            cachedFrames.Length == 8 &&
+            cachedFrames[frameIndex] != null &&
+            cachedFrames[frameIndex])
+        {
+            return cachedFrames[frameIndex];
+        }
+
+        string atlasKey = $"t_obj_savePoint_ball_{variant}";
+        Texture2D atlasTexture = LoadCustomTexture(atlasKey);
         if (atlasTexture == null)
         {
-            Plugin.Log.LogError($"[SavePoint] Failed to load atlas texture: t_obj_savePoint_ball");
+            if (Plugin.Config.DetailedLogs.Value)
+                Plugin.Log.LogWarning($"[SavePoint] Atlas texture '{atlasKey}' not found or failed to load");
             return null;
         }
 
@@ -380,56 +527,51 @@ public partial class CustomTexturePatch
         int frameHeight = 100;
         int columns = 4;
 
-        // Calculate frame position (cycle through 8 frames if more than 8)
-        int frameIndex = frameNum % 8;
-        int col = frameIndex % columns;
-        int row = frameIndex / columns;
-
-        // Calculate rect (flip Y for Unity's bottom-left origin)
-        float x = col * frameWidth;
-        float y = atlasTexture.height - (row + 1) * frameHeight;
-
-        // Preserve original sprite properties if available
         Vector2 customPivot = originalSprite != null ? originalSprite.pivot / originalSprite.rect.size : new Vector2(0.5f, 0.5f);
         float customPPU = originalSprite != null ? originalSprite.pixelsPerUnit : 100f;
-
-        // Auto-scale pixelsPerUnit to maintain original display size
-        if (originalSprite != null)
+        if (originalSprite != null && originalSprite.rect.width > 0f)
         {
             float scaleRatio = frameWidth / originalSprite.rect.width;
             customPPU = originalSprite.pixelsPerUnit * scaleRatio;
         }
 
-        // Removed individual sprite creation logging
+        UnityEngine.Object.DontDestroyOnLoad(atlasTexture);
 
-        Sprite customSprite = Sprite.Create(
-            atlasTexture,
-            new Rect(x, y, frameWidth, frameHeight),
-            customPivot,
-            customPPU,
-            0,
-            SpriteMeshType.FullRect
-        );
-
-        if (customSprite != null)
+        Sprite[] frames = new Sprite[8];
+        for (int i = 0; i < 8; i++)
         {
-            UnityEngine.Object.DontDestroyOnLoad(customSprite);
-            UnityEngine.Object.DontDestroyOnLoad(atlasTexture);
+            int col = i % columns;
+            int row = i / columns;
+            float x = col * frameWidth;
+            float y = atlasTexture.height - (row + 1) * frameHeight;
 
-            if (Plugin.Config.DetailedLogs.Value && !_loggedSavePointColor)
+            Sprite customSprite = Sprite.Create(
+                atlasTexture,
+                new Rect(x, y, frameWidth, frameHeight),
+                customPivot,
+                customPPU,
+                0,
+                SpriteMeshType.FullRect
+            );
+
+            if (customSprite != null)
             {
-                string color = GetActiveSavePointColorVariant();
-                Plugin.Log.LogInfo($"[SavePoint] Custom {color} created and cached");
-                _loggedSavePointColor = true;
+                customSprite.name = $"t_obj_savePoint_ball_{i}";
+                UnityEngine.Object.DontDestroyOnLoad(customSprite);
+                savePointCustomSpriteIds.Add(customSprite.GetInstanceID());
+                frames[i] = customSprite;
             }
-            return customSprite;
-        }
-        else
-        {
-            Plugin.Log.LogError($"[SavePoint] Sprite.Create returned null for: {spriteName}");
         }
 
-        return null;
+        savePointVariantSpriteCache[variant] = frames;
+
+        if (Plugin.Config.DetailedLogs.Value && !_loggedSavePointColor)
+        {
+            Plugin.Log.LogInfo($"[SavePoint] Custom {variant} atlas cached (8 frames)");
+            _loggedSavePointColor = true;
+        }
+
+        return frames[frameIndex];
     }
 }
 

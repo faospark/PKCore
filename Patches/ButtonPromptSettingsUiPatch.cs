@@ -49,6 +49,24 @@ public class ButtonPromptSettingsUiPatch
     {
         new CustomRowDefinition
         {
+            ObjectName = "PKCore_SpriteModeItem",
+            TitleKey = "SpriteMode",
+            TitleFallback = "Sprite Mode",
+            DescriptionKey = "SpriteMode.Description",
+            DescriptionFallback = "Switches between Project Kyaro Smooth sprites (HD + filtering + SMAA) and original Pixel sprites.",
+            GetCurrentIndex = () => Plugin.Config.IsSmoothSprites ? 0 : 1,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 0
+                ? SettingsUiLocalization.Get("SpriteMode.Smooth", "Smooth")
+                : SettingsUiLocalization.Get("SpriteMode.Pixel", "Pixel"),
+            ApplyByIndex = idx =>
+            {
+                SpriteRenderMode mode = idx == 0 ? SpriteRenderMode.Smooth : SpriteRenderMode.Pixel;
+                CustomTexturePatch.ApplySpriteModeLive(mode);
+            }
+        },
+        new CustomRowDefinition
+        {
             ObjectName = "PKCore_ButtonPromptsItem",
             TitleKey = "ButtonPrompts",
             TitleFallback = "Button Prompts",

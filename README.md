@@ -18,8 +18,7 @@ Features General
 - SpriteAtlas Loose File Interception Framework
 
 Toggleable Options (Change them via "{gameroot}\BepInEx\config\faospark.pkcore.cfg")
-- Upscaled Smooth Sprites AKA Project Kyaro Sprites (can be toggled off)
-- Disable Sprite Post-Processing (Prevents white outlines and sprite seams)
+- Unified Live Sprite Mode: Smooth (Project Kyaro HD Sprites + Bilinear/2x Aniso Filtering + SMAA Low + Sprite Post-Processing Disabled) vs Pixel (Original Pixel Sprites + Point Filtering + SMAA Off) [Updated]
 - Save Slot Party Member Portraits with Disk Thumbnail Caching (Suikoden I & II) [Updated]
 - Stats Menu Unite Attack Info Box (Lists each character's Unite attacks & combatants using built-in game text, highlighting active party partners) (Suikoden I & II) [New]
 - Show Battle Party Max HP (Suikoden I & II) [New]
@@ -70,8 +69,6 @@ Toggleable Options (Change them via "{gameroot}\BepInEx\config\faospark.pkcore.c
 - Scaled-Down Mini-World Map (Suikoden I)
 - Alternative Run Animation for Tir (Project Kyaro Sprites)
 - Restore Bamboo Fence at Mercenary Fortress
-- Anti-Aliasing (SMAA)
-- Sprite Filtering
 
 Performance Features
 - Smart Texture Memory Caching (Keeps RAM usage low)
