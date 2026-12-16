@@ -1,4 +1,5 @@
 extern alias GSD1;
+cked 
 
 using BepInEx;
 using HarmonyLib;
@@ -305,11 +306,6 @@ namespace PKCore.Patches
 
         private static bool IsSummonedMonster(GSD1::Village_c village, int mapHumanIdx)
         {
-            // Only allow eventDat fallback when map[0] (34 NPCs) is actually loaded
-            var humans = village?.map_human;
-            if (humans == null || humans.Count < 30)
-                return false;
-
             int img = GetNpcEventImage(village, VAAD_MAP_MONSTERS, mapHumanIdx);
             return img >= MONSTER_CHARA_MIN && img <= MONSTER_CHARA_MAX;
         }
@@ -317,21 +313,21 @@ namespace PKCore.Patches
         private static void CacheMonsterSprites(GSD1::Village_c village)
         {
             var humans = village?.map_human;
-            if (humans == null || humans.Count < 30)
+            if (humans == null)
                 return;
 
             int added = 0;
             for (int id = 0; id < humans.Count; id++)
             {
+                if (_monsterSpritesById.ContainsKey(id))
+                    continue;
+
                 if (!IsSummonedMonster(village, id))
                     continue;
 
                 var h = humans[id];
                 var opd = h?.anime_sprite?.opd_sprite;
                 if (opd == null)
-                    continue;
-
-                if (_monsterSpritesById.TryGetValue(id, out var existing) && existing != null && existing.Pointer == opd.Pointer)
                     continue;
 
                 _monsterSpritesById[id] = opd;
@@ -716,11 +712,6 @@ namespace PKCore.Patches
 
         private static void UpdateCastersMap(GSD1::Village_c village, byte f33, float dt)
         {
-            // Wait until map[1] (15 Allied NPCs) is actually loaded — never run while map[0]'s 34 NPCs are still active
-            var humans = village?.map_human;
-            if (humans == null || humans.Count == 0 || humans.Count >= 25)
-                return;
-
             // Stage 1: Leknaat invokes Gate Rune (33 & 1 set, !(33 & 2))
             // Stage 2: Joshua joins Leknaat & invokes Dragon Rune (33 & 4 set, !(33 & 8))
             bool leknaatCasting = ((f33 & 1) != 0 && (f33 & 2) == 0) || ((f33 & 4) != 0 && (f33 & 8) == 0);
@@ -765,11 +756,6 @@ namespace PKCore.Patches
 
         private static void UpdateMonstersMap(GSD1::Village_c village, byte f33, float dt)
         {
-            // Wait until map[0] (34 Imperial/Monster NPCs) is actually loaded — NEVER run while map[1]'s 15 Allied soldiers are still active
-            var humans = village?.map_human;
-            if (humans == null || humans.Count < 30)
-                return;
-
             int wave = 0;
             if ((f33 & 8) != 0 && (f33 & 16) == 0)
                 wave = 2; // Joshua + Leknaat wave
