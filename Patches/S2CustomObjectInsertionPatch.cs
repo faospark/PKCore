@@ -16,8 +16,18 @@ namespace PKCore.Patches;
 /// </summary>
 public class S2CustomObjectInsertionPatch
 {
+    private sealed class SpawnedCustomObject
+    {
+        public GameObject GameObject;
+        public SpriteRenderer SpriteRenderer;
+        public DiscoveredObject Data;
+        public Sprite DaySprite;
+        public Sprite NightSprite;
+    }
+
     private static HashSet<int> _processedScenes = new HashSet<int>();
     private static Dictionary<string, List<DiscoveredObject>> _loadedObjects = new Dictionary<string, List<DiscoveredObject>>();
+    private static List<SpawnedCustomObject> _spawnedObjects = new List<SpawnedCustomObject>();
     private static bool _configLoaded = false;
 
     // Cache for the current MapBGManagerHD instance
@@ -26,19 +36,23 @@ public class S2CustomObjectInsertionPatch
     // Path to the JSON file - trying multiple locations
     private static string GetConfigPath()
     {
-        // 0. Try GameRoot/PKCore/Config/CustomObjectTexture.json (User Preference)
-        string gameRootPath = Path.Combine(Paths.GameRootPath, "PKCore", "Config", "CustomObjectTexture.json");
-        if (File.Exists(gameRootPath))
-        {
-            // Plugin.Log.LogInfo($"[Custom Objects] Found config in GameRoot: {gameRootPath}");
-            return gameRootPath;
-        }
+        // 0. Try GameRoot/PKCore/Config/S2CustomObjectTexture.json (Primary S2 config)
+        string s2GameRootPath = Path.Combine(Paths.GameRootPath, "PKCore", "Config", "S2CustomObjectTexture.json");
+        if (File.Exists(s2GameRootPath)) return s2GameRootPath;
 
-        // 1. Try PKCore/Config/CustomObjectTexture.json (standard BepInEx)
+        // 1. Try BepInEx/plugins/PKCore/Config/S2CustomObjectTexture.json
+        string s2PluginPath = Path.Combine(Paths.PluginPath, "PKCore", "Config", "S2CustomObjectTexture.json");
+        if (File.Exists(s2PluginPath)) return s2PluginPath;
+
+        // 2. Legacy fallback: GameRoot/PKCore/Config/CustomObjectTexture.json
+        string gameRootPath = Path.Combine(Paths.GameRootPath, "PKCore", "Config", "CustomObjectTexture.json");
+        if (File.Exists(gameRootPath)) return gameRootPath;
+
+        // 3. Legacy fallback: BepInEx/plugins/PKCore/Config/CustomObjectTexture.json
         string path = Path.Combine(Paths.PluginPath, "PKCore", "Config", "CustomObjectTexture.json");
         if (File.Exists(path)) return path;
 
-        // 2. Try PKCore/CustomObjects/objects.json (fallback/legacy)
+        // 4. Legacy fallback: PKCore/CustomObjects/objects.json
         path = Path.Combine(Paths.PluginPath, "PKCore", "CustomObjects", "objects.json");
         if (File.Exists(path)) return path;
 
@@ -62,6 +76,8 @@ public class S2CustomObjectInsertionPatch
         harmony.PatchAll(typeof(S2CustomObjectSetMapPatch));
         harmony.PatchAll(typeof(S2CustomObjectInitPatch));
         harmony.PatchAll(typeof(S2CustomObjectEventInitPatch));
+        harmony.PatchAll(typeof(S2CustomObjectSetNightPatch));
+        harmony.PatchAll(typeof(S2CustomObjectClearNightPatch));
     }
 
     // Called by MapBGManagerHDSetMapPostfix to cache the instance
@@ -77,7 +93,7 @@ public class S2CustomObjectInsertionPatch
             string configPath = GetConfigPath();
             if (string.IsNullOrEmpty(configPath))
             {
-                Plugin.Log.LogWarning("[Custom Objects] No CustomObjectTexture.json found. Searched: GameRoot/PKCore/Config/CustomObjectTexture.json, PKCore/Config/CustomObjectTexture.json");
+                Plugin.Log.LogWarning("[Custom Objects] No S2CustomObjectTexture.json (or legacy CustomObjectTexture.json) found. Searched: GameRoot/PKCore/Config/, BepInEx/plugins/PKCore/Config/");
                 return;
             }
 
@@ -268,8 +284,69 @@ public class S2CustomObjectInsertionPatch
     public static void ResetForNewScene()
     {
         _processedScenes.Clear();
+        _spawnedObjects.Clear();
         // Reload config on new scene allows live editing without restart
         LoadConfiguration();
+    }
+
+    internal static void ApplyTimeOfDayState(bool isNight)
+    {
+        if (_spawnedObjects.Count == 0) return;
+
+        for (int i = _spawnedObjects.Count - 1; i >= 0; i--)
+        {
+            var entry = _spawnedObjects[i];
+            if (entry.GameObject == null)
+            {
+                _spawnedObjects.RemoveAt(i);
+                continue;
+            }
+
+            ApplyTimeOfDayToEntry(entry, isNight);
+        }
+    }
+
+    private static void ApplyTimeOfDayToEntry(SpawnedCustomObject entry, bool isNight)
+    {
+        if (entry == null || entry.GameObject == null || entry.Data == null) return;
+
+        bool timeMatches = IsVisibleForTimeOfDay(entry.Data.TimeOfDay, isNight);
+        bool shouldBeActive = entry.Data.Active && timeMatches;
+        if (entry.GameObject.activeSelf != shouldBeActive)
+        {
+            entry.GameObject.SetActive(shouldBeActive);
+        }
+
+        if (entry.SpriteRenderer != null)
+        {
+            Sprite targetSprite = (isNight && entry.NightSprite != null) ? entry.NightSprite : entry.DaySprite;
+            if (targetSprite != null && entry.SpriteRenderer.sprite != targetSprite)
+            {
+                entry.SpriteRenderer.sprite = targetSprite;
+            }
+        }
+    }
+
+    private static bool IsVisibleForTimeOfDay(string timeOfDay, bool isNight)
+    {
+        if (string.IsNullOrWhiteSpace(timeOfDay) ||
+            string.Equals(timeOfDay, "Any", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (string.Equals(timeOfDay, "Night", StringComparison.OrdinalIgnoreCase))
+        {
+            return isNight;
+        }
+
+        if (string.Equals(timeOfDay, "Day", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(timeOfDay, "Morning", StringComparison.OrdinalIgnoreCase))
+        {
+            return !isNight;
+        }
+
+        return true;
     }
 
 
@@ -305,12 +382,13 @@ public class S2CustomObjectInsertionPatch
         if (Plugin.Config.DetailedLogs.Value)
             Plugin.Log.LogInfo($"[Custom Objects] Creating {objects.Count} custom objects for {mapId}...");
 
+        bool isNight = mapBGManager != null && mapBGManager.IsNight;
         int successCount = 0;
         foreach (var objData in objects)
         {
             try
             {
-                var (obj, sprite, position, scale, rotation) = CreateSingleObject(objData, objectFolder);
+                var (obj, sprite, nightSprite, position, scale, rotation) = CreateSingleObject(objData, objectFolder);
                 if (obj != null)
                 {
                     successCount++;
@@ -354,14 +432,15 @@ public class S2CustomObjectInsertionPatch
 
                     // RE-ASSIGN SPRITE AFTER ALL INITIALIZATION
                     // This is the final fix - sprite gets cleared somewhere, so we re-assign it last
-                    if (sprite != null)
+                    Sprite initialSprite = (isNight && nightSprite != null) ? nightSprite : sprite;
+                    if (initialSprite != null)
                     {
                         var sr = obj.GetComponent<SpriteRenderer>();
                         if (sr != null)
                         {
-                            sr.sprite = sprite;
+                            sr.sprite = initialSprite;
                             if (Plugin.Config.DetailedLogs.Value)
-                                Plugin.Log.LogInfo($"[Custom Objects] ✓✓ FINAL sprite re-assignment for {obj.name}: {sprite.name}");
+                                Plugin.Log.LogInfo($"[Custom Objects] ✓✓ FINAL sprite re-assignment for {obj.name}: {initialSprite.name}");
 
                             if (Plugin.Config.DetailedLogs.Value)
                             {
@@ -375,8 +454,19 @@ public class S2CustomObjectInsertionPatch
                     obj.transform.localScale = scale;
                     obj.transform.localRotation = rotation;
 
-                    var srCheck = obj.GetComponent<SpriteRenderer>();
-                    Plugin.Log.LogInfo($"[Custom Objects] Spawned '{obj.name}' on {mapId}: active={obj.activeInHierarchy}, layer={LayerMask.LayerToName(obj.layer)}({obj.layer}), sortLayer={srCheck?.sortingLayerName ?? "none"}({srCheck?.sortingOrder ?? 0}), sprite={srCheck?.sprite?.name ?? "NULL"}, localPos={obj.transform.localPosition}, scale={obj.transform.localScale}");
+                    var spawned = new SpawnedCustomObject
+                    {
+                        GameObject = obj,
+                        SpriteRenderer = obj.GetComponent<SpriteRenderer>(),
+                        Data = objData,
+                        DaySprite = sprite,
+                        NightSprite = nightSprite
+                    };
+                    _spawnedObjects.Add(spawned);
+                    ApplyTimeOfDayToEntry(spawned, isNight);
+
+                    var srCheck = spawned.SpriteRenderer;
+                    Plugin.Log.LogInfo($"[Custom Objects] Spawned '{obj.name}' on {mapId}: active={obj.activeInHierarchy}, isNight={isNight}, timeOfDay={objData.TimeOfDay ?? "Any"}, layer={LayerMask.LayerToName(obj.layer)}({obj.layer}), sortLayer={srCheck?.sortingLayerName ?? "none"}({srCheck?.sortingOrder ?? 0}), sprite={srCheck?.sprite?.name ?? "NULL"}, localPos={obj.transform.localPosition}, scale={obj.transform.localScale}");
 
                     if (Plugin.Config.DetailedLogs.Value)
                     {
@@ -397,7 +487,7 @@ public class S2CustomObjectInsertionPatch
             Plugin.Log.LogInfo($"[Custom Objects] Successfully created {successCount}/{objects.Count} objects");
     }
 
-    private static (GameObject obj, Sprite sprite, Vector3 position, Vector3 scale, Quaternion rotation) CreateSingleObject(DiscoveredObject data, Transform parent)
+    private static (GameObject obj, Sprite sprite, Sprite nightSprite, Vector3 position, Vector3 scale, Quaternion rotation) CreateSingleObject(DiscoveredObject data, Transform parent)
     {
         // Create GameObject
         GameObject customObj = new GameObject(data.Name);
@@ -448,8 +538,9 @@ public class S2CustomObjectInsertionPatch
         // SpriteRenderer
         SpriteRenderer sr = null;
         Sprite spriteToAssign = null; // Store sprite reference to assign AFTER MapSpriteHD component
+        Sprite nightSpriteToAssign = null;
 
-        if (data.HasSpriteRenderer || !string.IsNullOrEmpty(data.Texture))
+        if (data.HasSpriteRenderer || !string.IsNullOrEmpty(data.Texture) || !string.IsNullOrEmpty(data.NightTexture))
         {
             sr = customObj.AddComponent<SpriteRenderer>();
             sr.sortingOrder = data.SortingOrder;
@@ -562,8 +653,25 @@ public class S2CustomObjectInsertionPatch
                 }
             }
 
+            // Optional night-variant texture
+            if (!string.IsNullOrEmpty(data.NightTexture) &&
+                !string.Equals(data.NightTexture, "none", StringComparison.OrdinalIgnoreCase) &&
+                data.NightTexture != "Native")
+            {
+                nightSpriteToAssign = LoadCustomSprite(data.NightTexture, data.FilterMode);
+                if (nightSpriteToAssign != null)
+                {
+                    if (Plugin.Config.DetailedLogs.Value)
+                        Plugin.Log.LogInfo($"[Custom Objects] Loaded night sprite '{nightSpriteToAssign.name}' for {customObj.name}");
+                }
+                else
+                {
+                    Plugin.Log.LogWarning($"[Custom Objects] FAILED to load night sprite for '{data.NightTexture}'.");
+                }
+            }
+
             // Fallback for "none" texture
-            if (spriteToAssign == null && Plugin.Config.DetailedLogs.Value)
+            if (spriteToAssign == null && nightSpriteToAssign == null && Plugin.Config.DetailedLogs.Value)
             {
                 spriteToAssign = CreateDebugSprite();
                 spriteToAssign.name = "DEBUG_NO_TEXTURE";
@@ -606,8 +714,8 @@ public class S2CustomObjectInsertionPatch
                 Plugin.Log.LogWarning($"[Custom Objects] No sprite to assign for {customObj.name}");
         }
 
-        // Return the created object, sprite, AND transform data for re-assignment
-        return (customObj, spriteToAssign, desiredPosition, desiredScale, desiredRotation);
+        // Return the created object, sprites, AND transform data for re-assignment
+        return (customObj, spriteToAssign, nightSpriteToAssign, desiredPosition, desiredScale, desiredRotation);
     }
 
     private static void AddMapSpriteHD(GameObject obj, SpriteRenderer sr, DiscoveredObject data)
@@ -896,5 +1004,29 @@ public static class S2CustomObjectEventInitPatch
             Plugin.Log.LogInfo($"[Custom Objects] ➔ EventInit intercepted for {mapId}. Injecting {customObjects.Count} native objects...");
             S2CustomObjectInsertionPatch.InjectNativeEventObjects(mapId, customObjects, __result.mdat);
         }
+    }
+}
+
+[HarmonyPatch(typeof(MapBGManagerHD), "SetNight")]
+public static class S2CustomObjectSetNightPatch
+{
+    [HarmonyPostfix]
+    public static void Postfix(MapBGManagerHD __instance)
+    {
+        if (__instance == null) return;
+        S2CustomObjectInsertionPatch.SetMapBGManagerInstance(__instance);
+        S2CustomObjectInsertionPatch.ApplyTimeOfDayState(__instance.IsNight);
+    }
+}
+
+[HarmonyPatch(typeof(MapBGManagerHD), "ClearNight")]
+public static class S2CustomObjectClearNightPatch
+{
+    [HarmonyPostfix]
+    public static void Postfix(MapBGManagerHD __instance)
+    {
+        if (__instance == null) return;
+        S2CustomObjectInsertionPatch.SetMapBGManagerInstance(__instance);
+        S2CustomObjectInsertionPatch.ApplyTimeOfDayState(__instance.IsNight);
     }
 }

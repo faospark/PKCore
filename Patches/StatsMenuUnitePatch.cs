@@ -38,7 +38,6 @@ public static class StatsMenuUnitePatch
     private static GameObject _uniteWindowObj;
     private static TextMeshProUGUI _titleText;
     private static TextMeshProUGUI _bodyText;
-    private static bool _headerNormalized = false;
     private static int _lastSelectedIndex = 0;
 
     // Cached S2 unite table (loaded once via ResourceLoader or BattleManager)
@@ -360,7 +359,6 @@ public static class StatsMenuUnitePatch
         }
 
         clone.transform.localScale = Vector3.one;
-        _headerNormalized = false;
 
         // Sample native font/color from CharacterDetailSetter
         TextMeshProUGUI titleTemplate = charStatus != null ? charStatus.statusWindowTitleText : null;
@@ -471,7 +469,6 @@ public static class StatsMenuUnitePatch
     private static void NormalizeClonedHeader()
     {
         // Img_TitleBG is now rescued directly onto clone behind Img_Flame in EnsureUniteWindow.
-        _headerNormalized = true;
     }
 
     private static void PositionUniteWindow(UIMainStrengthMenu menu)

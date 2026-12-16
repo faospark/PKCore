@@ -12,6 +12,19 @@ public class DiscoveredObject
     // ─── Unity Visual Properties ───────────────────────────────────────────────
     public string Name { get; set; }
     public string Texture { get; set; }
+
+    /// <summary>
+    /// Optional alternate texture name used when MapBGManagerHD.IsNight is true.
+    /// Falls back to Texture if omitted.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string NightTexture { get; set; }
+
+    /// <summary>
+    /// Optional time-of-day filter: "Day" (or "Morning"), "Night", or "Any" (default/omitted).
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string TimeOfDay { get; set; }
     
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool HasSpriteRenderer { get; set; }

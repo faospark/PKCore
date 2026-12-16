@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
+using System.Reflection;
 using System.Text;
 using BepInEx;
 using HarmonyLib;
@@ -41,6 +43,60 @@ namespace PKCore.Patches
         private static int s_diskHits;
         private static int s_misses;
         private static bool s_trackingMenu;
+
+        // Scoped flag set while a SystemSave.Load call was already satisfied from cache,
+        // so Suikoden Fix's EditSavePatch.Load prefix does not redundantly re-read, LitJson-parse,
+        // PBKDF2/AES re-encrypt, and re-invoke the callback for already-cached slots.
+        [ThreadStatic]
+        private static bool s_cacheHitActive;
+
+        /// <summary>
+        /// Installs a lightweight compatibility prefix on Suikoden Fix's EditSavePatch.Load
+        /// (when present) so cached SystemSave.Load hits do not trigger redundant disk reads,
+        /// JSON formatting, and PBKDF2/AES re-encryption on every save slot.
+        /// </summary>
+        public static void PatchSuikodenFixCompat(Harmony harmony)
+        {
+            if (harmony == null)
+                return;
+
+            try
+            {
+                var suikodenFixAsm = AppDomain.CurrentDomain.GetAssemblies()
+                    .FirstOrDefault(a => string.Equals(a.GetName().Name, "Suikoden_Fix", StringComparison.OrdinalIgnoreCase));
+                if (suikodenFixAsm == null)
+                    return;
+
+                var editSavePatchType = suikodenFixAsm.GetType("Suikoden_Fix.Patches.EditSavePatch");
+                var loadMethod = editSavePatchType?.GetMethod(
+                    "Load",
+                    BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+
+                if (loadMethod == null)
+                    return;
+
+                var prefix = typeof(SaveLoadCachePatch).GetMethod(
+                    nameof(EditSavePatch_Load_Prefix),
+                    BindingFlags.NonPublic | BindingFlags.Static);
+
+                harmony.Patch(loadMethod, prefix: new HarmonyMethod(prefix));
+                Plugin.Log.LogInfo("[SaveLoadCache] Installed Suikoden Fix EditSavePatch.Load cache-hit bypass.");
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning($"[SaveLoadCache] Failed to install Suikoden Fix compatibility patch: {ex.Message}");
+            }
+        }
+
+        private static bool EditSavePatch_Load_Prefix(ref bool __result)
+        {
+            if (!s_cacheHitActive)
+                return true;
+
+            // Keep original SystemSave.Load skipped without re-reading or re-encrypting the decrypted JSON
+            __result = false;
+            return false;
+        }
 
         private static string GetCacheDirectory()
         {
@@ -265,10 +321,12 @@ namespace PKCore.Patches
         }
 
         [HarmonyPatch(typeof(SystemSave), nameof(SystemSave.Load))]
-        [HarmonyPriority(Priority.High)]
+        [HarmonyPriority(Priority.First)]
         [HarmonyPrefix]
         public static bool SystemSave_Load_Prefix(string path, ref Il2CppSystem.Action<string> cb, bool isHikitugi)
         {
+            s_cacheHitActive = false;
+
             if (string.IsNullOrEmpty(path) || cb == null)
                 return true;
 
@@ -287,6 +345,7 @@ namespace PKCore.Patches
                     string.Equals(entry.Stamp, stamp, StringComparison.Ordinal))
                 {
                     s_ramHits++;
+                    s_cacheHitActive = true;
                     cb.Invoke(entry.DecodedJson);
                     return false;
                 }
@@ -301,6 +360,7 @@ namespace PKCore.Patches
                     s_ramCache[ramKey] = new CacheEntry { Stamp = stamp, DecodedJson = diskJson };
                 }
                 s_diskHits++;
+                s_cacheHitActive = true;
                 cb.Invoke(diskJson);
                 return false;
             }
@@ -347,6 +407,13 @@ namespace PKCore.Patches
             });
 
             return true;
+        }
+
+        [HarmonyPatch(typeof(SystemSave), nameof(SystemSave.Load))]
+        [HarmonyFinalizer]
+        public static void SystemSave_Load_Finalizer()
+        {
+            s_cacheHitActive = false;
         }
 
         [HarmonyPatch(typeof(SystemSave), nameof(SystemSave.Save))]

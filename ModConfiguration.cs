@@ -86,6 +86,8 @@ public sealed class ModConfiguration
     public ConfigEntry<bool> EnableSaveKiba { get; private set; }
     public ConfigEntry<bool> EnableSquirrelSquadEndingCards { get; private set; }
     public ConfigEntry<bool> EnableHaiYoAllSeasonings { get; private set; }
+    public ConfigEntry<bool> EnableS1CustomObjectInsertion { get; private set; }
+    public ConfigEntry<bool> EnableS1ApplePartySwitch { get; private set; }
     public ConfigEntry<bool> EnableS2CustomObjectInsertion { get; private set; }
     public ConfigEntry<bool> EnableS1NewGamePlus { get; private set; }
     public ConfigEntry<int> S1NewGamePlusSourceSlot { get; private set; }
@@ -395,6 +397,20 @@ public sealed class ModConfiguration
             "Save slot number to import for Suikoden 1 New Game+ (e.g. 0 = Data0). Set to -1 to automatically use the most recently modified Suikoden 1 save."
         );
 
+        EnableS1CustomObjectInsertion = _config.Bind(
+            "04 Game : Suikoden 1",
+            "EnableS1CustomObjectInsertion",
+            false,
+            "Enables Suikoden 1 custom graphical object insertion from PKCore/Config/S1CustomObjectTexture.json."
+        );
+
+        EnableS1ApplePartySwitch = _config.Bind(
+            "04 Game : Suikoden 1",
+            "EnableS1ApplePartySwitch",
+            true,
+            "Allows Apple in Toran Castle HQ to open the native party-switching menu after her dialogue finishes (in addition to Mathiu and Sanchez)."
+        );
+
         // Game Specific
         EnablePortraitSystem = _config.Bind(
             "05 Game : Suikoden 2",
@@ -576,7 +592,7 @@ public sealed class ModConfiguration
             "05 Game : Suikoden 2",
             "EnableS2CustomObjectInsertion",
             false,
-            "Enables Suikoden 2 custom graphical object insertion from PKCore/Config/CustomObjectTexture.json."
+            "Enables Suikoden 2 custom graphical object insertion from PKCore/Config/S2CustomObjectTexture.json (falls back to CustomObjectTexture.json)."
         );
 
         // 06 Battle & Combat (HUD, QoL & Balance)

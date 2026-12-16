@@ -1,3 +1,5 @@
+extern alias GSD1;
+
 using System.Collections.Generic;
 using HarmonyLib;
 using UnityEngine;
@@ -14,6 +16,8 @@ namespace PKCore.Patches;
 /// </summary>
 public class MenuScalePatch
 {
+    private const string S1PartyChangeContainerName = "S1_PartyChange_ScaleRoot";
+    private static bool _inS1PartyChange;
     private static readonly Dictionary<int, (Vector3 scale, Vector3 pos)> _originalTransforms = new();
 
     private static void ApplyOrRestoreTransform(
@@ -180,6 +184,76 @@ public class MenuScalePatch
                 }
             }
         }
+
+        // Suikoden 1 Party Change (Add/Remove) wrapper container — scales Q_window_c list windows
+        // via parent Transform without mutating win.ui.rect.localScale or Q_window_c.SetFrameXY math.
+        Transform s1PartyContainer = uiCanvasRoot.Find(S1PartyChangeContainerName);
+        if (s1PartyContainer != null)
+            ApplyS1PartyContainerTransform(s1PartyContainer, enabled);
+    }
+
+    private static void ApplyS1PartyContainerTransform(Transform container, bool enabled)
+    {
+        if (container == null)
+            return;
+
+        container.localScale = enabled ? new Vector3(0.8f, 0.8f, 1f) : Vector3.one;
+        container.localPosition = enabled ? new Vector3(0f, 75.6f, 0f) : Vector3.zero;
+    }
+
+    private static Transform GetOrCreateS1PartyChangeContainer(Transform uiCanvasRoot, bool enabled)
+    {
+        if (uiCanvasRoot == null)
+            return null;
+
+        Transform existing = uiCanvasRoot.Find(S1PartyChangeContainerName);
+        if (existing != null)
+        {
+            ApplyS1PartyContainerTransform(existing, enabled);
+            return existing;
+        }
+
+        var go = new GameObject(S1PartyChangeContainerName);
+        var rect = go.AddComponent<RectTransform>();
+        rect.SetParent(uiCanvasRoot, false);
+        rect.anchorMin = new Vector2(0.5f, 0.5f);
+        rect.anchorMax = new Vector2(0.5f, 0.5f);
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.sizeDelta = Vector2.zero;
+        ApplyS1PartyContainerTransform(rect, enabled);
+        return rect;
+    }
+
+    [HarmonyPatch(typeof(GSD1::Teventf4_c), nameof(GSD1::Teventf4_c.member_entry01))]
+    [HarmonyPrefix]
+    public static void Teventf4_member_entry01_Prefix() => _inS1PartyChange = true;
+
+    [HarmonyPatch(typeof(GSD1::Teventf4_c), nameof(GSD1::Teventf4_c.member_entry01))]
+    [HarmonyFinalizer]
+    public static void Teventf4_member_entry01_Finalizer() => _inS1PartyChange = false;
+
+    [HarmonyPatch(typeof(GSD1::Teventf4_c), nameof(GSD1::Teventf4_c.member_eliminate01))]
+    [HarmonyPrefix]
+    public static void Teventf4_member_eliminate01_Prefix() => _inS1PartyChange = true;
+
+    [HarmonyPatch(typeof(GSD1::Teventf4_c), nameof(GSD1::Teventf4_c.member_eliminate01))]
+    [HarmonyFinalizer]
+    public static void Teventf4_member_eliminate01_Finalizer() => _inS1PartyChange = false;
+
+    [HarmonyPatch(typeof(GSD1::Q_window_c), nameof(GSD1::Q_window_c.QCreateWindowLocalize))]
+    [HarmonyPostfix]
+    public static void Q_window_c_QCreateWindowLocalize_Postfix(GSD1::WIN __result)
+    {
+        if (!_inS1PartyChange || __result == null || __result.ui == null)
+            return;
+
+        Transform uiTransform = __result.ui.transform;
+        if (uiTransform == null || uiTransform.parent == null)
+            return;
+
+        Transform container = GetOrCreateS1PartyChangeContainer(uiTransform.parent, IsScaledDownMenuEnabled());
+        if (container != null)
+            uiTransform.SetParent(container, false);
     }
     
     /// <summary>

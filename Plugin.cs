@@ -275,6 +275,13 @@ public class Plugin : BasePlugin
         Log.LogInfo("Patching DisableLutPatch...");
         harmony.PatchAll(typeof(DisableLutPatch));
 
+        // Suikoden 1 Custom Object Insertion
+        if (Config.EnableS1CustomObjectInsertion.Value)
+        {
+            Log.LogInfo("Patching S1CustomObjectInsertionPatch...");
+            S1CustomObjectInsertionPatch.Initialize(Config.EnableS1CustomObjectInsertion.Value, harmony);
+        }
+
         // Suikoden 2 Custom Object Insertion
         if (Config.EnableS2CustomObjectInsertion.Value)
         {
@@ -314,6 +321,13 @@ public class Plugin : BasePlugin
 
         // Disable specific va4_04 map objects (Suikoden 1) - always active
         harmony.PatchAll(typeof(S1DisableObjectsPatch));
+
+        // Suikoden 1: Allow Apple in Toran Castle HQ to switch party members after her dialogue
+        if (Config.EnableS1ApplePartySwitch.Value)
+        {
+            Log.LogInfo("Patching S1ApplePartySwitchPatch...");
+            S1ApplePartySwitchPatch.Initialize(harmony);
+        }
 
         // Disable UITips (UI_Root/UI_Canvas_Root/UITips)
         if (Config.DisableUITips.Value)
@@ -411,6 +425,7 @@ public class Plugin : BasePlugin
         // Save/Load Decryption Cache Patch (RAM + BepInEx/cache/PKCore/SaveCache)
         Log.LogInfo("Patching SaveLoadCachePatch...");
         harmony.PatchAll(typeof(SaveLoadCachePatch));
+        SaveLoadCachePatch.PatchSuikodenFixCompat(harmony);
 
         // Save Slot Party Portrait Patch
         if (Config.ShowSaveSlotPartyPortraits.Value)

@@ -4,6 +4,15 @@ All notable changes to PKCore (formerly PKextended) are documented in this file.
 
 ---
 
+## [2026.12.16]
+
+### Added / Improved
+- **Suikoden I Apple Party Switching (`EnableS1ApplePartySwitch`, enabled by default) ([S1ApplePartySwitchPatch.cs](Patches/S1ApplePartySwitchPatch.cs), [ModConfiguration.cs](ModConfiguration.cs), [Plugin.cs](Plugin.cs))**: Allows Apple in Toran Castle HQ to open the native party-switching menu (`Teventf4_c.member_main`) immediately after her normal dialogue finishes (in addition to Mathiu and Sanchez). Tracks manual NPC talk events (`Event_c.chk_map_event(mode == 1)`), verifies Apple's character ID (`CHARACTER_ID.FP_APP` via `Event_c.face_matter_chk`, which runs in both Classic and HD UI modes) with no other speaker involved, and guards by Toran Castle HQ location, recruited status (`(member_flag[60] & 0x08) != 0`), and idle event state so story cutscenes and Seika recruitment are never disrupted.
+- **Suikoden I Visual Custom Object Insertion & Per-Game JSON Split (`EnableS1CustomObjectInsertion`, off by default) ([S1CustomObjectInsertionPatch.cs](Patches/S1CustomObjectInsertionPatch.cs), [S2CustomObjectInsertionPatch.cs](Patches/S2CustomObjectInsertionPatch.cs), [ModConfiguration.cs](ModConfiguration.cs), [Plugin.cs](Plugin.cs), [custom_objects_guide.md](Documentation/custom_objects_guide.md))**: Added visual custom object insertion for **Suikoden I** under `[04 Game : Suikoden 1]` hooking `GSD1::MapBGManager` (`_LoadHD_d__81.MoveNext`, `SetAllLayerActivate`, `Clear`, `DestroyBGManager`) and registering auto-sorted sprites with `MapBGManager.spriteHD`. Separated per-game configs into `PKCore/Config/S1CustomObjectTexture.json` (Suikoden I) and `PKCore/Config/S2CustomObjectTexture.json` (Suikoden II, with backwards-compatible fallback to `CustomObjectTexture.json`).
+- **Custom Objects Day/Night Support & Guide ([S2CustomObjectInsertionPatch.cs](Patches/S2CustomObjectInsertionPatch.cs), [DiscoveredObject.cs](Patches/DiscoveredObject.cs), [custom_objects_guide.md](Documentation/custom_objects_guide.md))**: Added optional `NightTexture` (alternate texture swapped in when `MapBGManagerHD.IsNight` is `true`) and `TimeOfDay` (`"Day"`/`"Morning"`, `"Night"`, `"Any"`) fields to `S2CustomObjectTexture.json` / `CustomObjectTexture.json`, hooked `MapBGManagerHD.SetNight()` and `MapBGManagerHD.ClearNight()` for live scene transitions, and added a complete Custom Objects guide in `Documentation/custom_objects_guide.md`.
+
+---
+
 ## [2026.12.15]
 
 ### Added / Improved
