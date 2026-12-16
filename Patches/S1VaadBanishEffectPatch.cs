@@ -1,5 +1,4 @@
 extern alias GSD1;
-cked 
 
 using BepInEx;
 using HarmonyLib;
@@ -304,8 +303,50 @@ namespace PKCore.Patches
             return -1;
         }
 
-        private static bool IsSummonedMonster(GSD1::Village_c village, int mapHumanIdx)
+        private static readonly string[] MonsterAtlasPrefixes =
         {
+            "vaad_map_00_01_atlas",
+            "vaad_map_00_02_atlas",
+            "vaad_map_00_03_atlas",
+            "vaad_map_00_04_atlas",
+            "vaad_map_00_05_atlas",
+            "vaad_map_00_09_atlas",
+            "vaad_map_00_10_atlas"
+        };
+
+        private static bool HasMonsterAtlasTexture(OPDSprite opd)
+        {
+            if (opd == null)
+                return false;
+
+            try
+            {
+                var r = opd.GetComponentInChildren<Renderer>(true);
+                var tex = r?.sharedMaterial?.mainTexture;
+                string texName = tex?.name;
+                if (string.IsNullOrEmpty(texName))
+                    return false;
+
+                for (int i = 0; i < MonsterAtlasPrefixes.Length; i++)
+                {
+                    if (texName.IndexOf(MonsterAtlasPrefixes[i], StringComparison.OrdinalIgnoreCase) >= 0)
+                        return true;
+                }
+            }
+            catch { }
+
+            return false;
+        }
+
+        private static bool IsSummonedMonster(GSD1::Village_c village, int mapHumanIdx, OPDSprite opd)
+        {
+            if (HasMonsterAtlasTexture(opd))
+                return true;
+
+            var humans = village?.map_human;
+            if (humans == null || humans.Count < 30)
+                return false;
+
             int img = GetNpcEventImage(village, VAAD_MAP_MONSTERS, mapHumanIdx);
             return img >= MONSTER_CHARA_MIN && img <= MONSTER_CHARA_MAX;
         }
@@ -313,21 +354,21 @@ namespace PKCore.Patches
         private static void CacheMonsterSprites(GSD1::Village_c village)
         {
             var humans = village?.map_human;
-            if (humans == null)
+            if (humans == null || humans.Count < 30)
                 return;
 
             int added = 0;
             for (int id = 0; id < humans.Count; id++)
             {
-                if (_monsterSpritesById.ContainsKey(id))
-                    continue;
-
-                if (!IsSummonedMonster(village, id))
-                    continue;
-
                 var h = humans[id];
                 var opd = h?.anime_sprite?.opd_sprite;
                 if (opd == null)
+                    continue;
+
+                if (_monsterSpritesById.TryGetValue(id, out var existing) && existing != null && existing.Pointer == opd.Pointer)
+                    continue;
+
+                if (!IsSummonedMonster(village, id, opd))
                     continue;
 
                 _monsterSpritesById[id] = opd;
@@ -475,21 +516,20 @@ namespace PKCore.Patches
             {
                 runeObj = new GameObject($"PKCore_Rune_{expectedImageId}");
                 runeObj.layer = layer;
-                runeObj.transform.position = new Vector3(worldCenter.x, worldTopY + charHeight * 0.70f, worldCenter.z - 0.1f);
+                runeObj.transform.position = new Vector3(worldCenter.x, worldTopY + charHeight * 0.30f, worldCenter.z - 0.1f);
                 runeSr = runeObj.AddComponent<SpriteRenderer>();
                 runeSr.sprite = runeSprite;
                 if (addMat != null) runeSr.sharedMaterial = addMat;
                 if (sortingLayerId != 0) runeSr.sortingLayerID = sortingLayerId;
                 runeSr.sortingOrder = 5000;
                 runeSr.color = new Color(runeColor.r, runeColor.g, runeColor.b, 0f);
+                runeSr.enabled = false;
             }
 
-            try
-            {
-                opd.SetMaterial(OPDSprite.MaterialType.ColorAddEffect);
-            }
-            catch { }
+            auraSr.enabled = false;
 
+            // Do NOT touch opd's material/white/color on vaad map[1] — casters keep natural sprite colors
+            // with only their dedicated aura + rune, and no Allied soldier can ever glow.
             Plugin.Log?.LogInfo($"[S1VaadBanishEffect] Attached aura & rune to npc={npcIdx} (img={expectedImageId}, charHeight={charHeight:F2}, worldCenter={worldCenter}, topY={worldTopY:F2}, sortOrder={baseOrder})");
 
             vis = new CasterAuraVisual
@@ -503,10 +543,29 @@ namespace PKCore.Patches
                 Elapsed = 0f,
                 AuraColor = auraColor,
                 RuneColor = runeColor,
-                PrimedMaterial = true,
+                PrimedMaterial = false,
                 CharHeight = charHeight
             };
             return vis;
+        }
+
+        private static bool IsWorldPointInCamera(Vector3 worldPos)
+        {
+            try
+            {
+                Camera cam = Camera.main;
+                if (cam == null && Camera.allCamerasCount > 0)
+                    cam = Camera.allCameras[0];
+                if (cam == null)
+                    return true;
+
+                Vector3 vp = cam.WorldToViewportPoint(worldPos);
+                return vp.z > 0f && vp.x >= -0.02f && vp.x <= 1.02f && vp.y >= -0.02f && vp.y <= 1.02f;
+            }
+            catch
+            {
+                return true;
+            }
         }
 
         private static void UpdateCasterVisual(CasterAuraVisual vis, float dt, float phaseOffset, bool resonantBoost)
@@ -514,25 +573,31 @@ namespace PKCore.Patches
             if (vis == null || vis.CasterSprite == null)
                 return;
 
+            // Live world bounds from the actual rendered MeshRenderer — stays centered on Leknaat and follows Joshua as he walks
+            TryGetCasterWorldBounds(vis.CasterSprite, ref vis.CasterRenderer, out var worldCenter, out float worldTopY, out float charHeight);
+            vis.CharHeight = charHeight;
+
+            bool visible = vis.CasterSprite.drawCheck
+                && vis.CasterSprite.gameObject.activeInHierarchy
+                && (vis.CasterRenderer == null || (vis.CasterRenderer.enabled && vis.CasterRenderer.gameObject.activeInHierarchy))
+                && IsWorldPointInCamera(worldCenter);
+            if (!visible)
+            {
+                if (vis.AuraRenderer != null) vis.AuraRenderer.enabled = false;
+                if (vis.RuneRenderer != null) vis.RuneRenderer.enabled = false;
+                return;
+            }
+
+            if (vis.AuraRenderer != null) vis.AuraRenderer.enabled = true;
+            if (vis.RuneRenderer != null) vis.RuneRenderer.enabled = true;
+
             vis.Elapsed += dt;
             float fadeIn = Mathf.Clamp01(vis.Elapsed / 0.85f);
             float pulse = 0.5f + 0.5f * Mathf.Sin(vis.Elapsed * (resonantBoost ? 6.5f : 4.5f) + phaseOffset);
 
-            // Live world bounds from the actual rendered MeshRenderer — stays centered on Leknaat and follows Joshua as he walks
-            TryGetCasterWorldBounds(vis.CasterSprite, ref vis.CasterRenderer, out var worldCenter, out float worldTopY, out float charHeight);
-            vis.CharHeight = charHeight;
             int curSortOrder = vis.CasterRenderer != null && vis.CasterRenderer.sortingOrder != 0
                 ? vis.CasterRenderer.sortingOrder
                 : vis.CasterSprite.sortingOrder;
-
-            // Native OPDSprite glow on the character sprite itself
-            float white = fadeIn * (resonantBoost ? (0.28f + 0.32f * pulse) : (0.16f + 0.24f * pulse));
-            try
-            {
-                vis.CasterSprite.SetWhite(white);
-                vis.CasterSprite.SetColor(Color.Lerp(Color.white, vis.AuraColor, fadeIn * 0.40f));
-            }
-            catch { }
 
             // Translucent radial aura halo pulsing around the caster (128px @ 100 PPU = 1.28 units base)
             if (vis.AuraRenderer != null && vis.AuraObj != null)
@@ -544,7 +609,7 @@ namespace PKCore.Patches
                 vis.AuraRenderer.sortingOrder = curSortOrder - 1;
 
                 vis.AuraObj.transform.position = new Vector3(worldCenter.x, worldCenter.y, worldCenter.z + 0.05f);
-                float desiredDia = charHeight * ((resonantBoost ? 2.45f : 2.15f) + 0.25f * pulse);
+                float desiredDia = charHeight * ((resonantBoost ? 1.55f : 1.40f) + 0.15f * pulse);
                 float auraScale = desiredDia / 1.28f;
                 vis.AuraObj.transform.localScale = new Vector3(auraScale, auraScale, 1f);
             }
@@ -558,11 +623,11 @@ namespace PKCore.Patches
                 rc.a = runeFade * (resonantBoost ? (0.54f + 0.14f * pulse) : (0.48f + 0.14f * pulse));
                 vis.RuneRenderer.color = rc;
 
-                float floatBob = charHeight * 0.06f * Mathf.Sin(vis.Elapsed * 2.2f + phaseOffset);
-                vis.RuneObj.transform.position = new Vector3(worldCenter.x, worldTopY + charHeight * 0.70f + floatBob, worldCenter.z - 0.1f);
+                float floatBob = charHeight * 0.04f * Mathf.Sin(vis.Elapsed * 2.2f + phaseOffset);
+                vis.RuneObj.transform.position = new Vector3(worldCenter.x, worldTopY + charHeight * 0.30f + floatBob, worldCenter.z - 0.1f);
 
-                // 512px @ 100 PPU = 5.12 units base -> ~1.75x character height
-                float desiredSize = charHeight * Mathf.Lerp(1.15f, resonantBoost ? 1.85f : 1.65f, runeFade) * (1.0f + 0.04f * pulse);
+                // 512px @ 100 PPU = 5.12 units base -> ~0.65x..0.72x character height
+                float desiredSize = charHeight * Mathf.Lerp(0.45f, resonantBoost ? 0.72f : 0.65f, runeFade) * (1.0f + 0.03f * pulse);
                 float runeScale = desiredSize / 5.12f;
                 vis.RuneObj.transform.localScale = new Vector3(runeScale, runeScale, 1f);
                 vis.RuneObj.transform.localRotation = Quaternion.identity;
@@ -712,6 +777,11 @@ namespace PKCore.Patches
 
         private static void UpdateCastersMap(GSD1::Village_c village, byte f33, float dt)
         {
+            // Wait until map[1] (15 Allied NPCs) is actually loaded
+            var humans = village?.map_human;
+            if (humans == null || humans.Count == 0 || humans.Count >= 25)
+                return;
+
             // Stage 1: Leknaat invokes Gate Rune (33 & 1 set, !(33 & 2))
             // Stage 2: Joshua joins Leknaat & invokes Dragon Rune (33 & 4 set, !(33 & 8))
             bool leknaatCasting = ((f33 & 1) != 0 && (f33 & 2) == 0) || ((f33 & 4) != 0 && (f33 & 8) == 0);
@@ -756,6 +826,11 @@ namespace PKCore.Patches
 
         private static void UpdateMonstersMap(GSD1::Village_c village, byte f33, float dt)
         {
+            // Wait until map[0] (34 Imperial/Monster NPCs) is actually loaded — NEVER touch map[1]'s Allied soldiers
+            var humans = village?.map_human;
+            if (humans == null || humans.Count < 30)
+                return;
+
             int wave = 0;
             if ((f33 & 8) != 0 && (f33 & 16) == 0)
                 wave = 2; // Joshua + Leknaat wave
