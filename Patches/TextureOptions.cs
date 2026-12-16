@@ -76,40 +76,20 @@ public static class TextureOptions
         if (textureName == "sactx-0-256x256-Uncompressed-shu_field_01_atlas-959a6bf2" || 
             textureName == "shu_field_01_atlas")
         {
-             // Check if user wants the alt/pixel version
-             string tirVariant = Plugin.Config.TirRunTexture.Value?.Trim().ToLowerInvariant() ?? "default";
-             
-             if (tirVariant == "default")
+             if (!IsTirAlternativeRunEnabled())
                  return textureName;
 
-             if (tirVariant == "alt")
+             string suffix = Plugin.Config.IsSmoothSprites ? "_alt" : "_pixel";
+             string variantName = $"{textureName}{suffix}";
+             if (CustomTexturePatch.texturePathIndex.ContainsKey(variantName))
              {
-                 string altName = $"{textureName}_alt";
-                 if (CustomTexturePatch.texturePathIndex.ContainsKey(altName))
-                 {
-                     if (Plugin.Config.DetailedLogs.Value)
-                         Plugin.Log.LogInfo($"[TirRun] Using alt variant: {altName}");
-                     return altName;
-                 }
-                 else if (Plugin.Config.DetailedLogs.Value)
-                 {
-                     Plugin.Log.LogWarning($"[TirRun] Alt variant '{altName}' not found, using default");
-                 }
+                 if (Plugin.Config.DetailedLogs.Value)
+                     Plugin.Log.LogInfo($"[TirRun] Using {(Plugin.Config.IsSmoothSprites ? "Smooth" : "Pixel")} alternative run variant: {variantName}");
+                 return variantName;
              }
-
-             if (tirVariant == "pixel")
+             else if (Plugin.Config.DetailedLogs.Value)
              {
-                 string pixelName = $"{textureName}_pixel";
-                 if (CustomTexturePatch.texturePathIndex.ContainsKey(pixelName))
-                 {
-                     if (Plugin.Config.DetailedLogs.Value)
-                         Plugin.Log.LogInfo($"[TirRun] Using pixel variant: {pixelName}");
-                     return pixelName;
-                 }
-                 else if (Plugin.Config.DetailedLogs.Value)
-                 {
-                     Plugin.Log.LogWarning($"[TirRun] Pixel variant '{pixelName}' not found, using default");
-                 }
+                 Plugin.Log.LogWarning($"[TirRun] Alternative run variant '{variantName}' not found, using default");
              }
         }
 
@@ -142,5 +122,14 @@ public static class TextureOptions
         // Add more variant types here as needed
         
         return textureName; // Return original name if no variant
+    }
+
+    public static bool IsTirAlternativeRunEnabled()
+    {
+        string tirVariant = Plugin.Config?.TirRunTexture?.Value?.Trim().ToLowerInvariant();
+        return !string.IsNullOrEmpty(tirVariant) &&
+               tirVariant != "default" &&
+               tirVariant != "off" &&
+               tirVariant != "false";
     }
 }

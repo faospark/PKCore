@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using HarmonyLib;
 using UnityEngine;
 
@@ -9,16 +10,12 @@ namespace PKCore.Patches;
 /// </summary>
 public class S1WorldMapScaleUIPatch
 {
+    private static readonly Dictionary<int, (Vector3 Scale, Vector3 Position)> _originalTransforms = new();
+
     public static void Initialize()
     {
-        // Check if feature is enabled
-        if (!Plugin.Config.S1ScaledDownWorldMap.Value)
-        {
-            return;
-        }
-        
         if (Plugin.Config.DetailedLogs.Value)
-            Plugin.Log.LogInfo("[S1WorldMapScaleUI] Initialized - will scale world map UI on next open");
+            Plugin.Log.LogInfo($"[S1WorldMapScaleUI] Initialized (S1ScaledDownWorldMap={Plugin.Config.S1ScaledDownWorldMap.Value})");
     }
 
     /// <summary>
@@ -29,36 +26,71 @@ public class S1WorldMapScaleUIPatch
     [HarmonyPostfix]
     public static void GameObject_SetActive_Postfix(GameObject __instance)
     {
-        if (!Plugin.Config.S1ScaledDownWorldMap.Value)
+        if (__instance == null || __instance.name != "smap")
             return;
 
-        // Only process world map related objects
-        if (__instance.name != "smap" && __instance.name != "S1_Map")
-            return;
+        ApplyOrRestoreTransform(__instance);
+    }
 
-        if (__instance.name == "smap")
+    /// <summary>
+    /// Applies or restores the smap transform live when toggled in Settings.
+    /// </summary>
+    public static void ApplyLive()
+    {
+        try
         {
-            ApplyWorldMapTransform(__instance);
+            var transforms = Object.FindObjectsOfType<Transform>(true);
+            if (transforms == null) return;
+
+            for (int i = 0; i < transforms.Length; i++)
+            {
+                var t = transforms[i];
+                if (t != null && t.gameObject != null && t.gameObject.name == "smap")
+                {
+                    ApplyOrRestoreTransform(t.gameObject);
+                }
+            }
+        }
+        catch (System.Exception ex)
+        {
+            Plugin.Log.LogWarning($"[S1WorldMapScaleUI] Error during live refresh: {ex.Message}");
         }
     }
 
     /// <summary>
-    /// Apply scale and position transformation to the world map UI element
+    /// Apply scale and position transformation to the world map UI element, or restore original if disabled.
     /// </summary>
-    private static void ApplyWorldMapTransform(GameObject smapObject)
+    private static void ApplyOrRestoreTransform(GameObject smapObject)
     {
         try
         {
-            // Get the transform
             Transform smapTransform = smapObject.transform;
-            
-            // Apply scale: 0.8 0.8 1
-            smapTransform.localScale = new Vector3(0.8f, 0.8f, 1f);
-            
-            // Apply position: 652.0001 -355.3 0
-            smapTransform.localPosition = new Vector3(652.0001f, -355.3f, 0f);
-            
-            Plugin.Log.LogInfo($"[S1WorldMapScaleUI] Applied transform to smap - scale: (0.8, 0.8, 1), position: (652.0001, -355.3, 0)");
+            int id = smapObject.GetInstanceID();
+
+            if (Plugin.Config.S1ScaledDownWorldMap.Value)
+            {
+                if (!_originalTransforms.ContainsKey(id))
+                {
+                    _originalTransforms[id] = (smapTransform.localScale, smapTransform.localPosition);
+                }
+
+                // Apply scale: 0.8 0.8 1
+                smapTransform.localScale = new Vector3(0.8f, 0.8f, 1f);
+
+                // Apply position: 652.0001 -355.3 0
+                smapTransform.localPosition = new Vector3(652.0001f, -355.3f, 0f);
+
+                if (Plugin.Config.DetailedLogs.Value)
+                    Plugin.Log.LogInfo($"[S1WorldMapScaleUI] Applied transform to smap - scale: (0.8, 0.8, 1), position: (652.0001, -355.3, 0)");
+            }
+            else if (_originalTransforms.TryGetValue(id, out var orig))
+            {
+                smapTransform.localScale = orig.Scale;
+                smapTransform.localPosition = orig.Position;
+
+                if (Plugin.Config.DetailedLogs.Value)
+                    Plugin.Log.LogInfo($"[S1WorldMapScaleUI] Restored original transform on smap");
+            }
         }
         catch (System.Exception ex)
         {

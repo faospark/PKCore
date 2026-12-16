@@ -93,6 +93,7 @@ public sealed class ModConfiguration
     public ConfigEntry<bool> EnableHaiYoAllSeasonings { get; private set; }
     public ConfigEntry<bool> EnableS1CustomObjectInsertion { get; private set; }
     public ConfigEntry<bool> EnableS1ApplePartySwitch { get; private set; }
+    public ConfigEntry<bool> EnableS1ExtraEventViewer { get; private set; }
     public ConfigEntry<bool> EnableS2CustomObjectInsertion { get; private set; }
     public ConfigEntry<bool> EnableS1NewGamePlus { get; private set; }
     public ConfigEntry<int> S1NewGamePlusSourceSlot { get; private set; }
@@ -363,7 +364,7 @@ public sealed class ModConfiguration
             "04 Game : Suikoden 1",
             "TirRunTexture",
             "default",
-            "Texture variant for Tir running animation. Options: default, alt, pixel. 'alt' is for Smooth Sprite variant and looks for '..._alt.png'. 'pixel' is for Pixel Sprite variant and looks for '..._pixel.png'. Now supports with Project Kyaro Sprites off"
+            "Texture variant for Tir running animation (also toggleable live in Suikoden 1 Settings). Options: default (vanilla run), alt (alternative run — automatically uses '_alt' in Smooth sprite mode and '_pixel' in Pixel sprite mode)."
         );
 
         EnableS1NewGamePlus = _config.Bind(
@@ -392,6 +393,13 @@ public sealed class ModConfiguration
             "EnableS1ApplePartySwitch",
             true,
             "Allows Apple in Toran Castle HQ to open the native party-switching menu after her dialogue finishes (in addition to Mathiu and Sanchez)."
+        );
+
+        EnableS1ExtraEventViewer = _config.Bind(
+            "04 Game : Suikoden 1",
+            "EnableS1ExtraEventViewer",
+            true,
+            "Adds 4 additional Suikoden 1 story scenes to the Gallery Event Viewer at slots #4-#7 (Gremio's Sacrifice, Teo Post-Duel, Futch's Floating Garden, Joshua & Leknaat Pre-Finale)."
         );
 
         // Game Specific

@@ -61,6 +61,8 @@
     <Compile Remove="study\**" />
     <EmbeddedResource Remove="study\**" />
     <None Remove="study\**" />
+    <None Include="EventViewer\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="EventViewer\*.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

@@ -88,6 +88,7 @@ public class Plugin : BasePlugin
         Patches.S2CookOffScorePatch.Update();
         Patches.LiveMiniMapPatch.Update();
         Patches.StatsMenuUnitePatch.Update();
+        Patches.CustomTexturePatch.UpdateSpriteModeTransition();
         AssetLoader.Update();
     }
 
@@ -275,6 +276,17 @@ public class Plugin : BasePlugin
             Log.LogInfo("Patching S1CustomObjectInsertionPatch...");
             S1CustomObjectInsertionPatch.Initialize(Config.EnableS1CustomObjectInsertion.Value, harmony);
         }
+
+        // Suikoden 1 Extra Event Viewer Scenes
+        if (Config.EnableS1ExtraEventViewer.Value)
+        {
+            Log.LogInfo("Patching S1EventViewerPatch...");
+            harmony.PatchAll(typeof(S1EventViewerPatch));
+        }
+
+        // Suikoden 1 Pre-Finale Monster Banish Glow/Dissolve Effect (vaad)
+        Log.LogInfo("Patching S1VaadBanishEffectPatch...");
+        harmony.PatchAll(typeof(S1VaadBanishEffectPatch));
 
         // Suikoden 2 Custom Object Insertion
         if (Config.EnableS2CustomObjectInsertion.Value)

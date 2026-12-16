@@ -28,6 +28,90 @@ public static class BattleCameraZoomPatch
     public const float S2VanillaFovSize = 15.0f;
     public const float S2VanillaOrthoSize = 1.2f;
 
+    public const int MinZoomPercent = 100;
+    public const int MaxZoomPercent = 125;
+    public const int ZoomPercentStep = 5;
+    public static int ZoomOptionCount => ((MaxZoomPercent - MinZoomPercent) / ZoomPercentStep) + 1;
+
+    public static int GetCurrentZoomIndex()
+    {
+        if (Plugin.Config == null || !Plugin.Config.EnableBattleCameraZoom.Value)
+            return 0;
+
+        float percent = GameDetection.IsGSD1()
+            ? Plugin.Config.S1BattleCameraFovPercent.Value
+            : Plugin.Config.S2BattleCameraFovPercent.Value;
+
+        int clamped = Mathf.Clamp(Mathf.RoundToInt(percent), MinZoomPercent, MaxZoomPercent);
+        int idx = Mathf.RoundToInt((clamped - MinZoomPercent) / (float)ZoomPercentStep);
+        return Mathf.Clamp(idx, 0, ZoomOptionCount - 1);
+    }
+
+    public static string GetZoomDisplayName(int idx)
+    {
+        int clampedIdx = Mathf.Clamp(idx, 0, ZoomOptionCount - 1);
+        int percent = MinZoomPercent + (clampedIdx * ZoomPercentStep);
+        return $"{percent}%";
+    }
+
+    public static void ApplyZoomByIndex(int idx)
+    {
+        if (Plugin.Config == null)
+            return;
+
+        int clampedIdx = Mathf.Clamp(idx, 0, ZoomOptionCount - 1);
+        int percent = MinZoomPercent + (clampedIdx * ZoomPercentStep);
+        bool enabled = percent > MinZoomPercent;
+
+        Plugin.Config.EnableBattleCameraZoom.Value = enabled;
+
+        if (GameDetection.IsGSD1())
+        {
+            Plugin.Config.S1BattleCameraFovPercent.Value = percent;
+        }
+        else if (GameDetection.IsGSD2())
+        {
+            Plugin.Config.S2BattleCameraFovPercent.Value = percent;
+        }
+        else
+        {
+            Plugin.Config.S1BattleCameraFovPercent.Value = percent;
+            Plugin.Config.S2BattleCameraFovPercent.Value = percent;
+        }
+
+        try
+        {
+            Plugin.Config.EnableBattleCameraZoom.ConfigFile.Save();
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogWarning($"[BattleCameraZoom] Failed to save config: {ex.Message}");
+        }
+
+        if (GameDetection.IsGSD1() && IsInBattleS1())
+        {
+            if (enabled)
+                ApplyS1CameraZoom(updateTransformImmediately: true, logChange: true);
+            else
+                RestoreS1VanillaCameraDefaults();
+        }
+        else if (GameDetection.IsGSD2() && IsInBattleS2())
+        {
+            if (enabled)
+            {
+                float mult = GetS2ZoomMultiplier();
+                GSD2::Field.DEFAULT_CAMERA_FOV_SIZE = S2VanillaFovSize * mult;
+                GSD2::Field.DEFAULT_CAMERA_ORTHO_SIZE = S2VanillaOrthoSize * mult;
+            }
+            else
+            {
+                RestoreS2VanillaCameraDefaults();
+            }
+        }
+
+        Plugin.Log.LogInfo($"[BattleCameraZoom] Switched to: {percent}%");
+    }
+
     public static void Initialize(Harmony harmony)
     {
         try

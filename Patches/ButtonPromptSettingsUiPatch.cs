@@ -17,6 +17,7 @@ public class ButtonPromptSettingsUiPatch
     private const int ControllerTypeIndex = (int)UIConfigWindow.ConfigItemType.ControllerType; // 7
     private const int ResolutionIndex = (int)UIConfigWindow.ConfigItemType.Resolution;         // 10
     private const int MaxVanillaItemIndex = (int)UIConfigWindow.ConfigItemType.MAX;            // 14 (Default button)
+    private static readonly Color HeaderTextColor = new(1f, 0.86f, 0.42f, 1f);
 
     private sealed class CustomRowDefinition
     {
@@ -26,6 +27,8 @@ public class ButtonPromptSettingsUiPatch
         public string DescriptionKey;
         public string DescriptionFallback;
         public int AnchorAfterItemType = ControllerTypeIndex;
+        public bool IsHeader;
+        public Func<bool> IsVisible;
         public Func<int> GetCurrentIndex;
         public Func<int> GetOptionCount;
         public Func<int, string> GetDisplayName;
@@ -47,6 +50,28 @@ public class ButtonPromptSettingsUiPatch
 
     private static readonly CustomRowDefinition[] RowDefinitions =
     {
+        // --- Controls (anchored right after vanilla Controls) ---
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_ButtonPromptsItem",
+            TitleKey = "ButtonPrompts",
+            TitleFallback = "Button Prompts",
+            DescriptionKey = "ButtonPrompts.Description",
+            DescriptionFallback = "Changes the controller button prompt icons shown in-game.",
+            GetCurrentIndex = GlobalControllerPromptPatch.GetCurrentPresetIndex,
+            GetOptionCount = () => GlobalControllerPromptPatch.PresetCount,
+            GetDisplayName = GlobalControllerPromptPatch.GetPresetDisplayName,
+            ApplyByIndex = GlobalControllerPromptPatch.ApplyPresetByIndex
+        },
+
+        // --- Visuals & Sprites ---
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_Header_Visuals",
+            TitleKey = "Header.Visuals",
+            TitleFallback = "Visuals & Sprites",
+            IsHeader = true
+        },
         new CustomRowDefinition
         {
             ObjectName = "PKCore_SpriteModeItem",
@@ -67,15 +92,30 @@ public class ButtonPromptSettingsUiPatch
         },
         new CustomRowDefinition
         {
-            ObjectName = "PKCore_ButtonPromptsItem",
-            TitleKey = "ButtonPrompts",
-            TitleFallback = "Button Prompts",
-            DescriptionKey = "ButtonPrompts.Description",
-            DescriptionFallback = "Changes the controller button prompt icons shown in-game.",
-            GetCurrentIndex = GlobalControllerPromptPatch.GetCurrentPresetIndex,
-            GetOptionCount = () => GlobalControllerPromptPatch.PresetCount,
-            GetDisplayName = GlobalControllerPromptPatch.GetPresetDisplayName,
-            ApplyByIndex = GlobalControllerPromptPatch.ApplyPresetByIndex
+            ObjectName = "PKCore_ColorGradingLutItem",
+            TitleKey = "ColorGradingLut",
+            TitleFallback = "Color Grading (LUT)",
+            DescriptionKey = "ColorGradingLut.Description",
+            DescriptionFallback = "Toggles color grading (LUT), which mainly affects world map grass and structures in both games.",
+            GetCurrentIndex = () => Plugin.Config.DisableLUT.Value ? 0 : 1,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool lutEnabled = idx == 1;
+                Plugin.Config.DisableLUT.Value = !lutEnabled;
+                try
+                {
+                    Plugin.Config.DisableLUT.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[ColorGradingLut] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[ColorGradingLut] Switched to: {(lutEnabled ? "On" : "Off")}");
+            }
         },
         new CustomRowDefinition
         {
@@ -89,33 +129,14 @@ public class ButtonPromptSettingsUiPatch
             GetDisplayName = CustomTexturePatch.GetSavePointColorDisplayName,
             ApplyByIndex = CustomTexturePatch.ApplySavePointColorByIndex
         },
+
+        // --- World Map ---
         new CustomRowDefinition
         {
-            ObjectName = "PKCore_ClassicWindowSetItem",
-            TitleKey = "ClassicWindowSet",
-            TitleFallback = "Classic Window Set",
-            DescriptionKey = "ClassicWindowSet.Description",
-            DescriptionFallback = "Replaces the modern default window with the classic one.",
-            GetCurrentIndex = () => Plugin.Config.ClassicDefaultWindow.Value ? 1 : 0,
-            GetOptionCount = () => 2,
-            GetDisplayName = idx => idx == 1
-                ? SettingsUiLocalization.Get("On", "On")
-                : SettingsUiLocalization.Get("Off", "Off"),
-            ApplyByIndex = idx =>
-            {
-                bool enabled = idx == 1;
-                Plugin.Config.ClassicDefaultWindow.Value = enabled;
-                ClassicDefaultWindowPatch.RefreshLiveWindows();
-                try
-                {
-                    Plugin.Config.ClassicDefaultWindow.ConfigFile.Save();
-                }
-                catch (Exception ex)
-                {
-                    Plugin.Log.LogWarning($"[ClassicWindowSet] Failed to save config: {ex.Message}");
-                }
-                Plugin.Log.LogInfo($"[ClassicWindowSet] Switched to: {(enabled ? "On" : "Off")}");
-            }
+            ObjectName = "PKCore_Header_WorldMap",
+            TitleKey = "Header.WorldMap",
+            TitleFallback = "World Map",
+            IsHeader = true
         },
         new CustomRowDefinition
         {
@@ -175,60 +196,6 @@ public class ButtonPromptSettingsUiPatch
         },
         new CustomRowDefinition
         {
-            ObjectName = "PKCore_ColoredIntroAndFlashbacksItem",
-            TitleKey = "ColoredIntroAndFlashbacks",
-            TitleFallback = "Colored Intro & Flashbacks",
-            DescriptionKey = "ColoredIntroAndFlashbacks.Description",
-            DescriptionFallback = "Restores full color to sepia and monotone intro and flashback scenes.",
-            GetCurrentIndex = () => Plugin.Config.ColoredIntroAndFlashbacks.Value ? 1 : 0,
-            GetOptionCount = () => 2,
-            GetDisplayName = idx => idx == 1
-                ? SettingsUiLocalization.Get("On", "On")
-                : SettingsUiLocalization.Get("Off", "Off"),
-            ApplyByIndex = idx =>
-            {
-                bool enabled = idx == 1;
-                Plugin.Config.ColoredIntroAndFlashbacks.Value = enabled;
-                try
-                {
-                    Plugin.Config.ColoredIntroAndFlashbacks.ConfigFile.Save();
-                }
-                catch (Exception ex)
-                {
-                    Plugin.Log.LogWarning($"[ColoredIntroAndFlashbacks] Failed to save config: {ex.Message}");
-                }
-                Plugin.Log.LogInfo($"[ColoredIntroAndFlashbacks] Switched to: {(enabled ? "On" : "Off")}");
-            }
-        },
-        new CustomRowDefinition
-        {
-            ObjectName = "PKCore_ColorGradingLutItem",
-            TitleKey = "ColorGradingLut",
-            TitleFallback = "Color Grading (LUT)",
-            DescriptionKey = "ColorGradingLut.Description",
-            DescriptionFallback = "Toggles color grading (LUT), which mainly affects world map grass and structures in both games.",
-            GetCurrentIndex = () => Plugin.Config.DisableLUT.Value ? 0 : 1,
-            GetOptionCount = () => 2,
-            GetDisplayName = idx => idx == 1
-                ? SettingsUiLocalization.Get("On", "On")
-                : SettingsUiLocalization.Get("Off", "Off"),
-            ApplyByIndex = idx =>
-            {
-                bool lutEnabled = idx == 1;
-                Plugin.Config.DisableLUT.Value = !lutEnabled;
-                try
-                {
-                    Plugin.Config.DisableLUT.ConfigFile.Save();
-                }
-                catch (Exception ex)
-                {
-                    Plugin.Log.LogWarning($"[ColorGradingLut] Failed to save config: {ex.Message}");
-                }
-                Plugin.Log.LogInfo($"[ColorGradingLut] Switched to: {(lutEnabled ? "On" : "Off")}");
-            }
-        },
-        new CustomRowDefinition
-        {
             ObjectName = "PKCore_LiveMiniMapItem",
             TitleKey = "LiveMinimap",
             TitleFallback = "Live Minimap",
@@ -254,27 +221,23 @@ public class ButtonPromptSettingsUiPatch
                 Plugin.Log.LogInfo($"[LiveMiniMap] Switched to: {(enabled ? "On" : "Off")}");
             }
         },
+
+        // --- UI & Menus ---
         new CustomRowDefinition
         {
-            ObjectName = "PKCore_ResolutionScaleItem",
-            TitleKey = "ResolutionScale",
-            TitleFallback = "Resolution Scale",
-            DescriptionKey = "ResolutionScale.Description",
-            DescriptionFallback = "Adjusts world render resolution scale (50% to 200% in 5% steps) while keeping UI at native resolution.",
-            AnchorAfterItemType = ResolutionIndex,
-            GetCurrentIndex = ResolutionPatch.GetCurrentScaleIndex,
-            GetOptionCount = () => ResolutionPatch.ScaleOptionCount,
-            GetDisplayName = ResolutionPatch.GetScaleDisplayName,
-            ApplyByIndex = ResolutionPatch.ApplyScaleByIndex
+            ObjectName = "PKCore_Header_UiMenus",
+            TitleKey = "Header.UiMenus",
+            TitleFallback = "UI & Menus",
+            IsHeader = true
         },
         new CustomRowDefinition
         {
-            ObjectName = "PKCore_StatsUniteBoxItem",
-            TitleKey = "StatsUniteBox",
-            TitleFallback = "Stats Unite Box",
-            DescriptionKey = "StatsUniteBox.Description",
-            DescriptionFallback = "Shows or hides the Unite attacks info box on the Stats menu.",
-            GetCurrentIndex = () => Plugin.Config.ShowStatsMenuUniteInfo.Value ? 1 : 0,
+            ObjectName = "PKCore_ClassicWindowSetItem",
+            TitleKey = "ClassicWindowSet",
+            TitleFallback = "Classic Window Set",
+            DescriptionKey = "ClassicWindowSet.Description",
+            DescriptionFallback = "Replaces the modern default window with the classic one.",
+            GetCurrentIndex = () => Plugin.Config.ClassicDefaultWindow.Value ? 1 : 0,
             GetOptionCount = () => 2,
             GetDisplayName = idx => idx == 1
                 ? SettingsUiLocalization.Get("On", "On")
@@ -282,112 +245,17 @@ public class ButtonPromptSettingsUiPatch
             ApplyByIndex = idx =>
             {
                 bool enabled = idx == 1;
-                Plugin.Config.ShowStatsMenuUniteInfo.Value = enabled;
+                Plugin.Config.ClassicDefaultWindow.Value = enabled;
+                ClassicDefaultWindowPatch.RefreshLiveWindows();
                 try
                 {
-                    Plugin.Config.ShowStatsMenuUniteInfo.ConfigFile.Save();
+                    Plugin.Config.ClassicDefaultWindow.ConfigFile.Save();
                 }
                 catch (Exception ex)
                 {
-                    Plugin.Log.LogWarning($"[StatsUniteBox] Failed to save config: {ex.Message}");
+                    Plugin.Log.LogWarning($"[ClassicWindowSet] Failed to save config: {ex.Message}");
                 }
-                Plugin.Log.LogInfo($"[StatsUniteBox] Switched to: {(enabled ? "On" : "Off")}");
-            }
-        },
-        new CustomRowDefinition
-        {
-            ObjectName = "PKCore_DialogBoxSizeItem",
-            TitleKey = "DialogBoxSize",
-            TitleFallback = "Dialog Box Size",
-            DescriptionKey = "DialogBoxSize.Description",
-            DescriptionFallback = "Switches between Normal (100%) and Compact (80%) dialog box size.",
-            GetCurrentIndex = () => Plugin.Config.ScaleDownDialogBox.Value ? 1 : 0,
-            GetOptionCount = () => 2,
-            GetDisplayName = idx => idx == 1
-                ? SettingsUiLocalization.Get("DialogBoxSize.Compact", "Compact")
-                : SettingsUiLocalization.Get("DialogBoxSize.Normal", "Normal"),
-            ApplyByIndex = idx =>
-            {
-                bool compact = idx == 1;
-                Plugin.Config.ScaleDownDialogBox.Value = compact;
-                try
-                {
-                    Plugin.Config.ScaleDownDialogBox.ConfigFile.Save();
-                }
-                catch (Exception ex)
-                {
-                    Plugin.Log.LogWarning($"[DialogBoxSize] Failed to save config: {ex.Message}");
-                }
-                DialogBoxScalePatch.ApplyLive();
-                Plugin.Log.LogInfo($"[DialogBoxSize] Switched to: {(compact ? "Compact" : "Normal")}");
-            }
-        },
-        new CustomRowDefinition
-        {
-            ObjectName = "PKCore_BattleUITipsItem",
-            TitleKey = "BattleUITips",
-            TitleFallback = "Battle UI Tips",
-            DescriptionKey = "BattleUITips.Description",
-            DescriptionFallback = "Shows or hides the control button tips bar during battles.",
-            GetCurrentIndex = () => Plugin.Config.DisableUITips.Value ? 0 : 1,
-            GetOptionCount = () => 2,
-            GetDisplayName = idx => idx == 1
-                ? SettingsUiLocalization.Get("On", "On")
-                : SettingsUiLocalization.Get("Off", "Off"),
-            ApplyByIndex = idx =>
-            {
-                bool tipsEnabled = idx == 1;
-                Plugin.Config.DisableUITips.Value = !tipsEnabled;
-                try
-                {
-                    Plugin.Config.DisableUITips.ConfigFile.Save();
-                }
-                catch (Exception ex)
-                {
-                    Plugin.Log.LogWarning($"[BattleUITips] Failed to save config: {ex.Message}");
-                }
-                Plugin.Log.LogInfo($"[BattleUITips] Switched to: {(tipsEnabled ? "On" : "Off")}");
-            }
-        },
-        new CustomRowDefinition
-        {
-            ObjectName = "PKCore_BattleCameraZoomItem",
-            TitleKey = "BattleCameraZoom",
-            TitleFallback = "Battle Camera Zoom",
-            DescriptionKey = "BattleCameraZoom.Description",
-            DescriptionFallback = "Zooms out the battle camera for a wider view of the battlefield in both games.",
-            GetCurrentIndex = () => Plugin.Config.EnableBattleCameraZoom.Value ? 1 : 0,
-            GetOptionCount = () => 2,
-            GetDisplayName = idx => idx == 1
-                ? SettingsUiLocalization.Get("On", "On")
-                : SettingsUiLocalization.Get("Off", "Off"),
-            ApplyByIndex = idx =>
-            {
-                bool enabled = idx == 1;
-                Plugin.Config.EnableBattleCameraZoom.Value = enabled;
-                try
-                {
-                    Plugin.Config.EnableBattleCameraZoom.ConfigFile.Save();
-                }
-                catch (Exception ex)
-                {
-                    Plugin.Log.LogWarning($"[BattleCameraZoom] Failed to save config: {ex.Message}");
-                }
-
-                if (GameDetection.IsGSD1() && BattleCameraZoomPatch.IsInBattleS1())
-                {
-                    if (enabled)
-                        BattleCameraZoomPatch.ApplyS1CameraZoom(updateTransformImmediately: true, logChange: true);
-                    else
-                        BattleCameraZoomPatch.RestoreS1VanillaCameraDefaults();
-                }
-                else if (GameDetection.IsGSD2() && BattleCameraZoomPatch.IsInBattleS2())
-                {
-                    if (!enabled)
-                        BattleCameraZoomPatch.RestoreS2VanillaCameraDefaults();
-                }
-
-                Plugin.Log.LogInfo($"[BattleCameraZoom] Switched to: {(enabled ? "On" : "Off")}");
+                Plugin.Log.LogInfo($"[ClassicWindowSet] Switched to: {(enabled ? "On" : "Off")}");
             }
         },
         new CustomRowDefinition
@@ -421,6 +289,82 @@ public class ButtonPromptSettingsUiPatch
         },
         new CustomRowDefinition
         {
+            ObjectName = "PKCore_DialogBoxSizeItem",
+            TitleKey = "DialogBoxSize",
+            TitleFallback = "Dialog Box Size",
+            DescriptionKey = "DialogBoxSize.Description",
+            DescriptionFallback = "Switches between Normal (100%) and Compact (80%) dialog box size.",
+            GetCurrentIndex = () => Plugin.Config.ScaleDownDialogBox.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("DialogBoxSize.Compact", "Compact")
+                : SettingsUiLocalization.Get("DialogBoxSize.Normal", "Normal"),
+            ApplyByIndex = idx =>
+            {
+                bool compact = idx == 1;
+                Plugin.Config.ScaleDownDialogBox.Value = compact;
+                try
+                {
+                    Plugin.Config.ScaleDownDialogBox.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[DialogBoxSize] Failed to save config: {ex.Message}");
+                }
+                DialogBoxScalePatch.ApplyLive();
+                Plugin.Log.LogInfo($"[DialogBoxSize] Switched to: {(compact ? "Compact" : "Normal")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_StatsUniteBoxItem",
+            TitleKey = "StatsUniteBox",
+            TitleFallback = "Stats Unite Box",
+            DescriptionKey = "StatsUniteBox.Description",
+            DescriptionFallback = "Shows or hides the Unite attacks info box on the Stats menu.",
+            GetCurrentIndex = () => Plugin.Config.ShowStatsMenuUniteInfo.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.ShowStatsMenuUniteInfo.Value = enabled;
+                try
+                {
+                    Plugin.Config.ShowStatsMenuUniteInfo.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[StatsUniteBox] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[StatsUniteBox] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
+
+        // --- Battle ---
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_Header_Battle",
+            TitleKey = "Header.Battle",
+            TitleFallback = "Battle",
+            IsHeader = true
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_BattleCameraZoomItem",
+            TitleKey = "BattleCameraZoom",
+            TitleFallback = "Battle Camera Zoom",
+            DescriptionKey = "BattleCameraZoom.Description",
+            DescriptionFallback = "Adjusts battle camera zoom-out (100% to 125% in 5% steps) for a wider view of the battlefield in both games.",
+            GetCurrentIndex = BattleCameraZoomPatch.GetCurrentZoomIndex,
+            GetOptionCount = () => BattleCameraZoomPatch.ZoomOptionCount,
+            GetDisplayName = BattleCameraZoomPatch.GetZoomDisplayName,
+            ApplyByIndex = BattleCameraZoomPatch.ApplyZoomByIndex
+        },
+        new CustomRowDefinition
+        {
             ObjectName = "PKCore_BattlePositionItem",
             TitleKey = "BattlePosition",
             TitleFallback = "Battle Position",
@@ -430,6 +374,168 @@ public class ButtonPromptSettingsUiPatch
             GetOptionCount = () => BattlePositionPatch.PresetCount,
             GetDisplayName = BattlePositionPatch.GetPresetDisplayName,
             ApplyByIndex = BattlePositionPatch.ApplyPresetByIndex
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_BattleUITipsItem",
+            TitleKey = "BattleUITips",
+            TitleFallback = "Battle UI Tips",
+            DescriptionKey = "BattleUITips.Description",
+            DescriptionFallback = "Shows or hides the control button tips bar during battles.",
+            GetCurrentIndex = () => Plugin.Config.DisableUITips.Value ? 0 : 1,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool tipsEnabled = idx == 1;
+                Plugin.Config.DisableUITips.Value = !tipsEnabled;
+                try
+                {
+                    Plugin.Config.DisableUITips.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[BattleUITips] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[BattleUITips] Switched to: {(tipsEnabled ? "On" : "Off")}");
+            }
+        },
+
+        // --- Game-Exclusive: Suikoden I ---
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_Header_Suikoden1",
+            TitleKey = "Header.Suikoden1",
+            TitleFallback = "Suikoden I",
+            IsHeader = true,
+            IsVisible = () => GameDetection.IsGSD1()
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_S1AlternativeRunItem",
+            TitleKey = "AlternativeRun",
+            TitleFallback = "Alternative Run",
+            DescriptionKey = "AlternativeRun.Description",
+            DescriptionFallback = "Uses Tir's alternative running animation (works with both Smooth and Pixel sprites).",
+            IsVisible = () => GameDetection.IsGSD1(),
+            GetCurrentIndex = () => TextureOptions.IsTirAlternativeRunEnabled() ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx => CustomTexturePatch.ApplyTirAlternativeRunLive(idx == 1)
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_S1ScaledDownWorldMapItem",
+            TitleKey = "S1ScaledDownWorldMap",
+            TitleFallback = "Scaled-Down World Map",
+            DescriptionKey = "S1ScaledDownWorldMap.Description",
+            DescriptionFallback = "Scales down the Suikoden I world map UI to 80% for better visibility.",
+            IsVisible = () => GameDetection.IsGSD1(),
+            GetCurrentIndex = () => Plugin.Config.S1ScaledDownWorldMap.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.S1ScaledDownWorldMap.Value = enabled;
+                try
+                {
+                    Plugin.Config.S1ScaledDownWorldMap.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[S1ScaledDownWorldMap] Failed to save config: {ex.Message}");
+                }
+                S1WorldMapScaleUIPatch.ApplyLive();
+                Plugin.Log.LogInfo($"[S1ScaledDownWorldMap] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
+
+        // --- Game-Exclusive: Suikoden II ---
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_Header_Suikoden2",
+            TitleKey = "Header.Suikoden2",
+            TitleFallback = "Suikoden II",
+            IsHeader = true,
+            IsVisible = () => GameDetection.IsGSD2()
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_ColoredIntroAndFlashbacksItem",
+            TitleKey = "ColoredIntroAndFlashbacks",
+            TitleFallback = "Colored Intro & Flashbacks",
+            DescriptionKey = "ColoredIntroAndFlashbacks.Description",
+            DescriptionFallback = "Restores full color to sepia and monotone intro and flashback scenes.",
+            IsVisible = () => GameDetection.IsGSD2(),
+            GetCurrentIndex = () => Plugin.Config.ColoredIntroAndFlashbacks.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.ColoredIntroAndFlashbacks.Value = enabled;
+                try
+                {
+                    Plugin.Config.ColoredIntroAndFlashbacks.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[ColoredIntroAndFlashbacks] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[ColoredIntroAndFlashbacks] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_S2CookOffHelperItem",
+            TitleKey = "CookOffHelper",
+            TitleFallback = "Cooking Helper",
+            DescriptionKey = "CookOffHelper.Description",
+            DescriptionFallback = "Displays real-time scoring predictions and optimal menu recommendations during cook-off battles.",
+            IsVisible = () => GameDetection.IsGSD2(),
+            GetCurrentIndex = () => Plugin.Config.ShowCookOffScoreHelper.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.ShowCookOffScoreHelper.Value = enabled;
+                try
+                {
+                    Plugin.Config.ShowCookOffScoreHelper.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[CookOffHelper] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[CookOffHelper] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
+
+        // --- Display (anchored right after vanilla Resolution) ---
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_ResolutionScaleItem",
+            TitleKey = "ResolutionScale",
+            TitleFallback = "Resolution Scale",
+            DescriptionKey = "ResolutionScale.Description",
+            DescriptionFallback = "Adjusts world render resolution scale (50% to 200% in 5% steps) while keeping UI at native resolution.",
+            AnchorAfterItemType = ResolutionIndex,
+            GetCurrentIndex = ResolutionPatch.GetCurrentScaleIndex,
+            GetOptionCount = () => ResolutionPatch.ScaleOptionCount,
+            GetDisplayName = ResolutionPatch.GetScaleDisplayName,
+            ApplyByIndex = ResolutionPatch.ApplyScaleByIndex
         }
     };
 
@@ -581,9 +687,27 @@ public class ButtonPromptSettingsUiPatch
             if (row.RowObject == null || row.Item == null)
                 continue;
 
-            bool shouldShow = IsAnchorVisible(window, row.Definition.AnchorAfterItemType);
+            bool shouldShow = IsAnchorVisible(window, row.Definition.AnchorAfterItemType) &&
+                              (row.Definition.IsVisible == null || row.Definition.IsVisible());
             if (row.RowObject.activeSelf != shouldShow)
                 row.RowObject.SetActive(shouldShow);
+
+            if (row.Definition.IsHeader)
+            {
+                string headerTitle = SettingsUiLocalization.Get(row.Definition.TitleKey, row.Definition.TitleFallback);
+                row.Item.SetLocalizeText($"— {headerTitle} —");
+                row.Item.SetItemNameColor(HeaderTextColor);
+                row.Item.SetArrowMessageText(string.Empty);
+                row.Item.SetSelect(false);
+                row.Item.SetArrowSelectCursor(-1);
+                if (row.Item.leftArrow != null && row.Item.leftArrow.gameObject.activeSelf)
+                    row.Item.leftArrow.gameObject.SetActive(false);
+                if (row.Item.rightArrow != null && row.Item.rightArrow.gameObject.activeSelf)
+                    row.Item.rightArrow.gameObject.SetActive(false);
+                if (row.Item.arrowMessageText != null && row.Item.arrowMessageText.gameObject.activeSelf)
+                    row.Item.arrowMessageText.gameObject.SetActive(false);
+                continue;
+            }
 
             int idx = row.Definition.GetCurrentIndex();
             string displayName = row.Definition.GetDisplayName(idx);
@@ -718,7 +842,18 @@ public class ButtonPromptSettingsUiPatch
                 unitsBefore += 1f;
         }
 
-        float topY = unitsBefore * itemHeight;
+        float headerOffset = 0f;
+        for (int i = customRowIndex - 1; i >= 0; i--)
+        {
+            var prev = state.Rows[i];
+            if (prev.RowObject == null || !prev.RowObject.activeSelf)
+                continue;
+            if (prev.Definition.AnchorAfterItemType == targetAnchor && prev.Definition.IsHeader)
+                headerOffset = 1f;
+            break;
+        }
+
+        float topY = Math.Max(0f, (unitsBefore - headerOffset) * itemHeight);
         float bottomY = (unitsBefore + 1f) * itemHeight;
         ScrollToRowRange(window, topY, bottomY, unitsBefore + 1f);
     }
@@ -770,7 +905,7 @@ public class ButtonPromptSettingsUiPatch
         for (int i = 0; i < state.Rows.Count; i++)
         {
             var r = state.Rows[i];
-            if (r.RowObject != null && r.RowObject.activeSelf && r.Definition.AnchorAfterItemType == anchorItemType)
+            if (r.RowObject != null && r.RowObject.activeSelf && !r.Definition.IsHeader && r.Definition.AnchorAfterItemType == anchorItemType)
                 return i;
         }
         return -1;
@@ -781,7 +916,7 @@ public class ButtonPromptSettingsUiPatch
         for (int i = state.Rows.Count - 1; i >= 0; i--)
         {
             var r = state.Rows[i];
-            if (r.RowObject != null && r.RowObject.activeSelf && r.Definition.AnchorAfterItemType == anchorItemType)
+            if (r.RowObject != null && r.RowObject.activeSelf && !r.Definition.IsHeader && r.Definition.AnchorAfterItemType == anchorItemType)
                 return i;
         }
         return -1;
@@ -796,7 +931,7 @@ public class ButtonPromptSettingsUiPatch
         for (int i = currentIndex + direction; i >= 0 && i < state.Rows.Count; i += direction)
         {
             var r = state.Rows[i];
-            if (r.RowObject != null && r.RowObject.activeSelf && r.Definition.AnchorAfterItemType == anchor)
+            if (r.RowObject != null && r.RowObject.activeSelf && !r.Definition.IsHeader && r.Definition.AnchorAfterItemType == anchor)
                 return i;
         }
         return -1;

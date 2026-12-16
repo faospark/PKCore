@@ -891,10 +891,130 @@ public partial class CustomTexturePatch
         return sprite != null && createdCustomSpriteIds.Contains(sprite.GetInstanceID());
     }
 
+    private enum SpriteModeFadeState
+    {
+        Idle,
+        FadingOut,
+        PendingSwap,
+        HoldBlack,
+        FadingIn
+    }
+
+    private const float SpriteModeFadeOutDuration = 0.12f;
+    private const float SpriteModeFadeInDuration = 0.18f;
+
+    private static SpriteModeFadeState _fadeState = SpriteModeFadeState.Idle;
+    private static SpriteRenderMode _pendingSpriteMode;
+    private static float _fadeAlpha = 0f;
+    private static GameObject _fadeCanvasObj;
+    private static Image _fadeImage;
+
+    private static bool EnsureSpriteModeFadeOverlay()
+    {
+        if (_fadeCanvasObj != null && _fadeImage != null)
+            return true;
+
+        try
+        {
+            _fadeCanvasObj = new GameObject("PKCore_SpriteModeFadeOverlay");
+            UnityEngine.Object.DontDestroyOnLoad(_fadeCanvasObj);
+            _fadeCanvasObj.hideFlags = HideFlags.HideAndDontSave;
+
+            var canvas = _fadeCanvasObj.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 32767;
+
+            var imgObj = new GameObject("FadeImage");
+            imgObj.transform.SetParent(_fadeCanvasObj.transform, false);
+
+            var rt = imgObj.AddComponent<RectTransform>();
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+
+            _fadeImage = imgObj.AddComponent<Image>();
+            _fadeImage.color = new Color(0f, 0f, 0f, 0f);
+            _fadeImage.raycastTarget = false;
+
+            _fadeCanvasObj.SetActive(false);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogWarning($"[SpriteMode] Failed to create fade overlay: {ex.Message}");
+            _fadeCanvasObj = null;
+            _fadeImage = null;
+            return false;
+        }
+    }
+
+    private static void SetFadeOverlayAlpha(float alpha)
+    {
+        _fadeAlpha = Mathf.Clamp01(alpha);
+        if (_fadeImage != null)
+        {
+            float smooth = _fadeAlpha * _fadeAlpha * (3f - 2f * _fadeAlpha);
+            _fadeImage.color = new Color(0f, 0f, 0f, smooth);
+        }
+    }
+
+    /// <summary>
+    /// Advances the short black-screen fade transition when switching Sprite Mode live.
+    /// Driven from Plugin.Update() using unscaled time so it animates smoothly while paused in menus.
+    /// </summary>
+    public static void UpdateSpriteModeTransition()
+    {
+        if (_fadeState == SpriteModeFadeState.Idle)
+            return;
+
+        if (_fadeCanvasObj == null || _fadeImage == null)
+        {
+            _fadeState = SpriteModeFadeState.Idle;
+            ExecuteSpriteModeSwap(_pendingSpriteMode);
+            return;
+        }
+
+        float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+
+        switch (_fadeState)
+        {
+            case SpriteModeFadeState.FadingOut:
+                SetFadeOverlayAlpha(_fadeAlpha + (dt / SpriteModeFadeOutDuration));
+                if (_fadeAlpha >= 1f)
+                {
+                    SetFadeOverlayAlpha(1f);
+                    // Defer swap by one frame so the solid black frame is presented before the blocking reload
+                    _fadeState = SpriteModeFadeState.PendingSwap;
+                }
+                break;
+
+            case SpriteModeFadeState.PendingSwap:
+                ExecuteSpriteModeSwap(_pendingSpriteMode);
+                // Hold black for one frame so the refreshed scene renders cleanly and absorbs the swap frame delta
+                _fadeState = SpriteModeFadeState.HoldBlack;
+                break;
+
+            case SpriteModeFadeState.HoldBlack:
+                _fadeState = SpriteModeFadeState.FadingIn;
+                break;
+
+            case SpriteModeFadeState.FadingIn:
+                SetFadeOverlayAlpha(_fadeAlpha - (dt / SpriteModeFadeInDuration));
+                if (_fadeAlpha <= 0f)
+                {
+                    SetFadeOverlayAlpha(0f);
+                    _fadeCanvasObj.SetActive(false);
+                    _fadeState = SpriteModeFadeState.Idle;
+                }
+                break;
+        }
+    }
+
     /// <summary>
     /// Unified live switcher for Sprite Mode (Smooth vs Pixel).
-    /// Updates config, rebuilds the texture index, evicts cached PKS1/PKS2 sprites,
-    /// swaps active scene sprites, and refreshes Sprite Filtering, Sprite Post-Processing, and SMAA.
+    /// Updates config immediately and runs a short black-screen refresh transition
+    /// around the texture index rebuild, sprite swap, filtering, and SMAA updates.
     /// </summary>
     public static void ApplySpriteModeLive(SpriteRenderMode mode)
     {
@@ -908,6 +1028,25 @@ public partial class CustomTexturePatch
             Plugin.Log.LogWarning($"[SpriteMode] Failed to save config: {ex.Message}");
         }
 
+        _pendingSpriteMode = mode;
+
+        if (EnsureSpriteModeFadeOverlay())
+        {
+            if (!_fadeCanvasObj.activeSelf)
+                _fadeCanvasObj.SetActive(true);
+
+            // If already solid black waiting to swap, keep PendingSwap; otherwise fade smoothly to black
+            if (_fadeState != SpriteModeFadeState.PendingSwap)
+                _fadeState = SpriteModeFadeState.FadingOut;
+            return;
+        }
+
+        // Fallback if UI overlay couldn't be created
+        ExecuteSpriteModeSwap(mode);
+    }
+
+    private static void ExecuteSpriteModeSwap(SpriteRenderMode mode)
+    {
         // Rebuild texture index so PKS1/PKS2 entries are included (Smooth) or excluded (Pixel)
         BuildTextureIndex();
 
@@ -931,6 +1070,9 @@ public partial class CustomTexturePatch
         }
         pkSpriteCacheKeys.Clear();
 
+        // Also evict Tir alternative run cache (pixel variant lives outside PKS1)
+        EvictTirRunTextureCache();
+
         processedTextureIds.Clear();
         processedAtlases.Clear();
         replacedTextures.Clear();
@@ -942,6 +1084,66 @@ public partial class CustomTexturePatch
         SMAAPatch.RefreshLive();
 
         Plugin.Log.LogInfo($"[SpriteMode] Switched live to: {mode}");
+    }
+
+    private static void EvictTirRunTextureCache()
+    {
+        var tirSpriteKeys = customSpriteCache.Keys
+            .Where(k => k != null && k.IndexOf("shu_field_01_atlas", StringComparison.OrdinalIgnoreCase) >= 0)
+            .ToList();
+
+        foreach (string key in tirSpriteKeys)
+        {
+            if (customSpriteCache.TryGetValue(key, out Sprite spr) && spr != null)
+            {
+                createdCustomSpriteIds.Remove(spr.GetInstanceID());
+                if (spr.texture != null)
+                    UnityEngine.Object.Destroy(spr.texture);
+                UnityEngine.Object.Destroy(spr);
+            }
+            customSpriteCache.Remove(key);
+            pkSpriteCacheKeys.Remove(key);
+        }
+
+        var tirTextureKeys = customTextureCache.Keys
+            .Where(k => k != null && k.IndexOf("shu_field_01_atlas", StringComparison.OrdinalIgnoreCase) >= 0)
+            .ToList();
+
+        foreach (string key in tirTextureKeys)
+        {
+            if (customTextureCache.TryGetValue(key, out Texture2D tex) && tex != null)
+            {
+                UnityEngine.Object.Destroy(tex);
+            }
+            customTextureCache.Remove(key);
+            pkSpriteCacheKeys.Remove(key);
+        }
+    }
+
+    /// <summary>
+    /// Live switcher for Suikoden 1's Alternative Run animation (works for both Smooth and Pixel sprites).
+    /// </summary>
+    public static void ApplyTirAlternativeRunLive(bool enabled)
+    {
+        Plugin.Config.TirRunTexture.Value = enabled ? "alt" : "default";
+        try
+        {
+            Plugin.Config.TirRunTexture.ConfigFile.Save();
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogWarning($"[TirRun] Failed to save config: {ex.Message}");
+        }
+
+        EvictTirRunTextureCache();
+        processedTextureIds.Clear();
+        processedAtlases.Clear();
+        replacedTextures.Clear();
+
+        GRSpriteRendererPatch.RefreshSpriteModeLive();
+        SpriteFilteringPatch.RefreshLive();
+
+        Plugin.Log.LogInfo($"[TirRun] Alternative Run switched to: {(enabled ? "On" : "Off")} (SpriteMode={Plugin.Config.SpriteMode.Value})");
     }
     
     #endregion

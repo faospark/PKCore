@@ -170,7 +170,7 @@ public class GRSpriteRendererPatch
 
     public static void RefreshSpriteModeLive()
     {
-        var renderers = Object.FindObjectsOfType<GRSpriteRenderer>();
+        var renderers = Object.FindObjectsOfType<GRSpriteRenderer>(true);
         if (renderers == null)
             return;
 
@@ -179,18 +179,45 @@ public class GRSpriteRendererPatch
             if (renderer == null)
                 continue;
 
-            int id = renderer.GetInstanceID();
-            if (_originalSprites.TryGetValue(id, out Sprite origSprite) && origSprite != null)
+            // Skip uninitialized renderers whose Awake() hasn't created _mat / _matPropBlock yet
+            if (renderer._mat == null && renderer._matPropBlock == null)
+                continue;
+
+            try
             {
-                // Re-assigning the original sprite runs through the setter prefix:
-                // - In Smooth mode, it loads & assigns the Project Kyaro smooth sprite.
-                // - In Pixel mode, PKS1/PKS2 are excluded so the original pixel sprite is restored.
-                renderer.sprite = origSprite;
+                Sprite targetSprite = null;
+                int id = renderer.GetInstanceID();
+
+                if (_originalSprites.TryGetValue(id, out Sprite origSprite) && origSprite != null)
+                {
+                    targetSprite = origSprite;
+                }
+                else if (renderer._sprite != null && !CustomTexturePatch.IsCustomSprite(renderer._sprite))
+                {
+                    TrackOriginalSprite(renderer, renderer._sprite);
+                    targetSprite = renderer._sprite;
+                }
+
+                if (targetSprite == null)
+                    continue;
+
+                // GRSpriteRenderer.set_sprite early-returns when _sprite == value, which skips
+                // refreshing _MainTex / _matPropBlock for atlas-backed sprites (where _sprite is
+                // still the vanilla Sprite whose .texture is intercepted by SpriteAtlasPatch).
+                // Use SetForceSprite when _sprite is already targetSprite so the new texture binds immediately.
+                if (renderer._sprite != targetSprite)
+                {
+                    renderer.sprite = targetSprite;
+                }
+                else
+                {
+                    renderer.SetForceSprite(targetSprite);
+                }
             }
-            else if (Plugin.Config.IsSmoothSprites && renderer._sprite != null && !CustomTexturePatch.IsCustomSprite(renderer._sprite))
+            catch (System.Exception ex)
             {
-                TrackOriginalSprite(renderer, renderer._sprite);
-                renderer.sprite = renderer._sprite;
+                if (Plugin.Config.DetailedLogs.Value)
+                    Plugin.Log.LogWarning($"[GRSpriteRenderer] Failed to refresh sprite on '{renderer.name}': {ex.Message}");
             }
         }
     }
