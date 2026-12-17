@@ -891,130 +891,9 @@ public partial class CustomTexturePatch
         return sprite != null && createdCustomSpriteIds.Contains(sprite.GetInstanceID());
     }
 
-    private enum SpriteModeFadeState
-    {
-        Idle,
-        FadingOut,
-        PendingSwap,
-        HoldBlack,
-        FadingIn
-    }
-
-    private const float SpriteModeFadeOutDuration = 0.12f;
-    private const float SpriteModeFadeInDuration = 0.18f;
-
-    private static SpriteModeFadeState _fadeState = SpriteModeFadeState.Idle;
-    private static SpriteRenderMode _pendingSpriteMode;
-    private static float _fadeAlpha = 0f;
-    private static GameObject _fadeCanvasObj;
-    private static Image _fadeImage;
-
-    private static bool EnsureSpriteModeFadeOverlay()
-    {
-        if (_fadeCanvasObj != null && _fadeImage != null)
-            return true;
-
-        try
-        {
-            _fadeCanvasObj = new GameObject("PKCore_SpriteModeFadeOverlay");
-            UnityEngine.Object.DontDestroyOnLoad(_fadeCanvasObj);
-            _fadeCanvasObj.hideFlags = HideFlags.HideAndDontSave;
-
-            var canvas = _fadeCanvasObj.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 32767;
-
-            var imgObj = new GameObject("FadeImage");
-            imgObj.transform.SetParent(_fadeCanvasObj.transform, false);
-
-            var rt = imgObj.AddComponent<RectTransform>();
-            rt.anchorMin = Vector2.zero;
-            rt.anchorMax = Vector2.one;
-            rt.offsetMin = Vector2.zero;
-            rt.offsetMax = Vector2.zero;
-
-            _fadeImage = imgObj.AddComponent<Image>();
-            _fadeImage.color = new Color(0f, 0f, 0f, 0f);
-            _fadeImage.raycastTarget = false;
-
-            _fadeCanvasObj.SetActive(false);
-            return true;
-        }
-        catch (Exception ex)
-        {
-            Plugin.Log.LogWarning($"[SpriteMode] Failed to create fade overlay: {ex.Message}");
-            _fadeCanvasObj = null;
-            _fadeImage = null;
-            return false;
-        }
-    }
-
-    private static void SetFadeOverlayAlpha(float alpha)
-    {
-        _fadeAlpha = Mathf.Clamp01(alpha);
-        if (_fadeImage != null)
-        {
-            float smooth = _fadeAlpha * _fadeAlpha * (3f - 2f * _fadeAlpha);
-            _fadeImage.color = new Color(0f, 0f, 0f, smooth);
-        }
-    }
-
     /// <summary>
-    /// Advances the short black-screen fade transition when switching Sprite Mode live.
-    /// Driven from Plugin.Update() using unscaled time so it animates smoothly while paused in menus.
-    /// </summary>
-    public static void UpdateSpriteModeTransition()
-    {
-        if (_fadeState == SpriteModeFadeState.Idle)
-            return;
-
-        if (_fadeCanvasObj == null || _fadeImage == null)
-        {
-            _fadeState = SpriteModeFadeState.Idle;
-            ExecuteSpriteModeSwap(_pendingSpriteMode);
-            return;
-        }
-
-        float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
-
-        switch (_fadeState)
-        {
-            case SpriteModeFadeState.FadingOut:
-                SetFadeOverlayAlpha(_fadeAlpha + (dt / SpriteModeFadeOutDuration));
-                if (_fadeAlpha >= 1f)
-                {
-                    SetFadeOverlayAlpha(1f);
-                    // Defer swap by one frame so the solid black frame is presented before the blocking reload
-                    _fadeState = SpriteModeFadeState.PendingSwap;
-                }
-                break;
-
-            case SpriteModeFadeState.PendingSwap:
-                ExecuteSpriteModeSwap(_pendingSpriteMode);
-                // Hold black for one frame so the refreshed scene renders cleanly and absorbs the swap frame delta
-                _fadeState = SpriteModeFadeState.HoldBlack;
-                break;
-
-            case SpriteModeFadeState.HoldBlack:
-                _fadeState = SpriteModeFadeState.FadingIn;
-                break;
-
-            case SpriteModeFadeState.FadingIn:
-                SetFadeOverlayAlpha(_fadeAlpha - (dt / SpriteModeFadeInDuration));
-                if (_fadeAlpha <= 0f)
-                {
-                    SetFadeOverlayAlpha(0f);
-                    _fadeCanvasObj.SetActive(false);
-                    _fadeState = SpriteModeFadeState.Idle;
-                }
-                break;
-        }
-    }
-
-    /// <summary>
-    /// Unified live switcher for Sprite Mode (Smooth vs Pixel).
-    /// Updates config immediately and runs a short black-screen refresh transition
-    /// around the texture index rebuild, sprite swap, filtering, and SMAA updates.
+    /// Unified switcher for Sprite Mode (Smooth vs Pixel).
+    /// Updates config immediately and refreshes texture index, filtering, post-processing, and SMAA.
     /// </summary>
     public static void ApplySpriteModeLive(SpriteRenderMode mode)
     {
@@ -1028,20 +907,6 @@ public partial class CustomTexturePatch
             Plugin.Log.LogWarning($"[SpriteMode] Failed to save config: {ex.Message}");
         }
 
-        _pendingSpriteMode = mode;
-
-        if (EnsureSpriteModeFadeOverlay())
-        {
-            if (!_fadeCanvasObj.activeSelf)
-                _fadeCanvasObj.SetActive(true);
-
-            // If already solid black waiting to swap, keep PendingSwap; otherwise fade smoothly to black
-            if (_fadeState != SpriteModeFadeState.PendingSwap)
-                _fadeState = SpriteModeFadeState.FadingOut;
-            return;
-        }
-
-        // Fallback if UI overlay couldn't be created
         ExecuteSpriteModeSwap(mode);
     }
 

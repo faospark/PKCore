@@ -8,22 +8,78 @@ using UnityEngine;
 namespace PKCore.Patches;
 
 /// <summary>
-/// Injects a translation-ready "Launcher" (Default / PSP) choice row into the Title Screen
-/// Settings 2 menu (<see cref="UIConfig2Window"/>), allowing players to switch between the
-/// default launcher and PSP launcher live without restarting the game.
+/// Injects PKCore choice rows ("Launcher" and "Sprite Mode") into the Title Screen
+/// Settings 2 menu (<see cref="UIConfig2Window"/>), allowing players to switch launcher
+/// style and Smooth/Pixel sprites cleanly before entering either game.
 /// </summary>
 [HarmonyPatch]
 public static class LauncherSettings2UiPatch
 {
-    private const string RowObjectName = "PKCore_LauncherStyleItem";
     private const int MaxVanillaItemIndex = (int)UIConfig2Window.ConfigItemType.MAX; // 4
+
+    private sealed class CustomRowDefinition
+    {
+        public string ObjectName;
+        public string TitleKey;
+        public string TitleFallback;
+        public string Option0Key;
+        public string Option0Fallback;
+        public string Option1Key;
+        public string Option1Fallback;
+        public string DescriptionKey;
+        public string DescriptionFallback;
+        public Func<int> GetCurrentIndex;
+        public Action<int> ApplyByIndex;
+    }
+
+    private sealed class CustomRowInstance
+    {
+        public CustomRowDefinition Definition;
+        public GameObject RowObject;
+        public UIConfig2WindowItem Item;
+    }
 
     private sealed class WindowState
     {
-        public GameObject RowObject;
-        public UIConfig2WindowItem Item;
-        public bool IsSelected;
+        public readonly List<CustomRowInstance> Rows = new();
+        public int SelectedRowIndex = -1;
     }
+
+    private static readonly CustomRowDefinition[] RowDefinitions =
+    {
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_LauncherStyleItem",
+            TitleKey = "Launcher",
+            TitleFallback = "Launcher",
+            Option0Key = "Launcher.Default",
+            Option0Fallback = "Default",
+            Option1Key = "Launcher.PSP",
+            Option1Fallback = "PSP",
+            DescriptionKey = "Launcher.Description",
+            DescriptionFallback = "Switches between the default launcher and the PSP-inspired launcher.",
+            GetCurrentIndex = () => Plugin.Config?.PSPLauncher?.Value == true ? 1 : 0,
+            ApplyByIndex = idx => PSPLauncherPatch.SetPSPLauncherEnabled(idx == 1)
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_SpriteModeItem",
+            TitleKey = "SpriteMode",
+            TitleFallback = "Sprite Mode",
+            Option0Key = "SpriteMode.Smooth",
+            Option0Fallback = "Smooth",
+            Option1Key = "SpriteMode.Pixel",
+            Option1Fallback = "Pixel",
+            DescriptionKey = "SpriteMode.Description",
+            DescriptionFallback = "Switches between Project Kyaro Smooth sprites (HD + filtering + SMAA) and original Pixel sprites.",
+            GetCurrentIndex = () => Plugin.Config.IsSmoothSprites ? 0 : 1,
+            ApplyByIndex = idx =>
+            {
+                SpriteRenderMode mode = idx == 0 ? SpriteRenderMode.Smooth : SpriteRenderMode.Pixel;
+                CustomTexturePatch.ApplySpriteModeLive(mode);
+            }
+        }
+    };
 
     private static readonly Dictionary<int, WindowState> _windowStates = new();
 
@@ -37,8 +93,9 @@ public static class LauncherSettings2UiPatch
 
         if (_windowStates.TryGetValue(window.GetInstanceID(), out state) &&
             state != null &&
-            state.RowObject != null &&
-            state.Item != null)
+            state.Rows.Count > 0 &&
+            state.Rows[0].RowObject != null &&
+            state.Rows[0].Item != null)
         {
             return true;
         }
@@ -70,14 +127,14 @@ public static class LauncherSettings2UiPatch
         return fallback;
     }
 
-    private static void EnsureCustomRow(UIConfig2Window window)
+    private static void EnsureCustomRows(UIConfig2Window window)
     {
         if (window == null || window.Content == null || window.ItemObjectList == null)
             return;
 
         if (TryGetState(window, out var existing))
         {
-            SyncRow(window, existing);
+            SyncRows(window, existing);
             return;
         }
 
@@ -90,90 +147,113 @@ public static class LauncherSettings2UiPatch
 
         try
         {
-            GameObject clone = UnityEngine.Object.Instantiate(template, window.Content);
-            clone.name = RowObjectName;
-            clone.transform.SetAsLastSibling();
+            var state = new WindowState();
 
-            UIConfig2WindowItem item = clone.GetComponent<UIConfig2WindowItem>();
-            if (item == null)
+            for (int i = 0; i < RowDefinitions.Length; i++)
             {
-                UnityEngine.Object.Destroy(clone);
-                Plugin.Log.LogWarning("[LauncherSettings2UiPatch] Cloned row is missing UIConfig2WindowItem component.");
-                return;
+                var def = RowDefinitions[i];
+                GameObject clone = UnityEngine.Object.Instantiate(template, window.Content);
+                clone.name = def.ObjectName;
+                clone.transform.SetAsLastSibling();
+
+                UIConfig2WindowItem item = clone.GetComponent<UIConfig2WindowItem>();
+                if (item == null)
+                {
+                    UnityEngine.Object.Destroy(clone);
+                    Plugin.Log.LogWarning($"[LauncherSettings2UiPatch] Cloned row '{def.ObjectName}' is missing UIConfig2WindowItem component.");
+                    continue;
+                }
+
+                item.Init();
+                item.SetSelect(false);
+
+                state.Rows.Add(new CustomRowInstance
+                {
+                    Definition = def,
+                    RowObject = clone,
+                    Item = item
+                });
             }
 
-            item.Init();
-            item.SetSelect(false);
-
-            var state = new WindowState
-            {
-                RowObject = clone,
-                Item = item,
-                IsSelected = false
-            };
+            if (state.Rows.Count == 0)
+                return;
 
             _windowStates[window.GetInstanceID()] = state;
-            SyncRow(window, state);
+            SyncRows(window, state);
 
-            Plugin.Log.LogInfo($"[LauncherSettings2UiPatch] Injected Launcher choice row into UIConfig2Window (SelectType={item.SelectType}).");
+            Plugin.Log.LogInfo($"[LauncherSettings2UiPatch] Injected {state.Rows.Count} PKCore choice row(s) into UIConfig2Window.");
         }
         catch (Exception ex)
         {
-            Plugin.Log.LogError($"[LauncherSettings2UiPatch] Failed to inject Launcher row: {ex}");
+            Plugin.Log.LogError($"[LauncherSettings2UiPatch] Failed to inject Settings 2 rows: {ex}");
         }
     }
 
-    private static void SyncRow(UIConfig2Window window, WindowState state)
+    private static void SyncRows(UIConfig2Window window, WindowState state)
     {
-        if (window == null || state == null || state.RowObject == null || state.Item == null)
+        if (window == null || state == null)
             return;
 
         bool shouldShow = IsTitleScreen;
-        if (state.RowObject.activeSelf != shouldShow)
-            state.RowObject.SetActive(shouldShow);
+
+        for (int i = 0; i < state.Rows.Count; i++)
+        {
+            var row = state.Rows[i];
+            if (row.RowObject == null || row.Item == null)
+                continue;
+
+            if (row.RowObject.activeSelf != shouldShow)
+                row.RowObject.SetActive(shouldShow);
+
+            if (!shouldShow)
+                continue;
+
+            bool isSelected = (state.SelectedRowIndex == i);
+            int currentIdx = row.Definition.GetCurrentIndex();
+            string title = SettingsUiLocalization.Get(row.Definition.TitleKey, row.Definition.TitleFallback);
+            string opt0 = SettingsUiLocalization.Get(row.Definition.Option0Key, row.Definition.Option0Fallback);
+            string opt1 = SettingsUiLocalization.Get(row.Definition.Option1Key, row.Definition.Option1Fallback);
+
+            row.Item.SetLocalizeText(title);
+            row.Item.SetNowText(string.Empty);
+
+            if (row.Item.SelectType == UIConfig2Window.ConfigItemSelectType.Toggle)
+            {
+                row.Item.SetToggleText(new Il2CppStringArray(new[] { opt0, opt1 }));
+                row.Item.SetToggleSelect(currentIdx);
+                row.Item.SetToggleSelectCursor(isSelected ? currentIdx : -1);
+            }
+            else
+            {
+                row.Item.arrowSelectMax = 3;
+                row.Item.SetArrowMessageText(currentIdx == 1 ? opt1 : opt0);
+                row.Item.SetArrowTypeArrowState(1, false, false);
+                row.Item.SetArrowSelectCursor(isSelected ? 0 : -1);
+            }
+
+            row.Item.SetSelect(isSelected);
+        }
 
         if (!shouldShow)
         {
-            if (state.IsSelected)
-                DeselectRow(state);
+            if (state.SelectedRowIndex >= 0)
+                DeselectAllRows(state);
             return;
         }
 
-        int currentIdx = Plugin.Config?.PSPLauncher?.Value == true ? 1 : 0;
-        string title = SettingsUiLocalization.Get("Launcher", "Launcher");
-        string defaultLabel = SettingsUiLocalization.Get("Launcher.Default", "Default");
-        string pspLabel = SettingsUiLocalization.Get("Launcher.PSP", "PSP");
-
-        state.Item.SetLocalizeText(title);
-        state.Item.SetNowText(string.Empty);
-
-        if (state.Item.SelectType == UIConfig2Window.ConfigItemSelectType.Toggle)
+        if (state.SelectedRowIndex >= 0 && state.SelectedRowIndex < state.Rows.Count)
         {
-            state.Item.SetToggleText(new Il2CppStringArray(new[] { defaultLabel, pspLabel }));
-            state.Item.SetToggleSelect(currentIdx);
-            state.Item.SetToggleSelectCursor(state.IsSelected ? currentIdx : -1);
-        }
-        else
-        {
-            state.Item.arrowSelectMax = 3;
-            state.Item.SetArrowMessageText(currentIdx == 1 ? pspLabel : defaultLabel);
-            state.Item.SetArrowTypeArrowState(1, false, false);
-            state.Item.SetArrowSelectCursor(state.IsSelected ? 0 : -1);
-        }
-
-        state.Item.SetSelect(state.IsSelected);
-
-        if (state.IsSelected)
-        {
-            string desc = SettingsUiLocalization.Get(
-                "Launcher.Description",
-                "Switches between the default launcher and the PSP-inspired launcher.");
+            var def = state.Rows[state.SelectedRowIndex].Definition;
+            string desc = SettingsUiLocalization.Get(def.DescriptionKey, def.DescriptionFallback);
             SettingsUiLocalization.SetCustomTooltipText(window.TIPS_TEXT, desc);
         }
     }
 
-    private static void SelectRow(UIConfig2Window window, WindowState state)
+    private static void SelectRow(UIConfig2Window window, WindowState state, int rowIndex)
     {
+        if (rowIndex < 0 || rowIndex >= state.Rows.Count)
+            return;
+
         // Clear any active vanilla row / bottom button focus
         if (window.currentItemType < MaxVanillaItemIndex)
             window.SetItemInSelectCursor(window.currentItemType, -1);
@@ -182,21 +262,28 @@ public static class LauncherSettings2UiPatch
         window.SetItemSelect(-1);
         window.SelectConfigButtonType = UIConfig2Window.ConfigButtonType.NONE;
 
-        state.IsSelected = true;
-        SyncRow(window, state);
+        state.SelectedRowIndex = rowIndex;
+        SyncRows(window, state);
     }
 
-    private static void DeselectRow(WindowState state)
+    private static void DeselectAllRows(WindowState state)
     {
-        if (state == null || state.Item == null)
+        if (state == null)
             return;
 
-        state.IsSelected = false;
-        state.Item.SetSelect(false);
-        if (state.Item.SelectType == UIConfig2Window.ConfigItemSelectType.Toggle)
-            state.Item.SetToggleSelectCursor(-1);
-        else
-            state.Item.SetArrowSelectCursor(-1);
+        state.SelectedRowIndex = -1;
+        for (int i = 0; i < state.Rows.Count; i++)
+        {
+            var item = state.Rows[i].Item;
+            if (item == null)
+                continue;
+
+            item.SetSelect(false);
+            if (item.SelectType == UIConfig2Window.ConfigItemSelectType.Toggle)
+                item.SetToggleSelectCursor(-1);
+            else
+                item.SetArrowSelectCursor(-1);
+        }
     }
 
     private static int FindLastActiveVanillaItem(UIConfig2Window window)
@@ -243,7 +330,7 @@ public static class LauncherSettings2UiPatch
     [HarmonyPostfix]
     private static void InitializePostfix(UIConfig2Window __instance)
     {
-        EnsureCustomRow(__instance);
+        EnsureCustomRows(__instance);
     }
 
     [HarmonyPatch(typeof(UIConfig2Window), nameof(UIConfig2Window.SetLocalize))]
@@ -251,18 +338,18 @@ public static class LauncherSettings2UiPatch
     private static void SetLocalizePostfix(UIConfig2Window __instance)
     {
         if (TryGetState(__instance, out var state))
-            SyncRow(__instance, state);
+            SyncRows(__instance, state);
     }
 
     [HarmonyPatch(typeof(UIConfig2Window), nameof(UIConfig2Window.Open))]
     [HarmonyPostfix]
     private static void OpenPostfix(UIConfig2Window __instance)
     {
-        EnsureCustomRow(__instance);
+        EnsureCustomRows(__instance);
         if (TryGetState(__instance, out var state))
         {
-            DeselectRow(state);
-            SyncRow(__instance, state);
+            DeselectAllRows(state);
+            SyncRows(__instance, state);
         }
     }
 
@@ -270,11 +357,11 @@ public static class LauncherSettings2UiPatch
     [HarmonyPostfix]
     private static void CommandSetteing00Postfix(UIConfig2Window __instance)
     {
-        EnsureCustomRow(__instance);
+        EnsureCustomRows(__instance);
         if (TryGetState(__instance, out var state))
         {
-            DeselectRow(state);
-            SyncRow(__instance, state);
+            DeselectAllRows(state);
+            SyncRows(__instance, state);
         }
     }
 
@@ -282,8 +369,8 @@ public static class LauncherSettings2UiPatch
     [HarmonyPostfix]
     private static void SetItemSelectPostfix(UIConfig2Window __instance, int index)
     {
-        if (index >= 0 && TryGetState(__instance, out var state) && state.IsSelected)
-            DeselectRow(state);
+        if (index >= 0 && TryGetState(__instance, out var state) && state.SelectedRowIndex >= 0)
+            DeselectAllRows(state);
     }
 
     [HarmonyPatch(typeof(UIConfig2Window), nameof(UIConfig2Window.CommandSetteing01))]
@@ -296,33 +383,33 @@ public static class LauncherSettings2UiPatch
         if (__instance.IsOpenCommonDialogWindow != null && __instance.IsOpenCommonDialogWindow.Invoke())
             return true;
 
-        if (!IsTitleScreen || !TryGetState(__instance, out var state) || !state.RowObject.activeSelf)
+        if (!IsTitleScreen || !TryGetState(__instance, out var state) || state.Rows.Count == 0 || !state.Rows[0].RowObject.activeSelf)
             return true;
 
         int lastVanilla = FindLastActiveVanillaItem(__instance);
 
-        // Case 1: Custom row is not yet selected
-        if (!state.IsSelected)
+        // Case 1: No custom row is selected yet
+        if (state.SelectedRowIndex < 0)
         {
-            // Moving Down from the last vanilla item -> land on our Launcher row
+            // Moving Down from the last vanilla item -> land on our first custom row
             if (lastVanilla >= 0 &&
                 __instance.SelectConfigButtonType == UIConfig2Window.ConfigButtonType.NONE &&
                 __instance.currentItemType == lastVanilla &&
                 GRInputManager.IsRepeat(GRInputManager.Type.Down))
             {
                 __instance.SD_MOVE?.Invoke();
-                SelectRow(__instance, state);
+                SelectRow(__instance, state, 0);
                 __result = 0;
                 return false;
             }
 
-            // Moving Up from the bottom Reset button -> land on our Launcher row
+            // Moving Up from the bottom Reset button -> land on our last custom row
             if ((__instance.SelectConfigButtonType != UIConfig2Window.ConfigButtonType.NONE ||
                  __instance.currentItemType >= MaxVanillaItemIndex) &&
                 GRInputManager.IsRepeat(GRInputManager.Type.Up))
             {
                 __instance.SD_MOVE?.Invoke();
-                SelectRow(__instance, state);
+                SelectRow(__instance, state, state.Rows.Count - 1);
                 __result = 0;
                 return false;
             }
@@ -330,45 +417,60 @@ public static class LauncherSettings2UiPatch
             return true;
         }
 
-        // Case 2: Our Launcher row IS currently selected
+        // Case 2: One of our custom rows IS currently selected
         // Pass Cancel / Menu through so closing Settings 2 works normally
         if (GRInputManager.IsOn(GRInputManager.Type.Cancel) ||
             GRInputManager.IsOn(GRInputManager.Type.Menu))
         {
-            DeselectRow(state);
+            DeselectAllRows(state);
             if (lastVanilla >= 0)
                 __instance.currentItemType = (byte)lastVanilla;
             return true;
         }
 
-        // Navigate Up -> back to last active vanilla item
+        // Navigate Up -> previous custom row or back to last active vanilla item
         if (GRInputManager.IsRepeat(GRInputManager.Type.Up))
         {
             __instance.SD_MOVE?.Invoke();
-            DeselectRow(state);
-            FocusVanillaItem(__instance, lastVanilla);
+            if (state.SelectedRowIndex > 0)
+            {
+                SelectRow(__instance, state, state.SelectedRowIndex - 1);
+            }
+            else
+            {
+                DeselectAllRows(state);
+                FocusVanillaItem(__instance, lastVanilla);
+            }
             __result = 0;
             return false;
         }
 
-        // Navigate Down -> bottom Reset button
+        // Navigate Down -> next custom row or bottom Reset button
         if (GRInputManager.IsRepeat(GRInputManager.Type.Down))
         {
             __instance.SD_MOVE?.Invoke();
-            DeselectRow(state);
-            FocusVanillaItem(__instance, MaxVanillaItemIndex);
+            if (state.SelectedRowIndex + 1 < state.Rows.Count)
+            {
+                SelectRow(__instance, state, state.SelectedRowIndex + 1);
+            }
+            else
+            {
+                DeselectAllRows(state);
+                FocusVanillaItem(__instance, MaxVanillaItemIndex);
+            }
             __result = 0;
             return false;
         }
 
-        // Toggle Left / Right between Default (0) and PSP (1)
+        // Toggle Left / Right between option 0 and option 1
         if (GRInputManager.IsRepeat(GRInputManager.Type.Left) ||
             GRInputManager.IsRepeat(GRInputManager.Type.Right))
         {
-            bool nextPsp = !(Plugin.Config?.PSPLauncher?.Value == true);
+            var activeRow = state.Rows[state.SelectedRowIndex];
+            int nextIdx = activeRow.Definition.GetCurrentIndex() == 0 ? 1 : 0;
             __instance.SD_MOVE?.Invoke();
-            PSPLauncherPatch.SetPSPLauncherEnabled(nextPsp);
-            SyncRow(__instance, state);
+            activeRow.Definition.ApplyByIndex(nextIdx);
+            SyncRows(__instance, state);
             __result = 0;
             return false;
         }

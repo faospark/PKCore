@@ -30,6 +30,18 @@ public class S2CustomObjectInsertionPatch
     private static List<SpawnedCustomObject> _spawnedObjects = new List<SpawnedCustomObject>();
     private static bool _configLoaded = false;
 
+    // Layer 1 <-> Layer 2 native injection tracking (prevents duplicate injection on cached MACHIDAT reloads)
+    private static readonly Dictionary<long, (int OrigObjCount, int OrigEvCount)> _nativeBaseCountsBySubmap = new();
+    private static readonly Dictionary<(long EventDataPtr, int BankIdx), int> _nativeBaseMsgCountByBank = new();
+    private static readonly Dictionary<string, int> _injectedObjIndexByName = new(StringComparer.OrdinalIgnoreCase);
+    // Custom examine text registry (bypasses TextMasterData.WriteSystemText so maps without a loaded text table like vk06 work cleanly)
+    private static readonly Dictionary<int, string> _customExamineTexts = new();
+
+    internal static bool TryGetCustomExamineText(int index, out string text)
+    {
+        return _customExamineTexts.TryGetValue(index, out text);
+    }
+
     // Cache for the current MapBGManagerHD instance
     private static MapBGManagerHD _currentMapBGManager = null;
 
@@ -78,6 +90,8 @@ public class S2CustomObjectInsertionPatch
         harmony.PatchAll(typeof(S2CustomObjectEventInitPatch));
         harmony.PatchAll(typeof(S2CustomObjectSetNightPatch));
         harmony.PatchAll(typeof(S2CustomObjectClearNightPatch));
+        harmony.PatchAll(typeof(S2CustomObjectGetSystemTextPatch));
+        harmony.PatchAll(typeof(S2CustomObjectGetSystemTextExPatch));
     }
 
     // Called by MapBGManagerHDSetMapPostfix to cache the instance
@@ -126,25 +140,63 @@ public class S2CustomObjectInsertionPatch
         return null;
     }
 
+    private static bool NeedsNativeInjection(DiscoveredObject obj)
+    {
+        if (obj == null) return false;
+        return obj.HasCollision
+            || obj.IsInteractable
+            || !string.IsNullOrWhiteSpace(obj.DialogText)
+            || obj.NativeX != 0
+            || obj.NativeY != 0;
+    }
+
+    private static bool TryComputeMapTextBaseId(string mapId, out string baseMapKey, out int baseTextId)
+    {
+        baseMapKey = null;
+        baseTextId = 0;
+        if (string.IsNullOrWhiteSpace(mapId) || mapId.Length < 4) return false;
+
+        string key = mapId.Trim();
+        if (key.Length > 4 && key[4] == '_') key = key.Substring(0, 4);
+        if (key.Length < 4) return false;
+
+        char c0 = char.ToLowerInvariant(key[0]);
+        char c1 = char.ToLowerInvariant(key[1]);
+        if (c0 != 'v' || c1 < 'a' || c1 > 'z') return false;
+        if (!int.TryParse(key.Substring(2, 2), out int mapNum)) return false;
+
+        int areaNum = (c1 - 'a') + 1;
+        baseMapKey = key.ToLowerInvariant();
+        baseTextId = 1000000000 + areaNum * 1000000 + mapNum * 10000;
+        return true;
+    }
+
+    private static string FormatS2DialogText(string raw)
+    {
+        if (string.IsNullOrEmpty(raw)) return "";
+        // Support standard newlines in JSON: double newline -> S2 page break (∨), single newline -> S2 line break (∠)
+        return raw.Replace("\r\n", "\n").Replace("\n\n", "∨").Replace("\n", "∠");
+    }
+
     /// <summary>
-    /// Inject custom objects as native EVENT_OBJ entries into the MACHIDAT eventobj arrays.
-    /// Called from MachiLoader_Load_Patch after EventInit() returns a live EVENTCON.
+    /// Injects custom objects that opt in (HasCollision, IsInteractable, DialogText, or NativeX/Y)
+    /// as native Layer 1 EVENT_OBJ + EVENT_WK examine triggers into MACHIDAT before MACHICON.EventInit builds ehuman.
     /// </summary>
     internal static void InjectNativeEventObjects(string mapId, List<DiscoveredObject> customObjects, MACHIDAT machi)
     {
-        Plugin.Log.LogInfo($"[Custom Objects] ➔ InjectNativeEventObjects called for map: {mapId} | Objects to inject: {customObjects?.Count ?? 0}");
+        _injectedObjIndexByName.Clear();
 
-        if (machi == null)
-        {
-            Plugin.Log.LogError($"[Custom Objects] ❌ Cannot inject native objects for {mapId}: MACHIDAT is null!");
+        if (machi == null || machi.eventdata == null || customObjects == null || customObjects.Count == 0)
             return;
+
+        var nativeCandidates = new List<DiscoveredObject>();
+        for (int i = 0; i < customObjects.Count; i++)
+        {
+            if (NeedsNativeInjection(customObjects[i]))
+                nativeCandidates.Add(customObjects[i]);
         }
 
-        if (machi.eventdata == null)
-        {
-            Plugin.Log.LogError($"[Custom Objects] ❌ Cannot inject native objects for {mapId}: MACHIDAT.eventdata is null!");
-            return;
-        }
+        if (nativeCandidates.Count == 0) return;
 
         var mapEvents = machi.eventdata.mapeventdat;
         if (mapEvents == null || mapEvents.Count == 0)
@@ -153,47 +205,196 @@ public class S2CustomObjectInsertionPatch
             return;
         }
 
-        foreach (var mapData in mapEvents)
+        // Prepare custom offsets inside an existing sce_msg bank (NEVER call banks.Add(new MessageIndex()) because MessageIndex is an IL2CPP ValueType!)
+        int customBankIdx = -1;
+        var msgSlotByCandidateIndex = new Dictionary<int, byte>();
+        bool hasTextBase = TryComputeMapTextBaseId(mapId, out _, out int baseTextId);
+
+        if (hasTextBase && machi.eventdata.sce_msg != null && machi.eventdata.sce_msg.Count > 0)
         {
-            var oldArray = mapData.eventobj;
-            if (oldArray == null) continue;
+            var banks = machi.eventdata.sce_msg;
+            long edPtr = machi.eventdata.Pointer.ToInt64();
 
-            // Expanded array
-            var newArray = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<EVENT_OBJ>(oldArray.Length + customObjects.Count);
-
-            // Copy existing
-            for (int i = 0; i < oldArray.Length; i++)
+            bool anyDialog = false;
+            for (int i = 0; i < nativeCandidates.Count; i++)
             {
-                newArray[i] = oldArray[i];
+                if (!string.IsNullOrWhiteSpace(nativeCandidates[i].DialogText))
+                {
+                    anyDialog = true;
+                    break;
+                }
             }
 
-            // Append custom
-            for (int i = 0; i < customObjects.Count; i++)
+            if (anyDialog)
             {
-                var copy = customObjects[i];
-                var no = new EVENT_OBJ();
+                // Pick the last existing bank with a non-null msg_index and room for our custom slots
+                for (int b = banks.Count - 1; b >= 0; b--)
+                {
+                    var bank = banks[b];
+                    if (bank?.msg_index == null) continue;
+                    var bankKey = (edPtr, b);
+                    if (!_nativeBaseMsgCountByBank.TryGetValue(bankKey, out int origMsgCount))
+                    {
+                        origMsgCount = bank.msg_index.Count;
+                    }
+                    if (origMsgCount + nativeCandidates.Count <= 250)
+                    {
+                        customBankIdx = b;
+                        _nativeBaseMsgCountByBank[bankKey] = origMsgCount;
+                        break;
+                    }
+                }
 
-                // Prioritize NativeX/Y if provided, otherwise fallback to Position.X/Y
-                no.x = copy.NativeX != 0 ? (short)copy.NativeX : (short)copy.Position.X;
-                no.y = copy.NativeY != 0 ? (short)copy.NativeY : (short)copy.Position.Y;
-                no.w = (byte)(copy.NativeW != 0 ? copy.NativeW : copy.Scale.X);
-                no.h = (byte)(copy.NativeH != 0 ? copy.NativeH : copy.Scale.Y);
+                if (customBankIdx >= 0)
+                {
+                    var msgIndex = banks[customBankIdx].msg_index;
+                    int origMsgCount = _nativeBaseMsgCountByBank[(edPtr, customBankIdx)];
 
-                no.otyp = copy.ObjectType > 0 ? copy.ObjectType : (byte)1; // Default to EVENT_HUMAN
-                no.wt = copy.WalkType;
-                no.spd = copy.Speed;
-                no.fpno = copy.FaceNo;
-                no.ano = copy.AnimationNo;
-                no.disp = 1; // Force visible
-                no.ityp = copy.InteractType > 0 ? copy.InteractType : (byte)(copy.IsInteractable ? 1 : 0);
+                    // Trim any previously injected tail on cached MACHIDAT reload
+                    while (msgIndex.Count > origMsgCount)
+                    {
+                        msgIndex.RemoveAt(msgIndex.Count - 1);
+                    }
 
-                newArray[oldArray.Length + i] = no;
+                    int customOffsetSeq = 0;
+                    for (int i = 0; i < nativeCandidates.Count; i++)
+                    {
+                        var cand = nativeCandidates[i];
+                        if (string.IsNullOrWhiteSpace(cand.DialogText)) continue;
+
+                        int slotIdx = msgIndex.Count;
+                        if (slotIdx > 254) break;
+
+                        int offset = 9000 + customOffsetSeq;
+                        int fullTextId = baseTextId + offset;
+                        string formatted = FormatS2DialogText(cand.DialogText);
+
+                        msgIndex.Add(offset);
+                        _customExamineTexts[fullTextId] = formatted;
+                        msgSlotByCandidateIndex[i] = (byte)slotIdx;
+                        customOffsetSeq++;
+                    }
+                }
             }
-
-            mapData.eventobj = newArray;
         }
 
-        Plugin.Log.LogInfo($"[Custom Objects] Natively injected {customObjects.Count} EVENT_OBJ instances into {mapId} MACHIDAT.");
+        // If mapId specifies a submap suffix (e.g. vk06_00), only inject into that submap
+        int targetSubmap = -1;
+        if (!string.IsNullOrEmpty(mapId) && mapId.Length >= 7 && mapId[4] == '_')
+        {
+            if (int.TryParse(mapId.Substring(5, 2), out int parsedSub) && parsedSub >= 0 && parsedSub < mapEvents.Count)
+            {
+                targetSubmap = parsedSub;
+            }
+        }
+
+        int totalInjectedObjs = 0;
+        int totalInjectedEvs = 0;
+
+        for (int s = 0; s < mapEvents.Count; s++)
+        {
+            if (targetSubmap >= 0 && s != targetSubmap) continue;
+            var mapData = mapEvents[s];
+            if (mapData == null || mapData.eventobj == null) continue;
+
+            long subPtr = mapData.Pointer.ToInt64();
+            if (!_nativeBaseCountsBySubmap.TryGetValue(subPtr, out var baseCounts))
+            {
+                baseCounts = (mapData.eventobj.Length, mapData.eventdat != null ? mapData.eventdat.Length : 0);
+                _nativeBaseCountsBySubmap[subPtr] = baseCounts;
+            }
+
+            int origObjCount = baseCounts.OrigObjCount;
+            int origEvCount = baseCounts.OrigEvCount;
+
+            // Clamp to byte max for ehuman indexing (8 + objIdx <= 255 => objIdx <= 247)
+            int maxAdd = Math.Max(0, 247 - origObjCount);
+            int addCount = Math.Min(nativeCandidates.Count, maxAdd);
+            if (addCount == 0) continue;
+
+            var oldObjs = mapData.eventobj;
+            var newObjs = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<EVENT_OBJ>(origObjCount + addCount);
+            for (int i = 0; i < origObjCount && i < oldObjs.Length; i++)
+            {
+                newObjs[i] = oldObjs[i];
+            }
+
+            var examineEntries = new List<(int objIdx, byte msgSlot)>();
+
+            for (int i = 0; i < addCount; i++)
+            {
+                var copy = nativeCandidates[i];
+                int newObjIdx = origObjCount + i;
+                var no = new EVENT_OBJ();
+
+                no.x = copy.NativeX;
+                no.y = copy.NativeY;
+                no.w = copy.NativeW;
+                no.h = copy.NativeH;
+
+                // Default to otyp=4 (vanilla invisible collision/interact zone, ano=0, fpno=0) when FaceNo==0
+                // so Layer 2 custom HD sprite provides the visual without Layer 1 trying to index a PS1 prop graphic
+                no.otyp = copy.ObjectType > 0 ? copy.ObjectType : (copy.FaceNo > 0 ? (byte)1 : (byte)4);
+                no.wt = copy.WalkType > 0 ? copy.WalkType : (byte)255;
+                no.spd = copy.Speed > 0 ? copy.Speed : (byte)4;
+                no.fpno = copy.FaceNo;
+                no.ano = copy.AnimationNo;
+                no.ozok = copy.RenderGroup > 0 ? copy.RenderGroup : (ushort)2;
+                no.pri = copy.Priority;
+                no.disp = (byte)(copy.Active ? 1 : 0);
+                no.ityp = copy.InteractType > 0 ? copy.InteractType : (byte)((copy.IsInteractable || !string.IsNullOrWhiteSpace(copy.DialogText)) ? 1 : 0);
+
+                newObjs[newObjIdx] = no;
+                totalInjectedObjs++;
+
+                if (!string.IsNullOrEmpty(copy.Name) && !_injectedObjIndexByName.ContainsKey(copy.Name))
+                {
+                    _injectedObjIndexByName[copy.Name] = newObjIdx;
+                }
+
+                if (customBankIdx >= 0 && msgSlotByCandidateIndex.TryGetValue(i, out byte msgSlot))
+                {
+                    examineEntries.Add((newObjIdx, msgSlot));
+                }
+            }
+
+            mapData.eventobj = newObjs;
+            mapData.okaz = (byte)newObjs.Length;
+
+            // Append native examine EVENT_WK entries for objects with DialogText
+            if (examineEntries.Count > 0 && mapData.eventdat != null)
+            {
+                var oldEvs = mapData.eventdat;
+                var newEvs = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<GSD2::EVENT_WK>(origEvCount + examineEntries.Count);
+                for (int i = 0; i < origEvCount && i < oldEvs.Length; i++)
+                {
+                    newEvs[i] = oldEvs[i];
+                }
+
+                for (int i = 0; i < examineEntries.Count; i++)
+                {
+                    var (objIdx, msgSlot) = examineEntries[i];
+                    byte ehumanIdx = (byte)(8 + objIdx);
+                    var ev = new GSD2::EVENT_WK();
+                    ev.etyp = 1; // Confirm / Interact trigger
+                    ev.eventForm = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<byte>(new byte[]
+                    {
+                        5, ehumanIdx, 255, 254
+                    });
+                    ev.eventCom = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<byte>(new byte[]
+                    {
+                        24, ehumanIdx, (byte)customBankIdx, msgSlot, 255, 254, 204, 204, 204, 204
+                    });
+                    newEvs[origEvCount + i] = ev;
+                    totalInjectedEvs++;
+                }
+
+                mapData.eventdat = newEvs;
+                mapData.evkaz = (ushort)newEvs.Length;
+            }
+        }
+
+        Plugin.Log.LogInfo($"[Custom Objects] Natively injected {nativeCandidates.Count} object(s) ({totalInjectedObjs} submap slots, {totalInjectedEvs} examine events) into {mapId} MACHIDAT.");
     }
 
     /// <summary>
@@ -979,30 +1180,33 @@ public static class S2CustomObjectInitPatch
     }
 }
 
-// MACHICON.EventInit() calls native code that creates a fresh EVENTCON and populates it with
-// the loaded MACHIDAT (mdat). By hooking it as a postfix we get the fully initialized object
-// immediately — before the engine has processed any objects at all — which is ideal for injection.
+// MACHICON.EventInit() builds EVENTCON.ehuman from MACHIDAT.eventdata.mapeventdat[].eventobj.
+// Hooking as a Prefix ensures injected EVENT_OBJ & EVENT_WK entries exist BEFORE ehuman is constructed.
 [HarmonyPatch(typeof(MACHICON), "EventInit")]
 public static class S2CustomObjectEventInitPatch
 {
-    [HarmonyPostfix]
-    public static void Postfix(MACHICON __instance, EVENTCON __result)
+    [HarmonyPrefix]
+    public static void Prefix(MACHICON __instance)
     {
-        if (__result == null || __result.mdat == null) return;
+        if (__instance == null || __instance.mdat == null) return;
 
         string mapId = MACHICON_OnMapInitPatch.CurrentMapId;
         if (string.IsNullOrEmpty(mapId))
         {
             if (Plugin.Config.DetailedLogs.Value)
-                Plugin.Log.LogWarning("[Custom Objects] EventInit fired but CurrentMapId is empty. Skipping injection.");
+                Plugin.Log.LogWarning("[Custom Objects] EventInit Prefix fired but CurrentMapId is empty. Skipping injection.");
             return;
         }
 
         var customObjects = S2CustomObjectInsertionPatch.GetObjectsForMap(mapId);
+        if ((customObjects == null || customObjects.Count == 0) && mapId.Length > 4 && mapId[4] == '_')
+        {
+            customObjects = S2CustomObjectInsertionPatch.GetObjectsForMap(mapId.Substring(0, 4));
+        }
+
         if (customObjects != null && customObjects.Count > 0)
         {
-            Plugin.Log.LogInfo($"[Custom Objects] ➔ EventInit intercepted for {mapId}. Injecting {customObjects.Count} native objects...");
-            S2CustomObjectInsertionPatch.InjectNativeEventObjects(mapId, customObjects, __result.mdat);
+            S2CustomObjectInsertionPatch.InjectNativeEventObjects(mapId, customObjects, __instance.mdat);
         }
     }
 }
@@ -1028,5 +1232,35 @@ public static class S2CustomObjectClearNightPatch
         if (__instance == null) return;
         S2CustomObjectInsertionPatch.SetMapBGManagerInstance(__instance);
         S2CustomObjectInsertionPatch.ApplyTimeOfDayState(__instance.IsNight);
+    }
+}
+
+[HarmonyPatch(typeof(TextMasterData), nameof(TextMasterData.GetSystemText))]
+public static class S2CustomObjectGetSystemTextPatch
+{
+    [HarmonyPrefix]
+    public static bool Prefix(string id, int index, ref string __result)
+    {
+        if (S2CustomObjectInsertionPatch.TryGetCustomExamineText(index, out string customText))
+        {
+            __result = customText;
+            return false;
+        }
+        return true;
+    }
+}
+
+[HarmonyPatch(typeof(TextMasterData), nameof(TextMasterData.GetSystemTextEx))]
+public static class S2CustomObjectGetSystemTextExPatch
+{
+    [HarmonyPrefix]
+    public static bool Prefix(string id, int index, int gsd, ref string __result)
+    {
+        if (S2CustomObjectInsertionPatch.TryGetCustomExamineText(index, out string customText))
+        {
+            __result = customText;
+            return false;
+        }
+        return true;
     }
 }

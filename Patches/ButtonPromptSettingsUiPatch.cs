@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
+using BepInEx.Configuration;
+using BepInEx.Unity.IL2CPP;
 using HarmonyLib;
 using Share.UI.Window;
 using UnityEngine;
@@ -64,31 +67,13 @@ public class ButtonPromptSettingsUiPatch
             ApplyByIndex = GlobalControllerPromptPatch.ApplyPresetByIndex
         },
 
-        // --- Visuals & Sprites ---
+        // --- Visuals ---
         new CustomRowDefinition
         {
             ObjectName = "PKCore_Header_Visuals",
             TitleKey = "Header.Visuals",
-            TitleFallback = "Visuals & Sprites",
+            TitleFallback = "Visuals",
             IsHeader = true
-        },
-        new CustomRowDefinition
-        {
-            ObjectName = "PKCore_SpriteModeItem",
-            TitleKey = "SpriteMode",
-            TitleFallback = "Sprite Mode",
-            DescriptionKey = "SpriteMode.Description",
-            DescriptionFallback = "Switches between Project Kyaro Smooth sprites (HD + filtering + SMAA) and original Pixel sprites.",
-            GetCurrentIndex = () => Plugin.Config.IsSmoothSprites ? 0 : 1,
-            GetOptionCount = () => 2,
-            GetDisplayName = idx => idx == 0
-                ? SettingsUiLocalization.Get("SpriteMode.Smooth", "Smooth")
-                : SettingsUiLocalization.Get("SpriteMode.Pixel", "Pixel"),
-            ApplyByIndex = idx =>
-            {
-                SpriteRenderMode mode = idx == 0 ? SpriteRenderMode.Smooth : SpriteRenderMode.Pixel;
-                CustomTexturePatch.ApplySpriteModeLive(mode);
-            }
         },
         new CustomRowDefinition
         {
@@ -522,6 +507,37 @@ public class ButtonPromptSettingsUiPatch
                 Plugin.Log.LogInfo($"[CookOffHelper] Switched to: {(enabled ? "On" : "Off")}");
             }
         },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_S2NpcBathVisitorsItem",
+            TitleKey = "NpcBathVisitors",
+            TitleFallback = "NPC Bath Visitors",
+            DescriptionKey = "NpcBathVisitors.Description",
+            DescriptionFallback = "Allows recruited castle companions to visit and join you in the castle bathhouse.",
+            IsVisible = () => GameDetection.IsGSD2() && TryGetBathNpcVisitorsEntry(out _),
+            GetCurrentIndex = () => TryGetBathNpcVisitorsEntry(out var entry) && entry.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                if (!TryGetBathNpcVisitorsEntry(out var entry))
+                    return;
+
+                bool enabled = idx == 1;
+                entry.Value = enabled;
+                try
+                {
+                    entry.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[NpcBathVisitors] Failed to save PKS2BathNPCPatch config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[NpcBathVisitors] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
 
         // --- Display (anchored right after vanilla Resolution) ---
         new CustomRowDefinition
@@ -540,6 +556,42 @@ public class ButtonPromptSettingsUiPatch
     };
 
     private static readonly Dictionary<int, WindowCustomRowsState> _windowStates = new();
+
+    private static bool _bathNpcChecked = false;
+    private static ConfigEntry<bool> _bathNpcVisitorsEntry;
+
+    private static bool TryGetBathNpcVisitorsEntry(out ConfigEntry<bool> entry)
+    {
+        if (_bathNpcChecked)
+        {
+            entry = _bathNpcVisitorsEntry;
+            return entry != null;
+        }
+
+        _bathNpcChecked = true;
+        try
+        {
+            var plugins = IL2CPPChainloader.Instance?.Plugins;
+            if (plugins != null && plugins.TryGetValue("faospark.pks2bathnpcpatch", out var pluginInfo) && pluginInfo?.Instance != null)
+            {
+                var pluginType = pluginInfo.Instance.GetType();
+                var configField = pluginType.GetField("Config", BindingFlags.Public | BindingFlags.Static);
+                object modConfig = configField?.GetValue(null);
+                if (modConfig != null)
+                {
+                    var prop = modConfig.GetType().GetProperty("EnableNPCBathVisitors", BindingFlags.Public | BindingFlags.Instance);
+                    _bathNpcVisitorsEntry = prop?.GetValue(modConfig) as ConfigEntry<bool>;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogWarning($"[ButtonPromptSettingsUiPatch] Failed to resolve PKS2BathNPCPatch config: {ex.Message}");
+        }
+
+        entry = _bathNpcVisitorsEntry;
+        return entry != null;
+    }
 
     private static bool TryGetState(UIConfigWindow window, out WindowCustomRowsState state)
     {

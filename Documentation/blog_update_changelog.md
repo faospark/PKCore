@@ -6,18 +6,25 @@ A consolidated changelog-style overview of recent updates across all active modd
 
 ## 1. Suikoden I & II HD Remaster Mods
 
-### PKCore (Nov 20 – Dec 15, 2026)
+### PKCore (Nov 20 – Dec 16, 2026)
 
 #### UI, Save/Load & In-Game Settings (S1 & S2)
-- **Full In-Game PKCore Settings Menu (15 Live Options + Live Launcher Switcher)** *(Dec 13–15)*: Injects 15 live, 9-language localized options directly into the native in-game Settings menu (`UIConfigWindow`) with instant runtime re-apply (no restart needed) — **Button Prompts**, **Save Point Color**, **Classic Window Set**, **World Map Clouds**, **World Map Sunrays**, **Colored Intro & Flashbacks**, **Color Grading LUT**, **Live Mini-Map**, **Resolution Scale**, **Stats Unite Box**, **Dialog Box Size**, **Battle UI Tips**, **Battle Camera Zoom**, **Scaled Down Menu**, and **Battle Position** — plus a live **`Launcher` (`Default` / `PSP`)** choice row in Title Screen Settings 2 (`UIConfig2Window`).
+- **Unified Live Sprite Mode (`SpriteMode`: `Smooth` / `Pixel`)** *(Dec 16)*: Consolidated the 4 separate Project Kyaro sprite/filtering/SMAA/post-processing options into a single live **`Sprite Mode`** toggle at the top of the in-game Settings menu (localized in all 9 languages) — switching instantly between Project Kyaro HD sprites (`Smooth`) and original pixel sprites (`Pixel`) without restarting.
+- **Full In-Game PKCore Settings Menu (16 Live Options + Live Launcher Switcher)** *(Dec 13–16)*: Injects 16 live, 9-language localized options directly into the native in-game Settings menu (`UIConfigWindow`) with instant runtime re-apply (no restart needed) — **Sprite Mode**, **Button Prompts**, **Save Point Color** (now including `Continuous` and `Random` modes with sprite caching), **Classic Window Set**, **World Map Clouds**, **World Map Sunrays**, **Colored Intro & Flashbacks**, **Color Grading LUT**, **Live Mini-Map**, **Resolution Scale**, **Stats Unite Box**, **Dialog Box Size**, **Battle UI Tips**, **Battle Camera Zoom**, **Scaled Down Menu**, and **Battle Position** — plus a live **`Launcher` (`Default` / `PSP`)** choice row in Title Screen Settings 2 (`UIConfig2Window`).
 - **Stats Menu Unite Attack Info Box (`ShowStatsMenuUniteInfo`)** *(Dec 15)*: Adds a native-styled **Unite** window directly beneath the party list on the Stats menu (`UIMainStrengthMenu`) for both **Suikoden I & II**, cloning the active window frame and typography, pulling localized Unite and partner names from built-in game data, highlighting partners currently in the active party, deduplicating variants, and toggling live from the Settings menu.
-- **Save/Load Overhaul & Caching** *(Nov 20 – Dec 14)*:
-  - **RAM & Disk Save Cache (`SaveLoadCachePatch`)** *(Dec 14)*: Caches decoded save JSON in RAM and `BepInEx/cache/PKCore/SaveCache` with file timestamp/size validation and instant invalidation on save/delete.
-  - **Party Portraits & Area Thumbnails** *(Nov 20, Dec 8)*: Persistent disk thumbnail caching (`thumb_{id}`) eliminating scroll stutter, plus area/location backdrop thumbnails behind each save slot (Templeton World Map art or custom S1/S2 textures).
+- **Save/Load Overhaul, Caching & Scrollbar Polish** *(Nov 20 – Dec 16)*:
+  - **RAM & Disk Save Cache (`SaveLoadCachePatch`)** *(Dec 14, updated Dec 16)*: Caches decoded save JSON in RAM and `BepInEx/cache/PKCore/SaveCache` with file timestamp/size validation, instant invalidation on save/delete, and full compatibility with `Suikoden Fix`'s `EditSavePatch.Load`.
+  - **Party Portraits, Area Thumbnails & Circular Scrollbar** *(Nov 20, Dec 8, Dec 16)*: Persistent disk thumbnail caching (`thumb_{id}`) eliminating scroll stutter, area/location backdrop thumbnails behind each save slot (Templeton World Map art or custom S1/S2 textures), and a refined circular scrollbar indicator on save windows.
   - **Star Count Accuracy & 108-Star Gold Highlight** *(Dec 12, Dec 14)*: Matched native S1 & S2 star-count logic (fixing 108-star S2 saves showing `105/108`) and highlighted `★ 108/108` in gold (`#FFD700`).
 - **Live Circular Corner Minimap** *(Dec 13–15)*: Revives the unused native circular corner minimap (`Set01` inside `UI_Com_MiniMap`) during town and dungeon exploration for both games while leaving the vanilla WholeMap untouched (toggleable live in Settings).
 - **Classic PS1 Default Window Sets** *(Dec 12, Dec 15)*: Non-destructively restores each game's original PS1 default window frame and colors without mutating save files, with live toggling from the Settings menu.
 - **Battle-Scoped `DisableUITips`** *(Nov 20, Dec 13–15)*: Hides the `UITips` overlay strictly during active S1 & S2 battles (toggleable live in Settings).
+
+#### Suikoden I Quality of Life, Story & Gallery Expansion
+- **Suikoden I Native Title Screen New Game+ (`EnableS1NewGamePlus`)** *(Dec 15)*: Detects cleared Suikoden I saves (`_clrsave_GSD1` / `ending_save`), injects a localized **`NEW GAME+`** option above `NEW GAME`, opens `UISaveLoad1` as a save-slot picker, and carries over **Potch**, **Rock's Storage**, and **Character progression** (`player_base[0..77]`: levels, EXP, HP/MP, stats, weapon levels/runes, equipped/held gear — stripping the story-granted Soul Eater Rune `#1` so Gregminster's inheritance scene plays cleanly).
+- **Suikoden I Gallery Event Viewer Expansion (`S1EventViewerPatch`)** *(Dec 16)*: Expands the Suikoden I Event Viewer (`UIGallery01`) in chronological order with 4 additional story scenes complete with custom thumbnails and JSON snapshots — *Gremio's Sacrifice at Soniere Prison*, *Tir's Final Duel with His Father (Post-Duel)*, *Futch's Journey to the Floating Garden*, and *Joshua Helping Leknaat at the Final Battle*.
+- **Gregminster Banishment Cutscene Visual Enhancement (`S1VaadBanishEffectPatch`)** *(Dec 16)*: Enhances the pre-finale Gregminster cutscene (`vaad`, in both normal gameplay and the Event Viewer) with pulsing Gate Rune & Dragon Rune auras, floating True Rune emblems (`rune_gate.png` / `rune_dragon.png`), and light-dissolve effects on Windy's summoned monsters.
+- **Suikoden I Apple Party Switching (`EnableS1ApplePartySwitch`)** *(Dec 16)*: Allows Apple in Toran Castle HQ to open the native party-switching menu immediately after her normal dialogue finishes (in addition to Mathiu and Sanchez), safely guarded so story cutscenes and Seika recruitment are never disrupted.
 
 #### Battle, Runes & Character Rebalancing (S1 & S2)
 - **Character Stat Growth Rebalancing (S2)** *(Dec 11)*:
@@ -42,7 +49,8 @@ A consolidated changelog-style overview of recent updates across all active modd
 - **Suikoden II New Game+** *(Nov 29, updated Dec 13)*: Native **`NEW GAME+`** Title Screen option carrying over Potch, Warehouse items, Character builds/stats/equipment/runes (stripping story-granted Bright Shield & Black Sword), Cooking Recipes, and **Suggestion Box letter progression (`meyasu_data`)** across all 9 languages.
 - **Post-Game & Quest Replay** *(Nov 20, fixed Nov 27)*: Clive Quest Replay, configurable L'Renouille Final Boss Gauntlet Replay, Post-Final-Boss Epilogue Leona Tavern & Castle Minigames (scoped strictly to post-Beast Rune saves), Repeatable Guardian Deity Statue Rewards, and War Battle Formation Menu sync.
 
-#### Multi-Language Portraits, Display & Performance (S1 & S2)
+#### Multi-Language Portraits, Custom Objects, Display & Performance (S1 & S2)
+- **Suikoden I & II Visual Custom Object Insertion + Day/Night Support** *(Dec 16)*: Added visual custom object insertion for **Suikoden I** (`S1CustomObjectTexture.json`), split per-game JSON configs (`S1` / `S2` with backwards-compatible fallback), added `NightTexture` and `TimeOfDay` (`Day`/`Morning`, `Night`, `Any`) live day/night transitions for Suikoden II, and published a full `custom_objects_guide.md`.
 - **Multi-Language Custom NPC Portrait System (All 8 Languages)** *(Dec 14)*: Language-agnostic text ID normalization, embedded 8-language `PortraitNameAliases.json` (generated via `suikotool aliases`), centralized `S1SpeakerNames.json` / `S2SpeakerNames.json`, decoupled `@` / `#<id>@` speaker & portrait syntax, S1 expression variants, and path-keyed `Dictionary<string, Sprite>` caching.
 - **World-Only Render Scaling with Native UI (`ResolutionScale`)** *(Dec 13)*: Renders active 3D/world cameras to a scaled offscreen `RenderTexture` (`0.5`–`2.0`) while keeping all UI, menus, and portraits at 100% native resolution, with `WorldToScreenPoint` alignment for floating battle UI.
 - **Borderless Window & Cursor** *(Nov 20, fixed Dec 13)*: True Win32 Borderless Fullscreen with `WS_POPUP` / `rcMonitor` taskbar auto-hide fix (keeping smaller custom windows floating) and live mouse cursor toggle.
@@ -68,7 +76,7 @@ A consolidated changelog-style overview of recent updates across all active modd
   - **Chuchara**: Added `[HarmonyPrefix]` and idempotency/compatibility guards on `vk22` so it pairs cleanly with `SquidFam`.
   - **Emilia**: Restored missing Star of Destiny fanfare and join banner in New Leaf Academy 1F (with retroactive support for existing saves) and refined liberation visibility.
   - **Jeane & Jude**: Early Two River recruitment for Jeane, full Greenhill Academy despawn synchronization, and Jude infiltration/liberation fixes.
-  - **Yuzu & Tomo**: Removed Hix & Tengaar spawn checks for Yuzu in Kobold Village; streamlined Tomo's patch to `vb09`.
+  - **Yuzu, Tomo & Lebrante**: Removed Hix & Tengaar spawn checks for Yuzu in Kobold Village; streamlined Tomo's patch to `vb09`; fixed Lebrante's shop talk upper bound (`Dec 15`).
   - **Greenhill Companions**: Renamed config to `ExpandGreenhillCompanions`, unlocking 9 additional companions for the Greenhill mission.
 
 ---
@@ -200,12 +208,12 @@ Started as `ERButtonsPlus` (a PlayStation button-prompt replacement) and grew in
 
 ### Standalone Suikoden I & II Mods *(Nov 1–3, 2026)*
 - **`PKMatildaGlitchRestoration` (`v2.0.0`)** *(Nov 1)*: Rebuilt from a standalone `.bundle` asset overwrite into a pure in-memory BepInEx 6 (IL2CPP) Harmony patch with live HD wooden gate texture synchronization (`Push` / `Open` / `False` modes).
-- **`PKOpenPaths` (`v1.1.0`)** *(Nov 2, Dec 14)*: Added Forest Village Armor Shop early door unlock (`ve02`), early unlock for **Kyaro Big Tree treasure**, and **Rockaxe Castle Dungeon Escape Talisman (`vi06`)** (transferred from `PKCore`).
+- **`PKOpenPaths` (`v1.1.0`)** *(Nov 2, Dec 14–16)*: Added Forest Village Armor Shop early door unlock (`ve02`), early unlock for **Kyaro Big Tree treasure**, and **Rockaxe Castle Dungeon Escape Talisman (`vi06` & `vi08`)** (transferred from `PKCore`).
 - **`PKTenzanPassPatch` (`v1.0.1`)** *(Nov 3)*: Cleaned up verbose encounter logging and added strict config guards.
 
 ### Modding Tooling & Vortex Extension
 - **`suikotool.exe` — Unified Native Rust Modding CLI** *(Nov 30)*: Replaced all legacy Python reverse-engineering scripts with a single fast native Rust CLI (`sym`, `disasm`, `scan`, `mobo`, `meta`, `save`, `index`) backed by SQLite `symbols.db` (<5ms symbol/IL2CPP lookups) and parallel memory-mapped scanning of `GameAssembly.dll`.
 - **Suikoden I & II HD Remaster Vortex Extension (`v1.0.2`)** *(Nov 26)*: Updated the Nexus Mods Vortex game support extension for *Suikoden I and II HD Remaster*.
 
-### Den of Fao (`denoffao.me`) Website Updates *(Nov 28 – Dec 11, 2026)*
-- Added dedicated project pages for **ECR Enhanced**, **KupoRecords**, and the **Suikoden I & II Save Editors** (`Bright Shield` & `Soul Eater`), refreshed the Obsidian theme (`obsidian.min.css`), updated the search index, and set up the `recent-updates.html` archive layout.
+### Den of Fao (`denoffao.me`) Website Updates *(Nov 28 – Dec 16, 2026)*
+- Added dedicated project pages for **ECR Enhanced**, **KupoRecords**, and the **Suikoden I & II Save Editors** (`Bright Shield` & `Soul Eater`), overhauled the responsive navigation menu & JRPG Command Window button system, updated `recent-updates.html` with custom banners, fixed PJAX search modal closing & Service Worker offline fallback, and hardened `dentool`.

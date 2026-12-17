@@ -88,7 +88,6 @@ public class Plugin : BasePlugin
         Patches.S2CookOffScorePatch.Update();
         Patches.LiveMiniMapPatch.Update();
         Patches.StatsMenuUnitePatch.Update();
-        Patches.CustomTexturePatch.UpdateSpriteModeTransition();
         AssetLoader.Update();
     }
 

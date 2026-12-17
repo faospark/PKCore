@@ -743,10 +743,23 @@ namespace PKCore.Patches
                 return;
             }
 
-            if (vaadMap != _currentVaadMap)
+            // During sub-map transitions, party_data.map_no flips before the old map finishes fading out.
+            // Keep running the old map's visuals until the new map's NPCs are actually loaded.
+            int effectiveMap = vaadMap;
+            var curHumans = __instance.map_human;
+            if (vaadMap == VAAD_MAP_MONSTERS && _currentVaadMap == VAAD_MAP_CASTERS && curHumans != null && curHumans.Count > 0 && curHumans.Count < 25)
+            {
+                effectiveMap = VAAD_MAP_CASTERS;
+            }
+            else if (vaadMap == VAAD_MAP_CASTERS && _currentVaadMap == VAAD_MAP_MONSTERS && curHumans != null && curHumans.Count >= 30)
+            {
+                effectiveMap = VAAD_MAP_MONSTERS;
+            }
+
+            if (effectiveMap != _currentVaadMap)
             {
                 ResetState();
-                _currentVaadMap = vaadMap;
+                _currentVaadMap = effectiveMap;
             }
 
             try
@@ -760,11 +773,11 @@ namespace PKCore.Patches
                 if (dt <= 0f || dt > 0.1f)
                     dt = 1f / 60f;
 
-                if (vaadMap == VAAD_MAP_CASTERS)
+                if (effectiveMap == VAAD_MAP_CASTERS)
                 {
                     UpdateCastersMap(__instance, f33, dt);
                 }
-                else if (vaadMap == VAAD_MAP_MONSTERS)
+                else if (effectiveMap == VAAD_MAP_MONSTERS)
                 {
                     UpdateMonstersMap(__instance, f33, dt);
                 }
@@ -782,10 +795,10 @@ namespace PKCore.Patches
             if (humans == null || humans.Count == 0 || humans.Count >= 25)
                 return;
 
-            // Stage 1: Leknaat invokes Gate Rune (33 & 1 set, !(33 & 2))
-            // Stage 2: Joshua joins Leknaat & invokes Dragon Rune (33 & 4 set, !(33 & 8))
-            bool leknaatCasting = ((f33 & 1) != 0 && (f33 & 2) == 0) || ((f33 & 4) != 0 && (f33 & 8) == 0);
-            bool joshuaCasting = (f33 & 4) != 0 && (f33 & 8) == 0;
+            // Keep Leknaat's and Joshua's auras/runes alive through the screen fade-out
+            // even after bits 2 or 8 flip right before transitioning to map[0].
+            bool leknaatCasting = (f33 & 1) != 0;
+            bool joshuaCasting = (f33 & 4) != 0;
 
             if (leknaatCasting)
             {

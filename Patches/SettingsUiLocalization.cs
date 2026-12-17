@@ -657,15 +657,15 @@ internal static class SettingsUiLocalization
         },
         ["Header.Visuals"] = new(StringComparer.OrdinalIgnoreCase)
         {
-            ["en"] = "Visuals & Sprites",
-            ["ja"] = "グラフィック・スプライト",
-            ["fr"] = "Visuels et sprites",
-            ["de"] = "Grafik & Sprites",
-            ["es"] = "Gráficos y sprites",
-            ["it"] = "Grafica e sprite",
-            ["ko"] = "그래픽 및 스프라이트",
-            ["zh-TW"] = "畫面與精靈",
-            ["zh-CN"] = "画面与精灵",
+            ["en"] = "Visuals",
+            ["ja"] = "グラフィック",
+            ["fr"] = "Visuels",
+            ["de"] = "Grafik",
+            ["es"] = "Gráficos",
+            ["it"] = "Grafica",
+            ["ko"] = "그래픽",
+            ["zh-TW"] = "畫面",
+            ["zh-CN"] = "画面",
         },
         ["Header.WorldMap"] = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -726,6 +726,30 @@ internal static class SettingsUiLocalization
             ["ko"] = "환상수호전 II",
             ["zh-TW"] = "幻想水滸傳 II",
             ["zh-CN"] = "幻想水浒传 II",
+        },
+        ["NpcBathVisitors"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["en"] = "NPC Bath Visitors",
+            ["ja"] = "風呂NPC訪問",
+            ["fr"] = "Visiteurs PNJ aux bains",
+            ["de"] = "NPC-Badegäste",
+            ["es"] = "Visitantes PNJ en el baño",
+            ["it"] = "Visitatori PNG alle terme",
+            ["ko"] = "목욕탕 NPC 방문",
+            ["zh-TW"] = "澡堂 NPC 訪客",
+            ["zh-CN"] = "澡堂 NPC 访客",
+        },
+        ["NpcBathVisitors.Description"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["en"] = "Allows recruited castle companions to visit and join you in the castle bathhouse.",
+            ["ja"] = "本拠地の仲間キャラクターが風呂にランダムで訪れて一緒に入浴できるようになります。",
+            ["fr"] = "Permet aux compagnons recrutés au château de vous rejoindre dans les bains.",
+            ["de"] = "Ermöglicht es rekrutierten Schlossgefährten, dich im Badehaus zu besuchen.",
+            ["es"] = "Permite que los compañeros reclutados en el castillo te acompañen en el baño.",
+            ["it"] = "Permette ai compagni reclutati nel castello di unirsi a te alle terme.",
+            ["ko"] = "성에 합류한 동료들이 목욕탕에 찾아와 함께 목욕할 수 있게 합니다.",
+            ["zh-TW"] = "讓已招募的城堡夥伴隨機造訪澡堂並與你一同泡澡。",
+            ["zh-CN"] = "让已招募的城堡伙伴随机造访澡堂并与你一同泡澡。",
         },
     };
 
