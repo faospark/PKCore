@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using BepInEx;
 using DG.Tweening;
 using HarmonyLib;
 using UnityEngine;
@@ -18,6 +20,7 @@ public static class PSPLauncherPatch
     private static Vector3 _savedGs2Pos;
 
     private static readonly Dictionary<string, Sprite> _spriteCache = new();
+    private static readonly Dictionary<int, Sprite> _savedGlowSprites = new();
     private static readonly HashSet<string> _missingTextures = new();
 
     // How long (seconds) it takes the overlay to travel across the screen
@@ -69,6 +72,7 @@ public static class PSPLauncherPatch
         _activeView = null;
         _bgCreated = false;
         _hasSavedMenuPos = false;
+        _savedGlowSprites.Clear();
         _missingTextures.Clear();
     }
 
@@ -165,13 +169,11 @@ public static class PSPLauncherPatch
         SetChildActive(uiCanvas, "PSPOverlay", false);
         SetChildActive(uiCanvas, "screen/UI_Top_Title02_003", false);
 
-        // Restore vanilla screen chrome & headers
+        // Restore vanilla screen chrome & header group (keeps whichever single header child LauncherView has active)
         SetChildActive(uiCanvas, "screen/screen_gradation", true);
         SetChildActive(uiCanvas, "screen/frame", true);
         SetChildActive(uiCanvas, "screen/title", true);
-        SetChildActive(uiCanvas, "header_group/header_nuetral", true);
-        SetChildActive(uiCanvas, "header_group/header_gs1", true);
-        SetChildActive(uiCanvas, "header_group/header_gs2", true);
+        SetChildActive(uiCanvas, "header_group", true);
 
         // Restore menu_gs1 & menu_gs2
         RevertGameMenu(uiCanvas, "menu_group/menu_title/menu_gs1/all", _hasSavedMenuPos ? _savedGs1Pos : null, "UI_Top_Title_BG_GSD1", "PSPSuikoden1Logo");
@@ -200,6 +202,7 @@ public static class PSPLauncherPatch
 
         SetChildActive(body, "title", true);
         SetChildActive(body, "pic", true);
+        RestoreGlowSprite(body);
         SetChildActive(body, bgTextureName, false);
         SetChildActive(body, logoTextureName, false);
     }
@@ -253,13 +256,11 @@ public static class PSPLauncherPatch
             bgImg.raycastTarget = false;
         }
 
-        // Disable vanilla screen chrome & headers
+        // Disable vanilla screen chrome & header group as a whole so LauncherView hover animations cannot leak vanilla headers into PSP
         SetChildActive(rootTransform, "screen/screen_gradation", false);
         SetChildActive(rootTransform, "screen/frame", false);
         SetChildActive(rootTransform, "screen/title", false);
-        SetChildActive(rootTransform, "header_group/header_nuetral", false);
-        SetChildActive(rootTransform, "header_group/header_gs1", false);
-        SetChildActive(rootTransform, "header_group/header_gs2", false);
+        SetChildActive(rootTransform, "header_group", false);
 
         // Insert or show top title
         Transform screenGroup = rootTransform.Find("screen");
@@ -298,7 +299,8 @@ public static class PSPLauncherPatch
             new Vector3(0.9f, 0.9f, 1f),
             "PSPSuikoden1Logo",
             new Vector3(2.6419f, 437.0217f, 0f),
-            new Vector3(0.18f, 0.18f, 1f));
+            new Vector3(0.18f, 0.18f, 1f),
+            "launcher_menu_gs1_active");
 
         SetupGameMenu(
             rootTransform,
@@ -309,7 +311,8 @@ public static class PSPLauncherPatch
             new Vector3(0.9f, 0.9f, 1f),
             "PSPSuikoden2Logo",
             new Vector3(-5.1141f, 393.6655f, 0f),
-            new Vector3(0.3f, 0.3f, 1f));
+            new Vector3(0.3f, 0.3f, 1f),
+            "launcher_menu_gs2_active");
 
         _bgCreated = true;
     }
@@ -323,7 +326,8 @@ public static class PSPLauncherPatch
         Vector3 bgScale,
         string logoTextureName,
         Vector3 logoPos,
-        Vector3 logoScale)
+        Vector3 logoScale,
+        string glowTextureName)
     {
         Transform menuAll = launcherRoot.Find(menuAllPath);
         if (menuAll == null)
@@ -338,6 +342,7 @@ public static class PSPLauncherPatch
 
         SetChildActive(body, "title", false);
         SetChildActive(body, "pic", false);
+        ApplyGlowSprite(body, glowTextureName);
 
         Transform efcActive = body.Find("efc_active");
         int bgSiblingIndex = efcActive != null ? efcActive.GetSiblingIndex() + 1 : 0;
@@ -441,7 +446,63 @@ public static class PSPLauncherPatch
             child.gameObject.SetActive(active);
     }
 
-    private static Sprite GetOrLoadSprite(string textureName, bool warnIfMissing = true)
+    private static void ApplyGlowSprite(Transform body, string glowTextureName)
+    {
+        Transform efcActive = body.Find("efc_active");
+        if (efcActive == null)
+            return;
+
+        if (!efcActive.gameObject.activeSelf)
+            efcActive.gameObject.SetActive(true);
+
+        var images = efcActive.GetComponentsInChildren<Image>(true);
+        if (images == null)
+            return;
+
+        foreach (var img in images)
+        {
+            if (img == null || !img)
+                continue;
+
+            img.enabled = true;
+
+            int id = img.GetInstanceID();
+            if (!_savedGlowSprites.ContainsKey(id) && img.sprite != null)
+                _savedGlowSprites[id] = img.sprite;
+
+            Sprite glowSprite = GetOrLoadSprite(glowTextureName, warnIfMissing: false, templateSprite: img.sprite);
+            if (glowSprite != null)
+                img.sprite = glowSprite;
+        }
+    }
+
+    private static void RestoreGlowSprite(Transform body)
+    {
+        Transform efcActive = body.Find("efc_active");
+        if (efcActive == null)
+            return;
+
+        if (!efcActive.gameObject.activeSelf)
+            efcActive.gameObject.SetActive(true);
+
+        var images = efcActive.GetComponentsInChildren<Image>(true);
+        if (images == null)
+            return;
+
+        foreach (var img in images)
+        {
+            if (img == null || !img)
+                continue;
+
+            img.enabled = true;
+
+            int id = img.GetInstanceID();
+            if (_savedGlowSprites.TryGetValue(id, out Sprite orig) && orig != null)
+                img.sprite = orig;
+        }
+    }
+
+    private static Sprite GetOrLoadSprite(string textureName, bool warnIfMissing = true, Sprite templateSprite = null)
     {
         if (_spriteCache.TryGetValue(textureName, out Sprite cached))
         {
@@ -453,19 +514,90 @@ public static class PSPLauncherPatch
         if (_missingTextures.Contains(textureName))
             return null;
 
-        Texture2D tex = CustomTexturePatch.LoadCustomTexture(textureName);
+        Texture2D tex = LoadPSPTextureFromDisk(textureName)
+                        ?? CustomTexturePatch.LoadCustomTexture(textureName);
         if (tex == null)
         {
             _missingTextures.Add(textureName);
             if (warnIfMissing)
-                Plugin.Log.LogWarning($"[PSPLauncherPatch] {textureName} texture not found. Place {textureName}.png in PKCore/Textures/.");
+                Plugin.Log.LogWarning($"[PSPLauncherPatch] {textureName} texture not found. Place {textureName}.dds/.png in PKCore/Textures/PSPLauncher/ or PKCore/Textures/Launcher/.");
             return null;
         }
 
-        Sprite sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+        float ppu = (templateSprite != null && templateSprite.pixelsPerUnit > 0f)
+            ? templateSprite.pixelsPerUnit
+            : 100f;
+        Vector4 border = templateSprite != null ? templateSprite.border : Vector4.zero;
+
+        Sprite sprite = Sprite.Create(
+            tex,
+            new Rect(0, 0, tex.width, tex.height),
+            new Vector2(0.5f, 0.5f),
+            ppu,
+            0,
+            SpriteMeshType.FullRect,
+            border);
         sprite.name = textureName;
         UnityEngine.Object.DontDestroyOnLoad(sprite);
         _spriteCache[textureName] = sprite;
         return sprite;
+    }
+
+    private static Texture2D LoadPSPTextureFromDisk(string textureName)
+    {
+        string pkRoot = Path.Combine(Paths.GameRootPath, "PKCore", "Textures");
+        string[] searchDirs =
+        {
+            Path.Combine(pkRoot, "PSPLauncher"),
+            Path.Combine(pkRoot, "Launcher")
+        };
+        string[] extensions = { ".DDS", ".dds", ".png", ".PNG" };
+
+        foreach (string dir in searchDirs)
+        {
+            if (!Directory.Exists(dir))
+                continue;
+
+            foreach (string ext in extensions)
+            {
+                string candidate = Path.Combine(dir, textureName + ext);
+                if (!File.Exists(candidate))
+                    continue;
+
+                try
+                {
+                    Texture2D tex;
+                    if (candidate.EndsWith(".dds", StringComparison.OrdinalIgnoreCase))
+                    {
+                        tex = DDSLoader.LoadDDS(candidate);
+                    }
+                    else
+                    {
+                        byte[] bytes = File.ReadAllBytes(candidate);
+                        tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                        if (!ImageConversion.LoadImage(tex, bytes, false))
+                        {
+                            UnityEngine.Object.Destroy(tex);
+                            continue;
+                        }
+                        tex.name = textureName;
+                    }
+
+                    if (tex != null)
+                    {
+                        tex.filterMode = FilterMode.Bilinear;
+                        tex.wrapMode = TextureWrapMode.Clamp;
+                        UnityEngine.Object.DontDestroyOnLoad(tex);
+                        return tex;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[PSPLauncherPatch] Failed to load '{candidate}': {ex.Message}");
+                }
+            }
+        }
+
+        return null;
     }
 }

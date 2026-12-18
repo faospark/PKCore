@@ -586,8 +586,9 @@ public class Plugin : BasePlugin
         harmony.PatchAll(typeof(Patches.S2HaiYoSeasoningDisplayPrefixPatch));
         harmony.PatchAll(typeof(Patches.S2HaiYoDestroyPrefixPatch));
 
-        Log.LogInfo($"Patching PSPLauncherPatch (enabled: {Config.PSPLauncher.Value}) & LauncherSettings2UiPatch...");
+        Log.LogInfo($"Patching PSPLauncherPatch (enabled: {Config.PSPLauncher.Value}), BetaLauncherPatch (enabled: {Config.BetaLauncher.Value}) & LauncherSettings2UiPatch...");
         harmony.PatchAll(typeof(PSPLauncherPatch));
+        harmony.PatchAll(typeof(BetaLauncherPatch));
         harmony.PatchAll(typeof(LauncherSettings2UiPatch));
 
         if (Config.EnhancedGallery.Value)

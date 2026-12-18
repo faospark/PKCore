@@ -36,7 +36,7 @@ public sealed class ModConfiguration
     // Custom Texture Settings
     public HiddenConfigEntry<bool> EnableCustomTextures { get; private set; }
     public ConfigEntry<bool> DetailedLogs { get; private set; }
-    public ConfigEntry<bool> LoadLauncherUITextures { get; private set; }
+    public ConfigEntry<bool> BetaLauncher { get; private set; }
     public ConfigEntry<bool> MinimalUI { get; private set; }
 
     // NPC Portrait & Text Settings
@@ -188,11 +188,11 @@ public sealed class ModConfiguration
         );
 
 
-        LoadLauncherUITextures = _config.Bind(
+        BetaLauncher = _config.Bind(
             "02 User Interface",
-            "LoadLauncherUITextures",
+            "BetaLauncher",
             false,
-            "Load custom beta launcher UI textures from Textures/launcher folder (unused assets from the game files). Off by default (Default launcher loads no custom launcher textures). Also selectable as Launcher = Default / Beta / PSP in Settings."
+            "Load beta launcher sprites from PKCore/Textures/BetaLauncher/ (or 00-Mods/Launcher-Mod/results/). Off by default (PSP Launcher is default). Does NOT affect PSP Launcher or Gallery textures."
         );
 
         MinimalUI = _config.Bind(
@@ -254,8 +254,8 @@ public sealed class ModConfiguration
         PSPLauncher = _config.Bind(
             "02 User Interface",
             "PSPLauncher",
-            false,
-            "Enable the PSP inspired Launcher. Off by default."
+            true,
+            "Enable the PSP inspired Launcher. On by default."
         );
 
         EnableNewGamePlus = _config.Bind(

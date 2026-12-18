@@ -80,7 +80,7 @@ public class InGameSettingsUiPatch
         {
             ObjectName = "PKCore_ColorGradingLutItem",
             TitleKey = "ColorGradingLut",
-            TitleFallback = "Color Grading (LUT)",
+            TitleFallback = "World Map LUT",
             DescriptionKey = "ColorGradingLut.Description",
             DescriptionFallback = "Toggles color grading (LUT), which mainly affects world map grass and structures in both games.",
             GetCurrentIndex = () => Plugin.Config.DisableLUT.Value ? 0 : 1,
@@ -227,7 +227,7 @@ public class InGameSettingsUiPatch
             {
                 if (Plugin.Config?.PSPLauncher?.Value == true)
                     return 2;
-                if (Plugin.Config?.LoadLauncherUITextures?.Value == true)
+                if (Plugin.Config?.BetaLauncher?.Value == true)
                     return 1;
                 return 0;
             },
@@ -243,21 +243,19 @@ public class InGameSettingsUiPatch
                 bool useBeta = (idx == 1);
                 bool usePsp = (idx == 2);
 
-                Plugin.Config.LoadLauncherUITextures.Value = useBeta;
-                try
+                if (usePsp)
                 {
-                    Plugin.Config.LoadLauncherUITextures.ConfigFile.Save();
+                    BetaLauncherPatch.SetBetaLauncherEnabled(false);
+                    PSPLauncherPatch.SetPSPLauncherEnabled(true);
                 }
-                catch (Exception ex)
+                else
                 {
-                    Plugin.Log.LogWarning($"[Launcher] Failed to save LoadLauncherUITextures config: {ex.Message}");
+                    PSPLauncherPatch.SetPSPLauncherEnabled(false);
+                    BetaLauncherPatch.SetBetaLauncherEnabled(useBeta);
                 }
-
-                PSPLauncherPatch.SetPSPLauncherEnabled(usePsp);
-                CustomTexturePatch.RefreshTextureIndex();
 
                 string label = idx == 2 ? "PSP" : (idx == 1 ? "Beta" : "Default");
-                Plugin.Log.LogInfo($"[Launcher] Switched to: {label} (PSPLauncher={usePsp}, LoadLauncherUITextures={useBeta})");
+                Plugin.Log.LogInfo($"[Launcher] Switched live to: {label} (PSPLauncher={usePsp}, BetaLauncher={useBeta})");
             }
         },
         new CustomRowDefinition

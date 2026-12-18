@@ -44,8 +44,16 @@ namespace PKCore.Patches
         public static string GetPresetDisplayName(int index)
         {
             if (index < 0 || index >= PromptPresets.Length)
-                return PromptPresets[0].DisplayName;
-            return PromptPresets[index].DisplayName;
+                index = 0;
+
+            string displayName = PromptPresets[index].DisplayName;
+            return index switch
+            {
+                0 => SettingsUiLocalization.Get("ButtonPrompts.AutoOff", displayName),
+                5 => SettingsUiLocalization.Get("ButtonPrompts.Custom", displayName),
+                6 => SettingsUiLocalization.Get("ButtonPrompts.Generic", displayName),
+                _ => displayName
+            };
         }
 
         public static int GetCurrentPresetIndex()

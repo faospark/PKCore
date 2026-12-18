@@ -17,12 +17,14 @@ public static class TextureOptions
     {
         string normalizedPath = filePath.Replace('\\', '/');
 
-        // Disable launcher UI textures unless Beta (LoadLauncherUITextures) or PSP (PSPLauncher* only) is enabled
-        if (!Plugin.Config.LoadLauncherUITextures.Value &&
-            !(Plugin.Config.PSPLauncher.Value && normalizedPath.Contains("PSPLauncher", StringComparison.OrdinalIgnoreCase)) &&
-            (normalizedPath.Contains("Launcher-Mod", StringComparison.OrdinalIgnoreCase) ||
-             normalizedPath.Contains("/launcher/", StringComparison.OrdinalIgnoreCase) ||
-             normalizedPath.EndsWith("/launcher", StringComparison.OrdinalIgnoreCase)))
+        // Beta & PSP launcher assets (00-Mods/Launcher-Mod, Textures/BetaLauncher, Textures/PSPLauncher)
+        // are loaded directly by BetaLauncherPatch and PSPLauncherPatch so Default <-> Beta <-> PSP
+        // can switch live cleanly. Never block Textures/Launcher/ (used by PSPGalleryEnhanced & shared UI).
+        if (normalizedPath.Contains("Launcher-Mod", StringComparison.OrdinalIgnoreCase) ||
+            normalizedPath.Contains("/BetaLauncher/", StringComparison.OrdinalIgnoreCase) ||
+            normalizedPath.EndsWith("/BetaLauncher", StringComparison.OrdinalIgnoreCase) ||
+            normalizedPath.Contains("/PSPLauncher/", StringComparison.OrdinalIgnoreCase) ||
+            normalizedPath.EndsWith("/PSPLauncher", StringComparison.OrdinalIgnoreCase))
             return false;
 
         // Disable Project Kyaro textures

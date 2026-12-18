@@ -89,13 +89,12 @@ public partial class CustomTexturePatch
     private static string ComputeConfigHash()
     {
         // Manifest version - increment to force a cache rebuild when indexing logic changes
-        string manifestVersion = "3.0"; 
+        string manifestVersion = "3.2"; 
 
         // Combine all texture-impacting config values into a string
         string configString = string.Join("|", 
             manifestVersion,
             Plugin.Config.SavePointColor.Value,
-            Plugin.Config.LoadLauncherUITextures.Value,
             Plugin.Config.SpriteMode.Value,
             Plugin.Config.MinimalUI.Value,
             Plugin.Config.MercFortFence.Value,

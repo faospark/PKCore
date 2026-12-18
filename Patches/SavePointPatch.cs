@@ -120,8 +120,9 @@ public partial class CustomTexturePatch
     public static string GetSavePointColorDisplayName(int index)
     {
         if (index < 0 || index >= SavePointColorOptions.Length)
-            return SavePointColorOptions[0].DisplayName;
-        return SavePointColorOptions[index].DisplayName;
+            index = 0;
+        string displayName = SavePointColorOptions[index].DisplayName;
+        return SettingsUiLocalization.Get($"SavePointColor.{displayName}", displayName);
     }
 
     public static int GetCurrentSavePointColorIndex()
