@@ -15,7 +15,7 @@ namespace PKCore.Patches;
 /// them live without editing config files.
 /// </summary>
 [HarmonyPatch]
-public class ButtonPromptSettingsUiPatch
+public class InGameSettingsUiPatch
 {
     private const int ControllerTypeIndex = (int)UIConfigWindow.ConfigItemType.ControllerType; // 7
     private const int ResolutionIndex = (int)UIConfigWindow.ConfigItemType.Resolution;         // 10
@@ -61,6 +61,7 @@ public class ButtonPromptSettingsUiPatch
             TitleFallback = "Button Prompts",
             DescriptionKey = "ButtonPrompts.Description",
             DescriptionFallback = "Changes the controller button prompt icons shown in-game.",
+            IsVisible = () => !Plugin.HasExternalButtonPrompts,
             GetCurrentIndex = GlobalControllerPromptPatch.GetCurrentPresetIndex,
             GetOptionCount = () => GlobalControllerPromptPatch.PresetCount,
             GetDisplayName = GlobalControllerPromptPatch.GetPresetDisplayName,
@@ -538,6 +539,53 @@ public class ButtonPromptSettingsUiPatch
                 Plugin.Log.LogInfo($"[NpcBathVisitors] Switched to: {(enabled ? "On" : "Off")}");
             }
         },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_S2KrakenDialogueItem",
+            TitleKey = "KrakenDialogue",
+            TitleFallback = "Kraken Dialogue",
+            DescriptionKey = "KrakenDialogue.Description",
+            DescriptionFallback = "Selects Kraken family dialogue in SquidFam: On (Bright Shield readable dialogue), Legacy (original kraken noises), or Apology (sarcastic fan-fiction apology).",
+            IsVisible = () => GameDetection.IsGSD2() && TryGetSquidFamDialogueEntries(out _, out _),
+            GetCurrentIndex = () =>
+            {
+                if (!TryGetSquidFamDialogueEntries(out var brightShield, out var apology))
+                    return 1;
+                if (apology.Value)
+                    return 2;
+                return brightShield.Value ? 0 : 1;
+            },
+            GetOptionCount = () => 3,
+            GetDisplayName = idx => idx switch
+            {
+                0 => SettingsUiLocalization.Get("On", "On"),
+                2 => SettingsUiLocalization.Get("KrakenDialogue.Apology", "Apology"),
+                _ => SettingsUiLocalization.Get("KrakenDialogue.Legacy", "Legacy"),
+            },
+            ApplyByIndex = idx =>
+            {
+                if (!TryGetSquidFamDialogueEntries(out var brightShield, out var apology))
+                    return;
+
+                brightShield.Value = (idx == 0);
+                apology.Value = (idx == 2);
+                try
+                {
+                    brightShield.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[KrakenDialogue] Failed to save SquidFam config: {ex.Message}");
+                }
+                string modeName = idx switch
+                {
+                    0 => "On",
+                    2 => "Apology",
+                    _ => "Legacy",
+                };
+                Plugin.Log.LogInfo($"[KrakenDialogue] Switched to: {modeName}");
+            }
+        },
 
         // --- Display (anchored right after vanilla Resolution) ---
         new CustomRowDefinition
@@ -586,11 +634,51 @@ public class ButtonPromptSettingsUiPatch
         }
         catch (Exception ex)
         {
-            Plugin.Log.LogWarning($"[ButtonPromptSettingsUiPatch] Failed to resolve PKS2BathNPCPatch config: {ex.Message}");
+            Plugin.Log.LogWarning($"[InGameSettingsUiPatch] Failed to resolve PKS2BathNPCPatch config: {ex.Message}");
         }
 
         entry = _bathNpcVisitorsEntry;
         return entry != null;
+    }
+
+    private static bool _squidFamChecked = false;
+    private static ConfigEntry<bool> _squidFamBrightShieldEntry;
+    private static ConfigEntry<bool> _squidFamApologyEntry;
+
+    private static bool TryGetSquidFamDialogueEntries(out ConfigEntry<bool> brightShield, out ConfigEntry<bool> apology)
+    {
+        if (_squidFamChecked)
+        {
+            brightShield = _squidFamBrightShieldEntry;
+            apology = _squidFamApologyEntry;
+            return brightShield != null && apology != null;
+        }
+
+        _squidFamChecked = true;
+        try
+        {
+            var plugins = IL2CPPChainloader.Instance?.Plugins;
+            if (plugins != null && plugins.TryGetValue("faospark.SquidFam", out var pluginInfo) && pluginInfo?.Instance != null)
+            {
+                var pluginType = pluginInfo.Instance.GetType();
+                var configField = pluginType.GetField("Config", BindingFlags.Public | BindingFlags.Static);
+                object modConfig = configField?.GetValue(null);
+                if (modConfig != null)
+                {
+                    var modConfigType = modConfig.GetType();
+                    _squidFamBrightShieldEntry = modConfigType.GetField("KrakenBrightShieldDialogue", BindingFlags.Public | BindingFlags.Instance)?.GetValue(modConfig) as ConfigEntry<bool>;
+                    _squidFamApologyEntry = modConfigType.GetField("KrakenCanonFanFictionApology", BindingFlags.Public | BindingFlags.Instance)?.GetValue(modConfig) as ConfigEntry<bool>;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogWarning($"[InGameSettingsUiPatch] Failed to resolve SquidFam config: {ex.Message}");
+        }
+
+        brightShield = _squidFamBrightShieldEntry;
+        apology = _squidFamApologyEntry;
+        return brightShield != null && apology != null;
     }
 
     private static bool TryGetState(UIConfigWindow window, out WindowCustomRowsState state)
@@ -628,7 +716,7 @@ public class ButtonPromptSettingsUiPatch
         GameObject template = GetTemplateItem(window);
         if (template == null)
         {
-            Plugin.Log.LogWarning("[ButtonPromptSettingsUiPatch] Could not find an Arrow row template in UIConfigWindow.");
+            Plugin.Log.LogWarning("[InGameSettingsUiPatch] Could not find an Arrow row template in UIConfigWindow.");
             return;
         }
 
@@ -669,11 +757,11 @@ public class ButtonPromptSettingsUiPatch
             _windowStates[window.GetInstanceID()] = state;
             SyncRowsVisibilityAndText(window, state);
 
-            Plugin.Log.LogInfo($"[ButtonPromptSettingsUiPatch] Injected {state.Rows.Count} PKCore setting row(s) into UIConfigWindow.");
+            Plugin.Log.LogInfo($"[InGameSettingsUiPatch] Injected {state.Rows.Count} PKCore setting row(s) into UIConfigWindow.");
         }
         catch (Exception ex)
         {
-            Plugin.Log.LogError($"[ButtonPromptSettingsUiPatch] Failed to inject PKCore setting rows: {ex}");
+            Plugin.Log.LogError($"[InGameSettingsUiPatch] Failed to inject PKCore setting rows: {ex}");
         }
     }
 

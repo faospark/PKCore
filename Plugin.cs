@@ -466,13 +466,16 @@ public class Plugin : BasePlugin
         Log.LogInfo("Patching S2SoftResetBattleFixPatch...");
         harmony.PatchAll(typeof(Patches.S2SoftResetBattleFixPatch));
 
-        // Controller Button Prompt Overrides & In-Game Settings Row (reabsorbed from PKButtonPrompts)
+        // Controller Button Prompt Overrides (reabsorbed from PKButtonPrompts)
         if (!HasExternalButtonPrompts)
         {
-            Log.LogInfo($"Patching GlobalControllerPromptPatch (enabled: {Config.EnableButtonPrompts.Value}, type: {Config.ControllerPromptType.Value}) & ButtonPromptSettingsUiPatch...");
+            Log.LogInfo($"Patching GlobalControllerPromptPatch (enabled: {Config.EnableButtonPrompts.Value}, type: {Config.ControllerPromptType.Value})...");
             harmony.PatchAll(typeof(GlobalControllerPromptPatch));
-            harmony.PatchAll(typeof(Patches.ButtonPromptSettingsUiPatch));
         }
+
+        // In-Game Settings Menu Rows (Controls, Visuals, World Map, Battle, S1/S2, Display)
+        Log.LogInfo("Patching InGameSettingsUiPatch...");
+        harmony.PatchAll(typeof(Patches.InGameSettingsUiPatch));
 
         // Suikoden 2 Replay, Epilogue & Guardian Blessing Patches (reabsorbed from PKReplayPlus)
         if (!HasExternalReplayPlus)

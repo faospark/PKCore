@@ -751,6 +751,54 @@ internal static class SettingsUiLocalization
             ["zh-TW"] = "讓已招募的城堡夥伴隨機造訪澡堂並與你一同泡澡。",
             ["zh-CN"] = "让已招募的城堡伙伴随机造访澡堂并与你一同泡澡。",
         },
+        ["KrakenDialogue"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["en"] = "Kraken Dialogue",
+            ["ja"] = "クラーケン会話",
+            ["fr"] = "Dialogue des Krakens",
+            ["de"] = "Kraken-Dialog",
+            ["es"] = "Diálogo de los Kraken",
+            ["it"] = "Dialogo dei Kraken",
+            ["ko"] = "크라켄 대화",
+            ["zh-TW"] = "克拉肯對話",
+            ["zh-CN"] = "克拉肯对话",
+        },
+        ["KrakenDialogue.Legacy"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["en"] = "Legacy",
+            ["ja"] = "レガシー",
+            ["fr"] = "Classique",
+            ["de"] = "Legacy",
+            ["es"] = "Clásico",
+            ["it"] = "Classico",
+            ["ko"] = "레거시",
+            ["zh-TW"] = "傳統",
+            ["zh-CN"] = "传统",
+        },
+        ["KrakenDialogue.Apology"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["en"] = "Apology",
+            ["ja"] = "謝罪",
+            ["fr"] = "Excuses",
+            ["de"] = "Entschuldigung",
+            ["es"] = "Disculpa",
+            ["it"] = "Scuse",
+            ["ko"] = "사과",
+            ["zh-TW"] = "道歉",
+            ["zh-CN"] = "道歉",
+        },
+        ["KrakenDialogue.Description"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["en"] = "Selects Kraken family dialogue in SquidFam: On (Bright Shield readable dialogue), Legacy (original kraken noises), or Apology (sarcastic fan-fiction apology).",
+            ["ja"] = "SquidFamのクラーケン一家の会話を選択します：オン（輝く盾の読める会話）、レガシー（オリジナルの鳴き声）、謝罪（皮肉な二次創作謝罪）。",
+            ["fr"] = "Choisit les dialogues de la famille Kraken dans SquidFam : Activé (dialogue lisible), Classique (bruits d'origine) ou Excuses (excuses sarcastiques fan-fiction).",
+            ["de"] = "Wählt den Kraken-Familiendialog in SquidFam: Ein (lesbarer Dialog), Legacy (Originalgeräusche) oder Entschuldigung (sarkastische Fan-Fiction-Entschuldigung).",
+            ["es"] = "Elige el diálogo de la familia Kraken en SquidFam: Activado (diálogo legible), Clásico (ruidos originales) o Disculpa (disculpa sarcástica fan-fiction).",
+            ["it"] = "Sceglie i dialoghi della famiglia Kraken in SquidFam: Attivo (dialogo leggibile), Classico (versi originali) o Scuse (scuse sarcastiche fan-fiction).",
+            ["ko"] = "SquidFam 크라켄 가족 대사를 선택합니다: 켜기(읽을 수 있는 대사), 레거시(원본 울음소리), 사과(풍자 팬픽 사과).",
+            ["zh-TW"] = "選擇 SquidFam 的克拉肯一家對話：開啟（輝盾可讀對話）、傳統（原始叫聲）或道歉（諷刺同人道歉）。",
+            ["zh-CN"] = "选择 SquidFam 的克拉肯一家对话：开启（辉盾可读对话）、传统（原始叫声）或道歉（讽刺同人道歉）。",
+        },
     };
 
     private static void EnsureLoaded()

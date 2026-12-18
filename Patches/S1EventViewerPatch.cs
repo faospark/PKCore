@@ -11,12 +11,16 @@ using UnityEngine;
 namespace PKCore.Patches
 {
     /// <summary>
-    /// Expands the Suikoden 1 Event Viewer in the Gallery (UIGallery01) with 4 additional story scenes
-    /// inserted in chronological order at slots #4-#7 (shifting vanilla S1 #4 to #8, and S2 #1-#12 to #9-#20):
-    ///   #4 (ID 100): Gremio's Sacrifice at Soniere Prison (vd5, map 1)
-    ///   #5 (ID 101): Tir's Final Duel with His Father - Post-Duel (vb7d, map 1)
-    ///   #6 (ID 102): Futch's Journey to the Floating Garden (va9, map 0)
-    ///   #7 (ID 103): Joshua Helping Leknaat at the Final Battle - Pre-Finale (vaad, map 0)
+    /// Expands the Suikoden 1 Event Viewer in the Gallery (UIGallery01) with 8 additional story scenes
+    /// inserted in chronological order at slots #4-#11 (shifting vanilla S1 #4 to #12, and S2 #1-#12 to #13-#24):
+    ///   #4  (ID 105): Mathiu Joins the Liberation Army - Seika Village (vb1, map 5)
+    ///   #5  (ID 100): Gremio's Sacrifice at Soniere Prison (vd5, map 1)
+    ///   #6  (ID 101): Tir's Final Duel with His Father - Post-Duel (vb7d, map 1)
+    ///   #7  (ID 106): Ted's Sacrifice at Seek Valley (vf4, map 0)
+    ///   #8  (ID 102): Futch's Journey to the Floating Garden (va9, map 0)
+    ///   #9  (ID 107): Sanchez's Betrayal at Shasarazade (vs2, map 0)
+    ///   #10 (ID 104): Gremio's Revival - 108 Stars (vb5c4, map 8)
+    ///   #11 (ID 103): Joshua Helping Leknaat at the Final Battle - Pre-Finale (vaad, map 0)
     ///
     /// Custom thumbnails and optional JSON snapshot overrides are loaded from:
     ///   BepInEx\plugins\PKCore\EventViewer\
@@ -28,13 +32,18 @@ namespace PKCore.Patches
         private const string FALLBACK_VANILLA_THUMB = "share/hd/ui/gallery/omake/omake_086";
 
         private const int CUSTOM_ID_BASE = 100;
-        private const int CUSTOM_ID_GREMIO = 100; // Slot #4 (UI index 3)
-        private const int CUSTOM_ID_TEO = 101;    // Slot #5 (UI index 4)
-        private const int CUSTOM_ID_FUTCH = 102;  // Slot #6 (UI index 5)
-        private const int CUSTOM_ID_JOSHUA = 103; // Slot #7 (UI index 6)
-        private const int CUSTOM_ID_MAX = 103;
+        private const int CUSTOM_ID_GREMIO = 100;  // Slot #5  (UI index 4)
+        private const int CUSTOM_ID_TEO = 101;     // Slot #6  (UI index 5)
+        private const int CUSTOM_ID_FUTCH = 102;   // Slot #8  (UI index 7)
+        private const int CUSTOM_ID_JOSHUA = 103;  // Slot #11 (UI index 10)
+        private const int CUSTOM_ID_REVIVAL = 104; // Slot #10 (UI index 9)
+        private const int CUSTOM_ID_MATHIU = 105;  // Slot #4  (UI index 3)
+        private const int CUSTOM_ID_TED = 106;     // Slot #7  (UI index 6)
+        private const int CUSTOM_ID_SANCHEZ = 107; // Slot #9  (UI index 8)
+        private const int CUSTOM_ID_MAX = 107;
 
-        private const int NEW_S1_COUNT = 8; // 4 vanilla + 4 custom
+        private const int CUSTOM_S1_ADDED = 8;
+        private const int NEW_S1_COUNT = 12; // 4 vanilla + 8 custom
 
         private sealed class CustomEventDef
         {
@@ -47,16 +56,36 @@ namespace PKCore.Patches
             public byte MapNo;
             public byte PosX;
             public byte PosY;
+            public byte? InitialPlayerDir;
             public int[] PartyCharaCodes;
             public (int Index, byte SetMask, byte ClearMask)[] FlagEdits;
+            public bool ForceAll108Stars;
+            public bool ExitOnEventEnd;
+            public int ExitOnFlagIndex = -1;
+            public byte ExitOnFlagMask;
         }
 
         private static readonly Dictionary<int, CustomEventDef> CustomEvents = new()
         {
+            [CUSTOM_ID_MATHIU] = new CustomEventDef
+            {
+                MemoryId = CUSTOM_ID_MATHIU,
+                UiSlotIndex = 3,
+                Name = "Mathiu Joins the Liberation Army (Seika Village)",
+                ThumbKey = "s1_event_04_mathiu",
+                SnapshotFile = "g1mem_105.json",
+                VillageLabel = "vb1",
+                MapNo = 5,
+                PosX = 26,
+                PosY = 55,
+                InitialPlayerDir = 1, // 0=DOWN, 1=UP in Village_c.next_player_dir (matches vanilla g1mem_003)
+                PartyCharaCodes = new[] { 8, 2, 1, 35, -1, -1 },
+                FlagEdits = new[] { (10, (byte)(128 | 32), (byte)0), (11, (byte)0, (byte)0xFF), (12, (byte)0, (byte)128) }
+            },
             [CUSTOM_ID_GREMIO] = new CustomEventDef
             {
                 MemoryId = CUSTOM_ID_GREMIO,
-                UiSlotIndex = 3,
+                UiSlotIndex = 4,
                 Name = "Gremio's Sacrifice at Soniere Prison",
                 ThumbKey = "s1_event_04_gremio",
                 SnapshotFile = "g1mem_100.json",
@@ -70,7 +99,7 @@ namespace PKCore.Patches
             [CUSTOM_ID_TEO] = new CustomEventDef
             {
                 MemoryId = CUSTOM_ID_TEO,
-                UiSlotIndex = 4,
+                UiSlotIndex = 5,
                 Name = "Tir's Final Duel with His Father (Post-Duel)",
                 ThumbKey = "s1_event_05_teo",
                 SnapshotFile = "g1mem_101.json",
@@ -81,10 +110,27 @@ namespace PKCore.Patches
                 PartyCharaCodes = new[] { 8, 35, 1, 17, -1, -1 },
                 FlagEdits = new[] { (34, (byte)4, (byte)0) }
             },
+            [CUSTOM_ID_TED] = new CustomEventDef
+            {
+                MemoryId = CUSTOM_ID_TED,
+                UiSlotIndex = 6,
+                Name = "Ted's Sacrifice at Seek Valley",
+                ThumbKey = "s1_event_08_ted",
+                SnapshotFile = "g1mem_106.json",
+                VillageLabel = "vf4",
+                MapNo = 0,
+                PosX = 30,
+                PosY = 45,
+                PartyCharaCodes = new[] { 8, 35, 17, 28, 29, 26 },
+                FlagEdits = new[] { (209, (byte)1, (byte)2) },
+                ExitOnEventEnd = true,
+                ExitOnFlagIndex = 209,
+                ExitOnFlagMask = 2
+            },
             [CUSTOM_ID_FUTCH] = new CustomEventDef
             {
                 MemoryId = CUSTOM_ID_FUTCH,
-                UiSlotIndex = 5,
+                UiSlotIndex = 7,
                 Name = "Futch's Journey to the Floating Garden",
                 ThumbKey = "s1_event_06_futch",
                 SnapshotFile = "g1mem_102.json",
@@ -95,10 +141,42 @@ namespace PKCore.Patches
                 PartyCharaCodes = new[] { 8, 35, 1, -1, -1, -1 },
                 FlagEdits = new[] { (208, (byte)16, (byte)0), (210, (byte)0, (byte)0xFF) }
             },
+            [CUSTOM_ID_SANCHEZ] = new CustomEventDef
+            {
+                MemoryId = CUSTOM_ID_SANCHEZ,
+                UiSlotIndex = 8,
+                Name = "Sanchez's Betrayal at Shasarazade",
+                ThumbKey = "s1_event_10_sanchez",
+                SnapshotFile = "g1mem_107.json",
+                VillageLabel = "vs2",
+                MapNo = 0,
+                PosX = 43,
+                PosY = 25,
+                PartyCharaCodes = new[] { 8, 35, 17, 1, -1, -1 },
+                FlagEdits = new[] { (214, (byte)32, (byte)16) }
+            },
+            [CUSTOM_ID_REVIVAL] = new CustomEventDef
+            {
+                MemoryId = CUSTOM_ID_REVIVAL,
+                UiSlotIndex = 9,
+                Name = "Gremio's Revival (108 Stars)",
+                ThumbKey = "s1_event_10_revival",
+                SnapshotFile = "g1mem_104.json",
+                VillageLabel = "vb5c4",
+                MapNo = 8,
+                PosX = 60,
+                PosY = 8,
+                PartyCharaCodes = new[] { 8, 35, 17, 1, -1, -1 },
+                FlagEdits = new[] { (32, (byte)1, (byte)(2 | 4 | 8 | 16 | 32)) },
+                ForceAll108Stars = true,
+                ExitOnEventEnd = true,
+                ExitOnFlagIndex = 32,
+                ExitOnFlagMask = 32
+            },
             [CUSTOM_ID_JOSHUA] = new CustomEventDef
             {
                 MemoryId = CUSTOM_ID_JOSHUA,
-                UiSlotIndex = 6,
+                UiSlotIndex = 10,
                 Name = "Joshua Helping Leknaat at the Final Battle",
                 ThumbKey = "s1_event_07_joshua",
                 SnapshotFile = "g1mem_103.json",
@@ -134,9 +212,14 @@ namespace PKCore.Patches
 
         private static string GetEventViewerDir()
         {
+            // 1. Primary: {GameRoot}\PKCore\EventViewer
+            string pkcoreDir = Path.Combine(Paths.GameRootPath, "PKCore", "EventViewer");
+            if (Directory.Exists(pkcoreDir))
+                return pkcoreDir;
+
             string asmPath = typeof(Plugin).Assembly.Location;
 
-            // 1. Resolve symlink target (e.g. BepInEx\plugins\PKCore.dll -> ...\PKCore\bin\Debug\net6.0\PKCore.dll)
+            // 2. Resolve symlink target (e.g. BepInEx\plugins\PKCore.dll -> ...\PKCore\bin\Debug\net6.0\PKCore.dll)
             try
             {
                 if (!string.IsNullOrEmpty(asmPath))
@@ -179,28 +262,32 @@ namespace PKCore.Patches
             if (orig == null || orig.Length != 16)
                 return;
 
-            // New order (20 entries):
+            // New order (24 entries):
             //   0..2:   Vanilla S1 #1..#3 (omake_083..085)
-            //   3..6:   Custom  S1 #4..#7 (Gremio, Teo, Futch, Joshua)
-            //   7:      Vanilla S1 #4 -> #8 (omake_086)
-            //   8..19:  Vanilla S2 #1..#12 -> #9..#20 (omake_087..098)
-            var expanded = new Il2CppStringArray(20);
+            //   3..10:  Custom  S1 #4..#11 (Mathiu, Gremio, Teo, Ted, Futch, Sanchez, Gremio Revival, Joshua)
+            //   11:     Vanilla S1 #4 -> #12 (omake_086)
+            //   12..23: Vanilla S2 #1..#12 -> #13..#24 (omake_087..098)
+            var expanded = new Il2CppStringArray(24);
             expanded[0] = orig[0];
             expanded[1] = orig[1];
             expanded[2] = orig[2];
-            expanded[3] = CUSTOM_THUMB_PREFIX + CustomEvents[CUSTOM_ID_GREMIO].ThumbKey;
-            expanded[4] = CUSTOM_THUMB_PREFIX + CustomEvents[CUSTOM_ID_TEO].ThumbKey;
-            expanded[5] = CUSTOM_THUMB_PREFIX + CustomEvents[CUSTOM_ID_FUTCH].ThumbKey;
-            expanded[6] = CUSTOM_THUMB_PREFIX + CustomEvents[CUSTOM_ID_JOSHUA].ThumbKey;
-            expanded[7] = orig[3];
+            expanded[3] = CUSTOM_THUMB_PREFIX + CustomEvents[CUSTOM_ID_MATHIU].ThumbKey;
+            expanded[4] = CUSTOM_THUMB_PREFIX + CustomEvents[CUSTOM_ID_GREMIO].ThumbKey;
+            expanded[5] = CUSTOM_THUMB_PREFIX + CustomEvents[CUSTOM_ID_TEO].ThumbKey;
+            expanded[6] = CUSTOM_THUMB_PREFIX + CustomEvents[CUSTOM_ID_TED].ThumbKey;
+            expanded[7] = CUSTOM_THUMB_PREFIX + CustomEvents[CUSTOM_ID_FUTCH].ThumbKey;
+            expanded[8] = CUSTOM_THUMB_PREFIX + CustomEvents[CUSTOM_ID_SANCHEZ].ThumbKey;
+            expanded[9] = CUSTOM_THUMB_PREFIX + CustomEvents[CUSTOM_ID_REVIVAL].ThumbKey;
+            expanded[10] = CUSTOM_THUMB_PREFIX + CustomEvents[CUSTOM_ID_JOSHUA].ThumbKey;
+            expanded[11] = orig[3];
             for (int i = 0; i < 12; i++)
             {
-                expanded[8 + i] = orig[4 + i];
+                expanded[12 + i] = orig[4 + i];
             }
 
             UIGallery01.event_thumb_path = expanded;
             _thumbListExpanded = true;
-            Plugin.Log?.LogInfo("[S1EventViewer] Expanded Event Viewer list to 20 entries (8 S1 + 12 S2).");
+            Plugin.Log?.LogInfo("[S1EventViewer] Expanded Event Viewer list to 24 entries (12 S1 + 12 S2).");
         }
 
         // =====================================================================
@@ -309,13 +396,34 @@ namespace PKCore.Patches
             if (_cachedThumbSprites.TryGetValue(thumbName, out var cached) && cached != null)
                 return cached;
 
-            string filePath = Path.Combine(GetEventViewerDir(), thumbName + ".png");
-            if (!File.Exists(filePath))
-                return null;
+            string dir = GetEventViewerDir();
+            string ddsPath = Path.Combine(dir, thumbName + ".dds");
+            string pngPath = Path.Combine(dir, thumbName + ".png");
 
-            byte[] bytes = File.ReadAllBytes(filePath);
-            var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-            if (!ImageConversion.LoadImage(tex, bytes, false))
+            Texture2D tex = null;
+            string loadedPath = null;
+
+            if (File.Exists(ddsPath))
+            {
+                tex = DDSLoader.LoadDDS(ddsPath);
+                loadedPath = ddsPath;
+            }
+            else if (File.Exists(pngPath))
+            {
+                byte[] bytes = File.ReadAllBytes(pngPath);
+                tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                if (!ImageConversion.LoadImage(tex, bytes, false))
+                {
+                    UnityEngine.Object.Destroy(tex);
+                    tex = null;
+                }
+                else
+                {
+                    loadedPath = pngPath;
+                }
+            }
+
+            if (tex == null)
                 return null;
 
             tex.wrapMode = TextureWrapMode.Clamp;
@@ -331,7 +439,7 @@ namespace PKCore.Patches
             sprite.hideFlags = HideFlags.HideAndDontSave;
             _cachedThumbSprites[thumbName] = sprite;
 
-            Plugin.Log?.LogInfo($"[S1EventViewer] Loaded custom thumbnail: {filePath} ({tex.width}x{tex.height})");
+            Plugin.Log?.LogInfo($"[S1EventViewer] Loaded custom thumbnail: {loadedPath} ({tex.width}x{tex.height})");
             return sprite;
         }
 
@@ -384,20 +492,24 @@ namespace PKCore.Patches
                 if (uiSlot >= 0 && uiSlot < NEW_S1_COUNT)
                 {
                     // S1 slot mapping:
-                    //   UI 0,1,2 -> vanilla g1mem_000..002
-                    //   UI 3..6  -> custom  100..103
-                    //   UI 7     -> vanilla g1mem_003 (preserves 108-stars member_flag copy)
+                    //   UI 0,1,2  -> vanilla g1mem_000..002
+                    //   UI 3..10  -> custom chronological order (105, 100, 101, 106, 102, 107, 104, 103)
+                    //   UI 11     -> vanilla g1mem_003 (preserves 108-stars member_flag copy)
                     _launchIsS1 = true;
                     _launchTargetMemoryIndex = uiSlot switch
                     {
                         0 => 0,
                         1 => 1,
                         2 => 2,
-                        3 => CUSTOM_ID_GREMIO,
-                        4 => CUSTOM_ID_TEO,
-                        5 => CUSTOM_ID_FUTCH,
-                        6 => CUSTOM_ID_JOSHUA,
-                        7 => 3,
+                        3 => CUSTOM_ID_MATHIU,
+                        4 => CUSTOM_ID_GREMIO,
+                        5 => CUSTOM_ID_TEO,
+                        6 => CUSTOM_ID_TED,
+                        7 => CUSTOM_ID_FUTCH,
+                        8 => CUSTOM_ID_SANCHEZ,
+                        9 => CUSTOM_ID_REVIVAL,
+                        10 => CUSTOM_ID_JOSHUA,
+                        11 => 3,
                         _ => 0
                     };
 
@@ -407,10 +519,10 @@ namespace PKCore.Patches
                 }
                 else if (uiSlot >= NEW_S1_COUNT)
                 {
-                    // S2 slots shifted by +4 (UI 8..19 -> vanilla S2 UI 4..15 -> g2mem_000..011)
+                    // S2 slots shifted by +8 (UI 12..23 -> vanilla S2 UI 4..15 -> g2mem_000..011)
                     _launchIsS1 = false;
                     _launchTargetMemoryIndex = uiSlot - NEW_S1_COUNT;
-                    gallery.Select = uiSlot - 4;
+                    gallery.Select = uiSlot - CUSTOM_S1_ADDED;
                     _remappedLaunch = true;
                 }
             }
@@ -585,6 +697,16 @@ namespace PKCore.Patches
                     }
                 }
 
+                if (def.ForceAll108Stars && gameWork.member_flag != null)
+                {
+                    // Set all 107 living Stars of Destiny (index 2 = Gremio stays 2/dead until Leknaat revives him)
+                    int maxStar = Math.Min(108, gameWork.member_flag.Length);
+                    for (int i = 0; i < maxStar; i++)
+                    {
+                        gameWork.member_flag[i] = (byte)(i == 2 ? 2 : 1);
+                    }
+                }
+
                 if (def.FlagEdits != null && gameWork.tmpEventFlagS != null)
                 {
                     foreach (var (idx, setMask, clearMask) in def.FlagEdits)
@@ -636,16 +758,70 @@ namespace PKCore.Patches
 
         [HarmonyPatch(typeof(GSD1::Village_c), nameof(GSD1::Village_c.village_init))]
         [HarmonyPrefix]
-        private static void Village_c_village_init_Prefix(int step_level)
+        private static void Village_c_village_init_Prefix(GSD1::Village_c __instance, int step_level)
         {
             if (!IsEnabled || !Omake.IsMemoryGalleryMode || !IsCustomS1MemoryId(_activeCustomEventId))
                 return;
 
             if (step_level == 0)
             {
+                if (__instance != null && CustomEvents.TryGetValue(_activeCustomEventId, out var def) && def.InitialPlayerDir.HasValue)
+                {
+                    __instance.next_player_dir = def.InitialPlayerDir.Value;
+                }
+
                 var p = GSD1::OldSrcBase.game_work?.party_data;
                 if (p != null)
                     Plugin.Log?.LogInfo($"[S1EventViewer] village_init(0): area={p.area_no}, vil={p.vil_no}, map={p.map_no}, pos=({p.x},{p.y}), field_vil_flag={p.field_village_flag}");
+            }
+        }
+
+        [HarmonyPatch(typeof(GSD1::Village_c), nameof(GSD1::Village_c.InitPlayerSprite))]
+        [HarmonyPrefix]
+        private static void Village_c_InitPlayerSprite_Prefix(GSD1::Village_c __instance)
+        {
+            if (!IsEnabled || !Omake.IsMemoryGalleryMode || !IsCustomS1MemoryId(_activeCustomEventId) || __instance == null)
+                return;
+
+            if (!CustomEvents.TryGetValue(_activeCustomEventId, out var def) || !def.InitialPlayerDir.HasValue)
+                return;
+
+            __instance.next_player_dir = def.InitialPlayerDir.Value;
+        }
+
+        [HarmonyPatch(typeof(GSD1::Event_c), nameof(GSD1::Event_c.eventCommandFunction))]
+        [HarmonyPostfix]
+        private static void Event_c_eventCommandFunction_Postfix(GSD1::EVENT_COMMAND command)
+        {
+            if (!IsEnabled || !Omake.IsMemoryGalleryMode || !IsCustomS1MemoryId(_activeCustomEventId) || _exitTriggered)
+                return;
+
+            // Opcode 253 = event script END (used by scenes like vc5 Elven Village & vf4 Ted's Sacrifice
+            // that finish without executing VILLAGEOUT)
+            if ((int)command != 253)
+                return;
+
+            if (!CustomEvents.TryGetValue(_activeCustomEventId, out var def) || !def.ExitOnEventEnd)
+                return;
+
+            try
+            {
+                if (def.ExitOnFlagIndex >= 0)
+                {
+                    var flags = GSD1::OldSrcBase.game_work?.tmpEventFlagS;
+                    if (flags == null || def.ExitOnFlagIndex >= flags.Length)
+                        return;
+                    if ((flags[def.ExitOnFlagIndex] & def.ExitOnFlagMask) == 0)
+                        return;
+                }
+
+                _exitTriggered = true;
+                _pendingExitMemory = true;
+                Plugin.Log?.LogInfo($"[S1EventViewer] Custom S1 Event (ID {_activeCustomEventId}: {def.Name}) reached END (253) -> scheduling clean return to Event Viewer.");
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log?.LogError($"[S1EventViewer] eventCommandFunction Postfix error: {ex}");
             }
         }
 

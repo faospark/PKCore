@@ -46,23 +46,6 @@
     <Compile Remove="forlater\**" />
     <EmbeddedResource Remove="forlater\**" />
     <None Remove="forlater\**" />
-    <Compile Remove="reserve\**" />
-    <EmbeddedResource Remove="reserve\**" />
-    <None Remove="reserve\**" />
-    <Compile Remove="TTSHelper\**" />
-    <EmbeddedResource Remove="TTSHelper\**" />
-    <None Remove="TTSHelper\**" />
-    <Compile Remove="SuikoVA\**" />
-    <EmbeddedResource Remove="SuikoVA\**" />
-    <None Remove="SuikoVA\**" />
-    <Compile Remove="save\**" />
-    <EmbeddedResource Remove="save\**" />
-    <None Remove="save\**" />
-    <Compile Remove="study\**" />
-    <EmbeddedResource Remove="study\**" />
-    <None Remove="study\**" />
-    <None Include="EventViewer\*.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="EventViewer\*.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

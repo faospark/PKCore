@@ -107,6 +107,11 @@ namespace PKCore.Patches
 
         private static string GetEventViewerDir()
         {
+            // 1. Primary: {GameRoot}\PKCore\EventViewer
+            string pkcoreDir = Path.Combine(Paths.GameRootPath, "PKCore", "EventViewer");
+            if (Directory.Exists(pkcoreDir))
+                return pkcoreDir;
+
             string asmPath = typeof(Plugin).Assembly.Location;
             try
             {
@@ -145,13 +150,35 @@ namespace PKCore.Patches
 
             try
             {
-                string path = Path.Combine(GetEventViewerDir(), filename);
-                if (!File.Exists(path))
-                    return null;
+                string dir = GetEventViewerDir();
+                string baseName = Path.GetFileNameWithoutExtension(filename);
+                string ddsPath = Path.Combine(dir, baseName + ".dds");
+                string pngPath = Path.Combine(dir, baseName + ".png");
 
-                byte[] bytes = File.ReadAllBytes(path);
-                var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-                if (!ImageConversion.LoadImage(tex, bytes, false))
+                Texture2D tex = null;
+                string loadedPath = null;
+
+                if (File.Exists(ddsPath))
+                {
+                    tex = DDSLoader.LoadDDS(ddsPath);
+                    loadedPath = ddsPath;
+                }
+                else if (File.Exists(pngPath))
+                {
+                    byte[] bytes = File.ReadAllBytes(pngPath);
+                    tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                    if (!ImageConversion.LoadImage(tex, bytes, false))
+                    {
+                        UnityEngine.Object.Destroy(tex);
+                        tex = null;
+                    }
+                    else
+                    {
+                        loadedPath = pngPath;
+                    }
+                }
+
+                if (tex == null)
                     return null;
 
                 tex.wrapMode = TextureWrapMode.Clamp;
@@ -165,7 +192,7 @@ namespace PKCore.Patches
                     100f
                 );
                 cache.hideFlags = HideFlags.HideAndDontSave;
-                Plugin.Log?.LogInfo($"[S1VaadBanishEffect] Loaded True Rune emblem: {path} ({tex.width}x{tex.height})");
+                Plugin.Log?.LogInfo($"[S1VaadBanishEffect] Loaded True Rune emblem: {loadedPath} ({tex.width}x{tex.height})");
                 return cache;
             }
             catch (Exception ex)
@@ -802,7 +829,7 @@ namespace PKCore.Patches
 
             if (leknaatCasting)
             {
-                var gateSprite = LoadRuneSprite("rune_gate.png", ref _gateRuneSprite, ref _triedLoadGateRune);
+                var gateSprite = LoadRuneSprite("rune_gate.dds", ref _gateRuneSprite, ref _triedLoadGateRune);
                 EnsureCasterVisual(
                     village,
                     MAP1_NPC_LEKNAAT,
@@ -820,7 +847,7 @@ namespace PKCore.Patches
 
             if (joshuaCasting)
             {
-                var dragonSprite = LoadRuneSprite("rune_dragon.png", ref _dragonRuneSprite, ref _triedLoadDragonRune);
+                var dragonSprite = LoadRuneSprite("rune_dragon.dds", ref _dragonRuneSprite, ref _triedLoadDragonRune);
                 EnsureCasterVisual(
                     village,
                     MAP1_NPC_JOSHUA,
