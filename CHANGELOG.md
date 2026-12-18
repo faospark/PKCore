@@ -4,6 +4,25 @@ All notable changes to PKCore (formerly PKextended) are documented in this file.
 
 ---
 
+## [2026.12.18]
+
+### Added / Improved
+- **Community Custom Language Pack Loader & One-Shot Addressables Text Dumper ([CustomLanguagePackPatch.cs](Patches/CustomLanguagePackPatch.cs), [LanguageTextDumpPatch.cs](Patches/LanguageTextDumpPatch.cs), [custom_language_packs_guide.md](Documentation/custom_language_packs_guide.md), [ModConfiguration.cs](ModConfiguration.cs), [Plugin.cs](Plugin.cs))**:
+  - Added `CustomLanguagePackPatch` loading community translation packs from `PKCore/Languages/{packFolder}/` (`manifest.json`, `text_gsd1.json`, `text_gsd2.json`, `text_add.json`, optional `settings_ui.json`, and optional `.ttf`/`.otf` fallback/replacement fonts for missing scripts like Thai, Vietnamese, or Cyrillic), overlaying strings directly into `TextMasterData.TextSet.fileNodes` with zero per-frame overhead while leaving native launcher language selection and save files untouched.
+  - Added `LanguageTextDumpPatch` (`DumpAllLanguageTexts` one-shot toggle) to export all built-in S1, S2, and Shared Addressables text tables across all languages to UTF-8 JSON under `PKCore/Languages/dump/`.
+- **Suikoden I Gallery Event Viewer Expansion (8 Scenes + DDS/PNG Thumbnails) ([S1EventViewerPatch.cs](Patches/S1EventViewerPatch.cs), [S1VaadBanishEffectPatch.cs](Patches/S1VaadBanishEffectPatch.cs))**:
+  - Expanded the Suikoden I Event Viewer (`UIGallery01`) from 4 to **8 additional story scenes** in chronological order (slots `#4`–`#11`: *Mathiu Joins the Liberation Army*, *Gremio's Sacrifice at Soniere Prison*, *Tir's Final Duel with His Father*, *Ted's Sacrifice at Seek Valley*, *Futch's Journey to the Floating Garden*, *Sanchez's Betrayal at Shasarazade*, *Gremio's Revival (108 Stars)*, and *Joshua Helping Leknaat at the Final Battle*), with both DDS and PNG custom thumbnail support.
+  - Fixed `S1VaadBanishEffectPatch` submap transitions between `VAAD_MAP_MONSTERS` and `VAAD_MAP_CASTERS` and refined summoned-monster texture checks.
+- **In-Game Settings & Title Screen Settings 2 Expansion ([InGameSettingsUiPatch.cs](Patches/InGameSettingsUiPatch.cs), [LauncherSettings2UiPatch.cs](Patches/LauncherSettings2UiPatch.cs), [SettingsUiLocalization.cs](Patches/SettingsUiLocalization.cs))**:
+  - Renamed `ButtonPromptSettingsUiPatch` to `InGameSettingsUiPatch` and added live localized settings rows (**Enhanced Save Window** consolidating `ClassicSaveWindow` + `ShowSaveSlotPartyPortraits` + `ShowSaveSlotScreenshots` into `EnhancedSaveWindow` and **Minimal UI** under UI & Menus; **Battle Max HP**, **Enemy Level**, and **Enemy HP** under Battle; **Apple Party Switch**, **Extra Event Viewer**, and **Additional Event Effects** (`EnableS1AdditionalEventEffects`) for Suikoden I; **Loop Cook-Off Matches**, **Cook-Off Cooldown** (`Off` / `Instant` / `Menu Board`), **Hai Yo All Seasonings**, **Rope Climb: Hold R1 = 6**, **Rope Climb: Winner Takes All**, **Independent Bath Upgrade**, **Repeat Statue Rewards**, **Keep Statue Assembled**, **Loop Clive's Quest**, **Loop Final Boss Gauntlet**, **Post-Game Leona**, **Post-Game Castle Minigames**, **Memory Auto-Battle**, **Smart Healing**, **NPC Bath Visitors** for `PKS2BathNPCPatch`, and **Kraken Family Dialogue** for `SquidFam` for Suikoden II).
+  - Refactored `LauncherSettings2UiPatch` to support multiple custom rows in Title Screen Settings 2 (`UIConfig2Window`), exposing **New Game+** (`EnableNewGamePlus`, consolidating S1 & S2 New Game+) and **Sprite Mode** (`Smooth` / `Pixel`) live on the Title Screen, and moved **Launcher** to regular Settings (`InGameSettingsUiPatch`) as a 3-way selector (**Default** / **Beta** / **PSP**).
+- **S2 Custom Objects Submap & Reload Hardening ([S2CustomObjectInsertionPatch.cs](Patches/S2CustomObjectInsertionPatch.cs))**: Added submap-specific injection support, duplicate-injection guards on cached `MACHIDAT` reloads, and improved custom examine text formatting.
+
+### Changed / Cleaned Up
+- **Diagnostics Configuration Consolidation (`[zz - Diagnostics]`) ([ModConfiguration.cs](ModConfiguration.cs), [Plugin.cs](Plugin.cs), [TextDatabasePatch.cs](Patches/TextDatabasePatch.cs), [BattlePositionPatch.cs](Patches/BattlePositionPatch.cs), [GuardianDeityRepeatRewardsPatch.cs](Patches/GuardianDeityRepeatRewardsPatch.cs))**: Streamlined `[zz - Diagnostics]` from 11 entries down to 4 non-overlapping toggles (`DetailedLogs`, `LogReplaceableTextures`, `LogTextIDs`, `DumpAllLanguageTexts`). Removed orphaned `DumpJsonAssets` and `EnableJsonOverrides` entries, removed `DumpTextDatabase` (superseded by `DumpAllLanguageTexts`), folded `LogBattlePositions` and `EnableGuardianDeityDiagnostics` into `DetailedLogs`, and moved `EnableTavernDiagnostics` and `LogBattleUnitWindow` to internal `HiddenConfigEntry<bool>(false)` toggles.
+
+---
+
 ## [2026.12.16]
 
 ### Added / Improved

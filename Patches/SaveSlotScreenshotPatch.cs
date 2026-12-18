@@ -223,7 +223,7 @@ namespace PKCore.Patches
         [HarmonyPostfix]
         public static void UISaveLoad1_Init_Postfix(UISaveLoad1 __instance)
         {
-            if (__instance == null || !Plugin.Config.ShowSaveSlotScreenshots.Value)
+            if (__instance == null || !Plugin.Config.EnhancedSaveWindow.Value)
                 return;
 
             CleanupInvalidCache();
@@ -234,7 +234,7 @@ namespace PKCore.Patches
         [HarmonyPostfix]
         public static void UISaveLoad2_Init_Postfix(UISaveLoad2 __instance)
         {
-            if (__instance == null || !Plugin.Config.ShowSaveSlotScreenshots.Value)
+            if (__instance == null || !Plugin.Config.EnhancedSaveWindow.Value)
                 return;
 
             CleanupInvalidCache();
@@ -433,8 +433,14 @@ namespace PKCore.Patches
         [HarmonyPostfix]
         public static void UISaveLoadSlot_UpdateItem_Postfix(UISaveLoadSlot __instance, int index, SaveDataSlotInfo info)
         {
-            if (!Plugin.Config.ShowSaveSlotScreenshots.Value || __instance == null)
+            if (__instance == null)
                 return;
+
+            if (!Plugin.Config.EnhancedSaveWindow.Value)
+            {
+                HideSlotBackdrop(__instance);
+                return;
+            }
 
             try
             {
@@ -450,7 +456,7 @@ namespace PKCore.Patches
         [HarmonyPostfix]
         public static void UISaveLoadBase_OnUpdateItem_Postfix(UISaveLoadBase __instance, int itemCount, SaveDataSlotInfo info, GameObject obj)
         {
-            if (!Plugin.Config.ShowSaveSlotScreenshots.Value || obj == null)
+            if (obj == null)
                 return;
 
             try
@@ -458,12 +464,26 @@ namespace PKCore.Patches
                 UISaveLoadSlot slotInstance = obj.GetComponent<UISaveLoadSlot>();
                 if (slotInstance == null) return;
 
+                if (!Plugin.Config.EnhancedSaveWindow.Value)
+                {
+                    HideSlotBackdrop(slotInstance);
+                    return;
+                }
+
                 UpdateSlotBackdrop(slotInstance, itemCount, info);
             }
             catch (Exception ex)
             {
                 Plugin.Log.LogError($"[SaveSlotScreenshot] Error in OnUpdateItem_Postfix for slot {itemCount}: {ex.Message}");
             }
+        }
+
+        private static void HideSlotBackdrop(UISaveLoadSlot slotInstance)
+        {
+            if (slotInstance == null) return;
+            GameObject targetUI = slotInstance.objSet01 != null ? slotInstance.objSet01 : slotInstance.gameObject;
+            if (targetUI == null) return;
+            HideBackdrop(targetUI.transform.Find(BACKDROP_OBJ_NAME));
         }
 
         private static bool IsS1SaveWindowOrTransfer(int slotNo)

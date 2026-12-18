@@ -53,7 +53,7 @@ public static class MACHICON_OnMapInitPatch
         string parsedMapId = ParseMapIdFromMachiName(machiName);
         UpdateCurrentMapId(parsedMapId);
 
-        if (!string.IsNullOrEmpty(CurrentMapId) && !Plugin.HasExternalReplayPlus)
+        if (!string.IsNullOrEmpty(CurrentMapId))
         {
             S2FinalBossReplayPatch.CheckAndResetFinalBoss(CurrentMapId, PreviousMapId);
         }
@@ -137,13 +137,10 @@ public static class MachiLoader_Load_Patch
 
             S2CookOffLoopPatch.OnBeforeMapEventInit();
 
-            if (!Plugin.HasExternalReplayPlus)
-            {
-                S2CliveQuestReplayPatch.CheckAndResetCliveQuest(mapId);
-                S2FinalBossReplayPatch.CheckAndResetFinalBoss(mapId, MACHICON_OnMapInitPatch.CurrentMapId);
-                s2EpilogueLeona.ApplyForMap(mapId);
-                s2EpilogueMinigame.ApplyForMap(mapId);
-            }
+            S2CliveQuestReplayPatch.CheckAndResetCliveQuest(mapId);
+            S2FinalBossReplayPatch.CheckAndResetFinalBoss(mapId, MACHICON_OnMapInitPatch.CurrentMapId);
+            s2EpilogueLeona.ApplyForMap(mapId);
+            s2EpilogueMinigame.ApplyForMap(mapId);
         }
         catch (Exception ex)
         {

@@ -99,7 +99,7 @@ public partial class CustomTexturePatch
             Plugin.Config.SpriteMode.Value,
             Plugin.Config.MinimalUI.Value,
             Plugin.Config.MercFortFence.Value,
-            Plugin.Config.ClassicSaveWindow.Value,
+            Plugin.Config.EnhancedSaveWindow.Value,
             Plugin.Config.TirRunTexture.Value
         );
 

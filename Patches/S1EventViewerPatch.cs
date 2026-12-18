@@ -170,8 +170,8 @@ namespace PKCore.Patches
                 FlagEdits = new[] { (32, (byte)1, (byte)(2 | 4 | 8 | 16 | 32)) },
                 ForceAll108Stars = true,
                 ExitOnEventEnd = true,
-                ExitOnFlagIndex = 32,
-                ExitOnFlagMask = 32
+                ExitOnFlagIndex = 31,
+                ExitOnFlagMask = 0x20
             },
             [CUSTOM_ID_JOSHUA] = new CustomEventDef
             {
@@ -253,6 +253,8 @@ namespace PKCore.Patches
             return besideDll;
         }
 
+        private static Il2CppStringArray _originalEventThumbPath;
+
         private static void EnsureThumbArrayExpanded()
         {
             if (_thumbListExpanded)
@@ -261,6 +263,8 @@ namespace PKCore.Patches
             var orig = UIGallery01.event_thumb_path;
             if (orig == null || orig.Length != 16)
                 return;
+
+            _originalEventThumbPath = orig;
 
             // New order (24 entries):
             //   0..2:   Vanilla S1 #1..#3 (omake_083..085)
@@ -290,6 +294,16 @@ namespace PKCore.Patches
             Plugin.Log?.LogInfo("[S1EventViewer] Expanded Event Viewer list to 24 entries (12 S1 + 12 S2).");
         }
 
+        private static void RestoreOriginalThumbArray()
+        {
+            if (!_thumbListExpanded || _originalEventThumbPath == null)
+                return;
+
+            UIGallery01.event_thumb_path = _originalEventThumbPath;
+            _thumbListExpanded = false;
+            Plugin.Log?.LogInfo("[S1EventViewer] Restored vanilla Event Viewer list (16 entries).");
+        }
+
         // =====================================================================
         // 1. UIGallery01.Init — Expand list and fix S1 badge/unlock for slots 4..7
         // =====================================================================
@@ -298,12 +312,15 @@ namespace PKCore.Patches
         [HarmonyPrefix]
         private static void UIGallery01_Init_Prefix(GSDTitleSelect.State _state)
         {
-            if (!IsEnabled || _state != GSDTitleSelect.State.GalleryEvent)
+            if (_state != GSDTitleSelect.State.GalleryEvent)
                 return;
 
             try
             {
-                EnsureThumbArrayExpanded();
+                if (IsEnabled)
+                    EnsureThumbArrayExpanded();
+                else
+                    RestoreOriginalThumbArray();
             }
             catch (Exception ex)
             {

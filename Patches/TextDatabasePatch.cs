@@ -2,10 +2,6 @@ using HarmonyLib;
 using PKCore.Patches;
 using System;
 using System.Collections.Generic;
-using System.IO;
-using System.Text.Json;
-using System.Text.Encodings.Web;
-using UnityEngine.SceneManagement;
 
 namespace PKCore.Patches;
 
@@ -50,97 +46,6 @@ public class TextDatabasePatch
             _suppressHookTracking = prev;
         }
     }
-
-    // ── Text Database Dump ──────────────────────────────────────────────────────
-    // Additive per-session accumulator. Saved to PKCore/Debug/TextDB_GSD*.json on
-    // scene unload so it grows across play sessions. Format matches DialogOverrides.json.
-    private static Dictionary<string, string> _dumpGSD1 = new(StringComparer.OrdinalIgnoreCase);
-    private static Dictionary<string, string> _dumpGSD2 = new(StringComparer.OrdinalIgnoreCase);
-    private static int _newEntriesSinceLastSave = 0;
-    private const int AutoSaveThreshold = 200; // also save mid-session after N new entries
-
-    public static void Initialize()
-    {
-        if (!Plugin.Config.DumpTextDatabase.Value) return;
-
-        string debugDir = Path.Combine(BepInEx.Paths.GameRootPath, "PKCore", "Debug");
-        Directory.CreateDirectory(debugDir);
-
-        // Load existing dumps so we don't overwrite already-collected data
-        LoadExistingDump(Path.Combine(debugDir, "TextDB_GSD1.json"), _dumpGSD1);
-        LoadExistingDump(Path.Combine(debugDir, "TextDB_GSD2.json"), _dumpGSD2);
-
-        Plugin.Log.LogInfo($"[TextDump] Loaded existing: {_dumpGSD1.Count} GSD1 entries, {_dumpGSD2.Count} GSD2 entries");
-
-        // Save on scene unload so we don't lose a session's data
-        SceneManager.sceneUnloaded += (UnityEngine.Events.UnityAction<Scene>)(_ => SaveDumps());
-    }
-
-    private static void LoadExistingDump(string path, Dictionary<string, string> target)
-    {
-        if (!File.Exists(path)) return;
-        try
-        {
-            var loaded = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(path));
-            if (loaded == null) return;
-            foreach (var kvp in loaded)
-                target[kvp.Key] = kvp.Value;
-        }
-        catch (Exception ex)
-        {
-            Plugin.Log.LogWarning($"[TextDump] Could not load {Path.GetFileName(path)}: {ex.Message}");
-        }
-    }
-
-    private static void AccumulateEntry(string id, int index, int gsd, string text)
-    {
-        if (!Plugin.Config.DumpTextDatabase.Value) return;
-        if (string.IsNullOrEmpty(text)) return;
-
-        string key = $"{id}:{index}";
-        var dict = gsd == 1 ? _dumpGSD1 : _dumpGSD2;
-
-        if (!dict.ContainsKey(key) || dict[key] != text)
-        {
-            dict[key] = text;
-            _newEntriesSinceLastSave++;
-
-            if (_newEntriesSinceLastSave >= AutoSaveThreshold)
-                SaveDumps();
-        }
-    }
-
-    public static void SaveDumps()
-    {
-        if (!Plugin.Config.DumpTextDatabase.Value || _newEntriesSinceLastSave == 0) return;
-        _newEntriesSinceLastSave = 0;
-
-        string debugDir = Path.Combine(BepInEx.Paths.GameRootPath, "PKCore", "Debug");
-        var options = new JsonSerializerOptions
-        {
-            WriteIndented = true,
-            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-        };
-
-        System.Threading.Tasks.Task.Run(() =>
-        {
-            try
-            {
-                if (_dumpGSD1.Count > 0)
-                    File.WriteAllText(Path.Combine(debugDir, "TextDB_GSD1.json"),
-                        JsonSerializer.Serialize(new SortedDictionary<string, string>(_dumpGSD1), options));
-                if (_dumpGSD2.Count > 0)
-                    File.WriteAllText(Path.Combine(debugDir, "TextDB_GSD2.json"),
-                        JsonSerializer.Serialize(new SortedDictionary<string, string>(_dumpGSD2), options));
-                Plugin.Log.LogInfo($"[TextDump] Saved — {_dumpGSD1.Count} GSD1, {_dumpGSD2.Count} GSD2 entries");
-            }
-            catch (Exception ex)
-            {
-                Plugin.Log.LogError($"[TextDump] Save failed: {ex.Message}");
-            }
-        });
-    }
-    // ────────────────────────────────────────────────────────────────────────────
 
     // Patch GetSystemText to intercept ID-based lookups
     // Using Priority.Last to run after other mods (like SuikodenFix) so we can override their fixes if a custom override exists
@@ -220,12 +125,6 @@ public class TextDatabasePatch
                 PortraitSystemPatch.OnDialogueLineFetched(LastMessageTextId);
             }
         }
-
-        // Accumulate for persistent text DB dump
-        string currentGame = GameDetection.GetCurrentGame();
-        int gsdNum = currentGame == "GSD1" ? 1 : currentGame == "GSD2" ? 2 : 0;
-        if (gsdNum > 0)
-            AccumulateEntry(id, index, gsdNum, __result);
 
         // 2. Speaker Injection
         if (!Plugin.Config.EnableDialogOverrides.Value)
@@ -335,10 +234,6 @@ public class TextDatabasePatch
                 PortraitSystemPatch.OnDialogueLineFetched(LastMessageTextId);
             }
         }
-
-        // Accumulate for persistent text DB dump
-        if (gsd == 1 || gsd == 2)
-            AccumulateEntry(id, index, gsd, __result);
 
         // 2. Speaker Injection
         if (!Plugin.Config.EnableDialogOverrides.Value)

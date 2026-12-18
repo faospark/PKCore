@@ -6,11 +6,13 @@ A consolidated changelog-style overview of recent updates across all active modd
 
 ## 1. Suikoden I & II HD Remaster Mods
 
-### PKCore (Nov 20 – Dec 16, 2026)
+### PKCore (Nov 20 – Dec 18, 2026)
 
 #### UI, Save/Load & In-Game Settings (S1 & S2)
-- **Unified Live Sprite Mode (`SpriteMode`: `Smooth` / `Pixel`)** *(Dec 16)*: Consolidated the 4 separate Project Kyaro sprite/filtering/SMAA/post-processing options into a single live **`Sprite Mode`** toggle at the top of the in-game Settings menu (localized in all 9 languages) — switching instantly between Project Kyaro HD sprites (`Smooth`) and original pixel sprites (`Pixel`) without restarting.
-- **Full In-Game PKCore Settings Menu (16 Live Options + Live Launcher Switcher)** *(Dec 13–16)*: Injects 16 live, 9-language localized options directly into the native in-game Settings menu (`UIConfigWindow`) with instant runtime re-apply (no restart needed) — **Sprite Mode**, **Button Prompts**, **Save Point Color** (now including `Continuous` and `Random` modes with sprite caching), **Classic Window Set**, **World Map Clouds**, **World Map Sunrays**, **Colored Intro & Flashbacks**, **Color Grading LUT**, **Live Mini-Map**, **Resolution Scale**, **Stats Unite Box**, **Dialog Box Size**, **Battle UI Tips**, **Battle Camera Zoom**, **Scaled Down Menu**, and **Battle Position** — plus a live **`Launcher` (`Default` / `PSP`)** choice row in Title Screen Settings 2 (`UIConfig2Window`).
+- **Unified Live Sprite Mode (`SpriteMode`: `Smooth` / `Pixel`)** *(Dec 16–17)*: Consolidated the 4 separate Project Kyaro sprite/filtering/SMAA/post-processing options into a single live **`Sprite Mode`** toggle at the top of both the in-game Settings menu and Title Screen Settings 2 (localized in all 9 languages) — switching instantly between Project Kyaro HD sprites (`Smooth`) and original pixel sprites (`Pixel`) without restarting.
+- **Full In-Game PKCore Settings Menu & Companion Mod Controls (`InGameSettingsUiPatch` + `LauncherSettings2UiPatch`)** *(Dec 13–18)*:
+  - Renamed `ButtonPromptSettingsUiPatch` to `InGameSettingsUiPatch` and exposed 16+ live, 9-language localized options directly in `UIConfigWindow` with instant runtime re-apply — **Sprite Mode**, **Button Prompts**, **Save Point Color** (including `Continuous` and `Random` modes with sprite caching), **Classic Window Set**, **World Map Clouds**, **World Map Sunrays**, **Colored Intro & Flashbacks**, **Color Grading LUT**, **Live Mini-Map**, **Resolution Scale**, **Stats Unite Box**, **Dialog Box Size**, **Battle UI Tips**, **Battle Camera Zoom**, **Scaled Down Menu**, **Battle Position**, plus companion-mod rows for **NPC Bath Visitors** (`PKS2BathNPCPatch`) and **Kraken Family Dialogue** (`SquidFam`).
+  - Expanded Title Screen Settings 2 (`UIConfig2Window`) to support multiple live rows: **Launcher** (`Default` / `PSP`) and **Sprite Mode**.
 - **Stats Menu Unite Attack Info Box (`ShowStatsMenuUniteInfo`)** *(Dec 15)*: Adds a native-styled **Unite** window directly beneath the party list on the Stats menu (`UIMainStrengthMenu`) for both **Suikoden I & II**, cloning the active window frame and typography, pulling localized Unite and partner names from built-in game data, highlighting partners currently in the active party, deduplicating variants, and toggling live from the Settings menu.
 - **Save/Load Overhaul, Caching & Scrollbar Polish** *(Nov 20 – Dec 16)*:
   - **RAM & Disk Save Cache (`SaveLoadCachePatch`)** *(Dec 14, updated Dec 16)*: Caches decoded save JSON in RAM and `BepInEx/cache/PKCore/SaveCache` with file timestamp/size validation, instant invalidation on save/delete, and full compatibility with `Suikoden Fix`'s `EditSavePatch.Load`.
@@ -22,8 +24,8 @@ A consolidated changelog-style overview of recent updates across all active modd
 
 #### Suikoden I Quality of Life, Story & Gallery Expansion
 - **Suikoden I Native Title Screen New Game+ (`EnableS1NewGamePlus`)** *(Dec 15)*: Detects cleared Suikoden I saves (`_clrsave_GSD1` / `ending_save`), injects a localized **`NEW GAME+`** option above `NEW GAME`, opens `UISaveLoad1` as a save-slot picker, and carries over **Potch**, **Rock's Storage**, and **Character progression** (`player_base[0..77]`: levels, EXP, HP/MP, stats, weapon levels/runes, equipped/held gear — stripping the story-granted Soul Eater Rune `#1` so Gregminster's inheritance scene plays cleanly).
-- **Suikoden I Gallery Event Viewer Expansion (`S1EventViewerPatch`)** *(Dec 16)*: Expands the Suikoden I Event Viewer (`UIGallery01`) in chronological order with 4 additional story scenes complete with custom thumbnails and JSON snapshots — *Gremio's Sacrifice at Soniere Prison*, *Tir's Final Duel with His Father (Post-Duel)*, *Futch's Journey to the Floating Garden*, and *Joshua Helping Leknaat at the Final Battle*.
-- **Gregminster Banishment Cutscene Visual Enhancement (`S1VaadBanishEffectPatch`)** *(Dec 16)*: Enhances the pre-finale Gregminster cutscene (`vaad`, in both normal gameplay and the Event Viewer) with pulsing Gate Rune & Dragon Rune auras, floating True Rune emblems (`rune_gate.png` / `rune_dragon.png`), and light-dissolve effects on Windy's summoned monsters.
+- **Suikoden I Gallery Event Viewer Expansion (`S1EventViewerPatch` — 8 Added Scenes)** *(Dec 16–18)*: Expands the Suikoden I Event Viewer (`UIGallery01`) in chronological order with **8 additional story scenes** (slots `#4`–`#11`: *Mathiu Joins the Liberation Army*, *Gremio's Sacrifice at Soniere Prison*, *Tir's Final Duel with His Father*, *Ted's Sacrifice at Seek Valley*, *Futch's Journey to the Floating Garden*, *Sanchez's Betrayal at Shasarazade*, *Gremio's Revival (108 Stars)*, and *Joshua Helping Leknaat at the Final Battle*), with both DDS and PNG custom thumbnail support and JSON snapshot overrides.
+- **Gregminster Banishment Cutscene Visual Enhancement (`S1VaadBanishEffectPatch`)** *(Dec 16–18)*: Enhances the pre-finale Gregminster cutscene (`vaad`, in both normal gameplay and the Event Viewer) with pulsing Gate Rune & Dragon Rune auras, floating True Rune emblems, light-dissolve effects on Windy's summoned monsters, and fixed submap transitions between `VAAD_MAP_MONSTERS` and `VAAD_MAP_CASTERS`.
 - **Suikoden I Apple Party Switching (`EnableS1ApplePartySwitch`)** *(Dec 16)*: Allows Apple in Toran Castle HQ to open the native party-switching menu immediately after her normal dialogue finishes (in addition to Mathiu and Sanchez), safely guarded so story cutscenes and Seika recruitment are never disrupted.
 
 #### Battle, Runes & Character Rebalancing (S1 & S2)
@@ -49,14 +51,16 @@ A consolidated changelog-style overview of recent updates across all active modd
 - **Suikoden II New Game+** *(Nov 29, updated Dec 13)*: Native **`NEW GAME+`** Title Screen option carrying over Potch, Warehouse items, Character builds/stats/equipment/runes (stripping story-granted Bright Shield & Black Sword), Cooking Recipes, and **Suggestion Box letter progression (`meyasu_data`)** across all 9 languages.
 - **Post-Game & Quest Replay** *(Nov 20, fixed Nov 27)*: Clive Quest Replay, configurable L'Renouille Final Boss Gauntlet Replay, Post-Final-Boss Epilogue Leona Tavern & Castle Minigames (scoped strictly to post-Beast Rune saves), Repeatable Guardian Deity Statue Rewards, and War Battle Formation Menu sync.
 
-#### Multi-Language Portraits, Custom Objects, Display & Performance (S1 & S2)
-- **Suikoden I & II Visual Custom Object Insertion + Day/Night Support** *(Dec 16)*: Added visual custom object insertion for **Suikoden I** (`S1CustomObjectTexture.json`), split per-game JSON configs (`S1` / `S2` with backwards-compatible fallback), added `NightTexture` and `TimeOfDay` (`Day`/`Morning`, `Night`, `Any`) live day/night transitions for Suikoden II, and published a full `custom_objects_guide.md`.
+#### Localization, Custom Objects, Portraits, Display & Performance (S1 & S2)
+- **Community Custom Language Packs & One-Shot Text Dumper (`CustomLanguagePackPatch` & `LanguageTextDumpPatch`)** *(Dec 18)*: Added a zero-overhead community translation pack loader (`PKCore/Languages/{packFolder}/` with `manifest.json`, `text_gsd1/gsd2/add.json`, optional `settings_ui.json`, and custom `.ttf`/`.otf` fallback/replacement fonts for scripts like Thai, Vietnamese, or Cyrillic), plus a one-shot `DumpAllLanguageTexts` Addressables text dumper and `custom_language_packs_guide.md`.
+- **Suikoden I & II Visual Custom Object Insertion + Day/Night & Submap Support** *(Dec 16–17)*: Added visual custom object insertion for **Suikoden I** (`S1CustomObjectTexture.json`), split per-game JSON configs (`S1` / `S2` with backwards-compatible fallback), added `NightTexture` and `TimeOfDay` (`Day`/`Morning`, `Night`, `Any`) live day/night transitions, submap-specific injection, duplicate-injection guards on cached reloads, and a full `custom_objects_guide.md`.
 - **Multi-Language Custom NPC Portrait System (All 8 Languages)** *(Dec 14)*: Language-agnostic text ID normalization, embedded 8-language `PortraitNameAliases.json` (generated via `suikotool aliases`), centralized `S1SpeakerNames.json` / `S2SpeakerNames.json`, decoupled `@` / `#<id>@` speaker & portrait syntax, S1 expression variants, and path-keyed `Dictionary<string, Sprite>` caching.
 - **World-Only Render Scaling with Native UI (`ResolutionScale`)** *(Dec 13)*: Renders active 3D/world cameras to a scaled offscreen `RenderTexture` (`0.5`–`2.0`) while keeping all UI, menus, and portraits at 100% native resolution, with `WorldToScreenPoint` alignment for floating battle UI.
 - **Borderless Window & Cursor** *(Nov 20, fixed Dec 13)*: True Win32 Borderless Fullscreen with `WS_POPUP` / `rcMonitor` taskbar auto-hide fix (keeping smaller custom windows floating) and live mouse cursor toggle.
 
 #### Architecture, Consolidation & Bug Fixes
 - **Event-Driven Patch Modernization & Zero-Reflection** *(Dec 13)*: Eliminated 10 per-frame `Update()` / `GameObject.Find` polling loops in favor of native Harmony hooks (fixing a `UIGallery02` sprite leak), de-reflected `WarAbilityPatch` & `S2CustomObjectInsertionPatch` (plus improved custom object transform handling), hooked `TextMasterData.CurrentLanguage` directly, and upgraded `EnableDebugMenu2` to native `Dbg.isDispMenu` / `DebugMenuRoot`.
+- **Diagnostics Configuration Consolidation & Cleanup** *(Dec 18)*: Streamlined `[zz - Diagnostics]` from 11 entries down to 4 non-overlapping toggles (`DetailedLogs`, `LogReplaceableTextures`, `LogTextIDs`, `DumpAllLanguageTexts`), removed orphaned/superseded entries and legacy `cimgui` artifacts, and updated `configuration_guide.md`.
 - **Plugin Consolidation & Migrations** *(Nov 20, Dec 14)*: Folded `PKBattlePatch`, `PKButtonPrompts`, and `PKReplayPlus` back into `PKCore` for a single-DLL install (with legacy DLL detection), and transferred **Rockaxe Castle Dungeon Escape Talisman (`vi06`)** out of `PKCore` into standalone `PKOpenPaths`.
 
 ---
@@ -81,20 +85,21 @@ A consolidated changelog-style overview of recent updates across all active modd
 
 ---
 
-### SquidFam — Kraken Patch (v1.1.0 – v1.3.0, Nov 2 – Dec 13, 2026)
+### SquidFam — Kraken Patch (v1.1.0 – v1.3.0+, Nov 2 – Dec 18, 2026)
 
-- **v1.3.0 — Genuine Non-Star Family Recruitment** *(Dec 11–13, packaged `v1.3.0`)*:
+- **v1.3.0 — Genuine Non-Star Family Recruitment, Ending Cards & Stability Fixes** *(Dec 11–18)*:
   - Expands the Castle HQ Docks (`vk22`) recruitment cutscene so **Abizboah (Lv 46)**, **Rulodia (Lv 40)**, and **Chuchara (Lv 40)** each get their own Riou spin/jump fanfare, native join banner, and vanilla starting levels without consuming Listening Crystals.
-  - Rewrote the Castle HQ Docks recruitment cutscene and all three phases of ambient dialogue across all 8 languages.
-  - Auto-syncs Tinto Mines flags, self-heals existing saves, strictly treats Abizboah as a non-Star, fixes early Chuchara map-init timing, and adds clear Save Editor reset instructions for existing saves in `README.md`. Legacy spoof mode is now deprecated and off by default.
+  - **Kraken Family Ending Cards (`KrakenEndingCardsPatch`)**: Injects localized 8-language ending epilogue cards in section 5 (`end_dat5`) for recruited Abizboah, Rulodia (with Star badge when `RulodiaAsStar` is active), and Chuchara — fixed an off-by-one slot offset so it coexists cleanly with `PKCore`'s Squirrel Squad ending cards without duplicating Makumaku.
+  - **End-of-Credits Crash Fix (`SyukuseiChk`) & Beast Star Self-Healing**: Removed the unstable `G2_SYS.SyukuseiChk` leaf-function detour that crashed at the end of the credits roll, moved beast-star adjustments into `CountJoinMembers_Postfix`, and added automatic `l_mon_no` reconciliation on every map load.
+  - Rewrote the Castle HQ Docks recruitment cutscene and all three phases of ambient dialogue across all 8 languages, fixed early Chuchara map-init timing, and added Save Editor reset instructions in `README.md`. Legacy spoof mode is now deprecated and off by default.
 - **v1.2.0 — Optional Tinto Mines Routes & Readable Kraken Dialogue** *(Dec 2)*:
   - Added optional toggles to remove Listening Crystal requirements for Rulodia and Abizboah in Tinto Mines, Bright Shield Rune translated kraken dialogue across 8 languages, and 108-Star / Tablet of Promise credit capping (max 2 Stars across the beast pool).
 
 ---
 
-### PKS2BathNPCPatch (v1.0.1 – v1.0.5, Nov 8 – Dec 11, 2026)
+### PKS2BathNPCPatch (v1.0.1 – v1.0.5+, Nov 8 – Dec 17, 2026)
 
-- **v1.0.5 — `FuroEnd` Non-Combatant HP Table Guard** *(Dec 11)*: Guards `G2_SYS.G2_chara_hp` against non-combatant Castle NPC IDs (`>= 83`), preventing `IndexOutOfRangeException` errors during bath healing.
+- **v1.0.5+ — Non-Combatant HP Table Guard & Hook Reliability** *(Dec 11, Dec 17)*: Guards `G2_SYS.G2_chara_hp` against non-combatant Castle NPC IDs (`>= 83`) to prevent `IndexOutOfRangeException` errors during `FuroEnd` bath healing, ensures hooks are always installed cleanly so live toggling works from `PKCore`'s in-game Settings menu, and added a full reverse-engineering white paper on Suikoden II's cut bathhouse NPCs.
 - **v1.0.2–v1.0.4 — Forensic Sprite Audit**: Audited all bathhouse atlases and purged 8 unfinished/placeholder Konami NPC bath sprites (Tony, Marlowe, Gilbert, Boris, Gremio, Yam Koo, Hans, Jude, Maximillian) while retaining Pilika as a static bather.
 - **v1.0.1 — Vignette Protection & Gender Routing**: Protected all 4 native bathhouse vignettes (Flik/Viktor/Nina/Muscle Men), scoped gender routing strictly to Castle NPCs, and fixed 8-bather `G2_hoka` index errors.
 

@@ -43,6 +43,7 @@ public partial class CustomTexturePatch
     internal static HashSet<int> processedTextureIds = new HashSet<int>();
     internal static HashSet<string> processedAtlases = new HashSet<string>();
     internal static HashSet<string> pkSpriteCacheKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    internal static HashSet<string> minimalUiCacheKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     internal static HashSet<int> createdCustomSpriteIds = new HashSet<int>();
     
     // Preloaded sprites
@@ -401,6 +402,8 @@ public partial class CustomTexturePatch
         {
             if (IsProjectKyaroSpritePath(resolvedPath))
                 pkSpriteCacheKeys.Add(textureName);
+            if (!string.IsNullOrEmpty(resolvedPath) && resolvedPath.Contains("minimal", StringComparison.OrdinalIgnoreCase))
+                minimalUiCacheKeys.Add(textureName);
 
             customTextureCache[textureName] = texture;
             return texture;
@@ -949,6 +952,52 @@ public partial class CustomTexturePatch
         SMAAPatch.RefreshLive();
 
         Plugin.Log.LogInfo($"[SpriteMode] Switched live to: {mode}");
+    }
+
+    public static void RefreshTextureIndex() => BuildTextureIndex();
+
+    /// <summary>
+    /// Live switcher for MinimalUI texture variants.
+    /// Updates config, rebuilds texture index, and evicts cached minimal UI textures.
+    /// </summary>
+    public static void ApplyMinimalUiLive(bool enabled)
+    {
+        Plugin.Config.MinimalUI.Value = enabled;
+        try
+        {
+            Plugin.Config.MinimalUI.ConfigFile.Save();
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogWarning($"[MinimalUI] Failed to save config: {ex.Message}");
+        }
+
+        BuildTextureIndex();
+
+        foreach (string key in minimalUiCacheKeys.ToList())
+        {
+            if (customSpriteCache.TryGetValue(key, out Sprite spr) && spr != null)
+            {
+                createdCustomSpriteIds.Remove(spr.GetInstanceID());
+                if (spr.texture != null)
+                    UnityEngine.Object.Destroy(spr.texture);
+                UnityEngine.Object.Destroy(spr);
+            }
+            customSpriteCache.Remove(key);
+
+            if (customTextureCache.TryGetValue(key, out Texture2D tex) && tex != null)
+            {
+                UnityEngine.Object.Destroy(tex);
+            }
+            customTextureCache.Remove(key);
+        }
+        minimalUiCacheKeys.Clear();
+
+        processedTextureIds.Clear();
+        processedAtlases.Clear();
+        replacedTextures.Clear();
+
+        Plugin.Log.LogInfo($"[MinimalUI] Switched live to: {(enabled ? "On" : "Off")}");
     }
 
     private static void EvictTirRunTextureCache()

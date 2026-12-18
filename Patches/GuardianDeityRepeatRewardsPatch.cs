@@ -42,7 +42,7 @@ public static class GuardianDeityRepeatRewardsPatch
 
     public static void LogState(string context)
     {
-        if (!Plugin.Config.EnableGuardianDeityDiagnostics.Value) return;
+        if (!Plugin.Config.DetailedLogs.Value) return;
 
         try
         {
@@ -217,7 +217,7 @@ public static class GuardianDeityRepeatRewardsPatch
             byte step = work.step;
             if (step != _lastObservedStep)
             {
-                if (Plugin.Config.EnableGuardianDeityDiagnostics.Value)
+                if (Plugin.Config.DetailedLogs.Value)
                 {
                     Plugin.Log.LogInfo($"[GuardianDeity] [ShugoMain] Step transition: 0x{_lastObservedStep:X2} -> 0x{step:X2}");
                 }
@@ -231,7 +231,7 @@ public static class GuardianDeityRepeatRewardsPatch
         }
         catch (Exception ex)
         {
-            if (Plugin.Config.EnableGuardianDeityDiagnostics.Value)
+            if (Plugin.Config.DetailedLogs.Value)
             {
                 Plugin.Log.LogError($"[GuardianDeity] Error in ShugoMain prefix: {ex.Message}");
             }

@@ -218,6 +218,50 @@ public class InGameSettingsUiPatch
         },
         new CustomRowDefinition
         {
+            ObjectName = "PKCore_LauncherStyleItem",
+            TitleKey = "Launcher",
+            TitleFallback = "Launcher",
+            DescriptionKey = "Launcher.Description",
+            DescriptionFallback = "Switches between the Default launcher, Beta (unused assets) launcher, and PSP-inspired launcher.",
+            GetCurrentIndex = () =>
+            {
+                if (Plugin.Config?.PSPLauncher?.Value == true)
+                    return 2;
+                if (Plugin.Config?.LoadLauncherUITextures?.Value == true)
+                    return 1;
+                return 0;
+            },
+            GetOptionCount = () => 3,
+            GetDisplayName = idx => idx switch
+            {
+                1 => SettingsUiLocalization.Get("Launcher.Beta", "Beta"),
+                2 => SettingsUiLocalization.Get("Launcher.PSP", "PSP"),
+                _ => SettingsUiLocalization.Get("Launcher.Default", "Default")
+            },
+            ApplyByIndex = idx =>
+            {
+                bool useBeta = (idx == 1);
+                bool usePsp = (idx == 2);
+
+                Plugin.Config.LoadLauncherUITextures.Value = useBeta;
+                try
+                {
+                    Plugin.Config.LoadLauncherUITextures.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[Launcher] Failed to save LoadLauncherUITextures config: {ex.Message}");
+                }
+
+                PSPLauncherPatch.SetPSPLauncherEnabled(usePsp);
+                CustomTexturePatch.RefreshTextureIndex();
+
+                string label = idx == 2 ? "PSP" : (idx == 1 ? "Beta" : "Default");
+                Plugin.Log.LogInfo($"[Launcher] Switched to: {label} (PSPLauncher={usePsp}, LoadLauncherUITextures={useBeta})");
+            }
+        },
+        new CustomRowDefinition
+        {
             ObjectName = "PKCore_ClassicWindowSetItem",
             TitleKey = "ClassicWindowSet",
             TitleFallback = "Classic Window Set",
@@ -243,6 +287,47 @@ public class InGameSettingsUiPatch
                 }
                 Plugin.Log.LogInfo($"[ClassicWindowSet] Switched to: {(enabled ? "On" : "Off")}");
             }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_EnhancedSaveWindowItem",
+            TitleKey = "EnhancedSaveWindow",
+            TitleFallback = "Enhanced Save Window",
+            DescriptionKey = "EnhancedSaveWindow.Description",
+            DescriptionFallback = "Enables the enhanced Save/Load screen with classic styling, party portraits, and area screenshots.",
+            GetCurrentIndex = () => Plugin.Config.EnhancedSaveWindow.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.EnhancedSaveWindow.Value = enabled;
+                try
+                {
+                    Plugin.Config.EnhancedSaveWindow.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[EnhancedSaveWindow] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[EnhancedSaveWindow] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_MinimalUIItem",
+            TitleKey = "MinimalUI",
+            TitleFallback = "Minimal UI",
+            DescriptionKey = "MinimalUI.Description",
+            DescriptionFallback = "Enables minimal UI texture variants. Takes effect when reopening menus or changing areas.",
+            GetCurrentIndex = () => Plugin.Config.MinimalUI.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx => CustomTexturePatch.ApplyMinimalUiLive(idx == 1)
         },
         new CustomRowDefinition
         {
@@ -388,6 +473,90 @@ public class InGameSettingsUiPatch
                 Plugin.Log.LogInfo($"[BattleUITips] Switched to: {(tipsEnabled ? "On" : "Off")}");
             }
         },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_ShowBattleMaxHPItem",
+            TitleKey = "ShowBattleMaxHP",
+            TitleFallback = "Battle Max HP",
+            DescriptionKey = "ShowBattleMaxHP.Description",
+            DescriptionFallback = "Displays both current and maximum HP in the battle party window.",
+            IsVisible = () => !Plugin.HasExternalBattlePatch,
+            GetCurrentIndex = () => Plugin.Config.ShowBattleMaxHP.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.ShowBattleMaxHP.Value = enabled;
+                try
+                {
+                    Plugin.Config.ShowBattleMaxHP.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[ShowBattleMaxHP] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[ShowBattleMaxHP] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_ShowEnemyLevelItem",
+            TitleKey = "ShowEnemyLevel",
+            TitleFallback = "Enemy Level",
+            DescriptionKey = "ShowEnemyLevel.Description",
+            DescriptionFallback = "Displays enemy levels in the battle target selection window.",
+            IsVisible = () => !Plugin.HasExternalBattlePatch,
+            GetCurrentIndex = () => Plugin.Config.ShowEnemyLevelInBattle.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.ShowEnemyLevelInBattle.Value = enabled;
+                try
+                {
+                    Plugin.Config.ShowEnemyLevelInBattle.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[ShowEnemyLevel] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[ShowEnemyLevel] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_ShowEnemyHpItem",
+            TitleKey = "ShowEnemyHp",
+            TitleFallback = "Enemy HP",
+            DescriptionKey = "ShowEnemyHp.Description",
+            DescriptionFallback = "Displays enemy current and maximum HP in the battle target selection window.",
+            IsVisible = () => !Plugin.HasExternalBattlePatch,
+            GetCurrentIndex = () => Plugin.Config.ShowEnemyHpInBattle.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.ShowEnemyHpInBattle.Value = enabled;
+                try
+                {
+                    Plugin.Config.ShowEnemyHpInBattle.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[ShowEnemyHp] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[ShowEnemyHp] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
 
         // --- Game-Exclusive: Suikoden I ---
         new CustomRowDefinition
@@ -440,6 +609,90 @@ public class InGameSettingsUiPatch
                 }
                 S1WorldMapScaleUIPatch.ApplyLive();
                 Plugin.Log.LogInfo($"[S1ScaledDownWorldMap] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_S1ApplePartySwitchItem",
+            TitleKey = "S1ApplePartySwitch",
+            TitleFallback = "Apple Party Switch",
+            DescriptionKey = "S1ApplePartySwitch.Description",
+            DescriptionFallback = "Allows Apple in Toran Castle HQ to open the party-switching menu after her dialogue.",
+            IsVisible = () => GameDetection.IsGSD1(),
+            GetCurrentIndex = () => Plugin.Config.EnableS1ApplePartySwitch.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.EnableS1ApplePartySwitch.Value = enabled;
+                try
+                {
+                    Plugin.Config.EnableS1ApplePartySwitch.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[S1ApplePartySwitch] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[S1ApplePartySwitch] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_S1ExtraEventViewerItem",
+            TitleKey = "S1ExtraEventViewer",
+            TitleFallback = "Extra Event Viewer",
+            DescriptionKey = "S1ExtraEventViewer.Description",
+            DescriptionFallback = "Adds 8 extra Suikoden I story scenes to the Gallery Event Viewer.",
+            IsVisible = () => GameDetection.IsGSD1(),
+            GetCurrentIndex = () => Plugin.Config.EnableS1ExtraEventViewer.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.EnableS1ExtraEventViewer.Value = enabled;
+                try
+                {
+                    Plugin.Config.EnableS1ExtraEventViewer.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[S1ExtraEventViewer] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[S1ExtraEventViewer] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_S1AdditionalEventEffectsItem",
+            TitleKey = "S1AdditionalEventEffects",
+            TitleFallback = "Additional Event Effects",
+            DescriptionKey = "S1AdditionalEventEffects.Description",
+            DescriptionFallback = "Enables enhanced Suikoden I story cutscene visuals and continuous montage BGM.",
+            IsVisible = () => GameDetection.IsGSD1(),
+            GetCurrentIndex = () => Plugin.Config.EnableS1AdditionalEventEffects.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.EnableS1AdditionalEventEffects.Value = enabled;
+                try
+                {
+                    Plugin.Config.EnableS1AdditionalEventEffects.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[S1AdditionalEventEffects] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[S1AdditionalEventEffects] Switched to: {(enabled ? "On" : "Off")}");
             }
         },
 
@@ -510,6 +763,406 @@ public class InGameSettingsUiPatch
         },
         new CustomRowDefinition
         {
+            ObjectName = "PKCore_S2LoopCookOffMatchesItem",
+            TitleKey = "LoopCookOffMatches",
+            TitleFallback = "Loop Cook-Off Matches",
+            DescriptionKey = "LoopCookOffMatches.Description",
+            DescriptionFallback = "Allows replaying all 12 Hai Yo cook-off battles after completing the questline.",
+            IsVisible = () => GameDetection.IsGSD2(),
+            GetCurrentIndex = () => Plugin.Config.LoopCookOffMatches.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.LoopCookOffMatches.Value = enabled;
+                try
+                {
+                    Plugin.Config.LoopCookOffMatches.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[LoopCookOffMatches] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[LoopCookOffMatches] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_S2CookOffCooldownItem",
+            TitleKey = "CookOffCooldown",
+            TitleFallback = "Cook-Off Cooldown",
+            DescriptionKey = "CookOffCooldown.Description",
+            DescriptionFallback = "Controls cooldown between Hai Yo cook-off challenges: Off (vanilla), Instant, or Menu Board.",
+            IsVisible = () => GameDetection.IsGSD2(),
+            GetCurrentIndex = () => (int)Plugin.Config.ReduceCookOffCooldown.Value,
+            GetOptionCount = () => 3,
+            GetDisplayName = idx => idx switch
+            {
+                1 => SettingsUiLocalization.Get("CookOffCooldown.Instant", "Instant"),
+                2 => SettingsUiLocalization.Get("CookOffCooldown.MenuBoard", "Menu Board"),
+                _ => SettingsUiLocalization.Get("Off", "Off")
+            },
+            ApplyByIndex = idx =>
+            {
+                var mode = idx switch
+                {
+                    1 => CookOffCooldownMode.Instant,
+                    2 => CookOffCooldownMode.MenuBoard,
+                    _ => CookOffCooldownMode.Off
+                };
+                Plugin.Config.ReduceCookOffCooldown.Value = mode;
+                try
+                {
+                    Plugin.Config.ReduceCookOffCooldown.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[CookOffCooldown] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[CookOffCooldown] Switched to: {mode}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_S2HaiYoAllSeasoningsItem",
+            TitleKey = "HaiYoAllSeasonings",
+            TitleFallback = "Hai Yo All Seasonings",
+            DescriptionKey = "HaiYoAllSeasonings.Description",
+            DescriptionFallback = "Unlocks all 5 seasonings in Hai Yo's kitchen without needing trade items in inventory.",
+            IsVisible = () => GameDetection.IsGSD2(),
+            GetCurrentIndex = () => Plugin.Config.EnableHaiYoAllSeasonings.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.EnableHaiYoAllSeasonings.Value = enabled;
+                try
+                {
+                    Plugin.Config.EnableHaiYoAllSeasonings.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[HaiYoAllSeasonings] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[HaiYoAllSeasonings] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_S2RopeHoldR1Item",
+            TitleKey = "RopeClimbHoldR1",
+            TitleFallback = "Rope Climb: Hold R1 = 6",
+            DescriptionKey = "RopeClimbHoldR1.Description",
+            DescriptionFallback = "Holding R1 while rolling the die in the Rope Climbing minigame always rolls a 6.",
+            IsVisible = () => GameDetection.IsGSD2(),
+            GetCurrentIndex = () => Plugin.Config.S2RopeClimbingHoldR1RollSix.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.S2RopeClimbingHoldR1RollSix.Value = enabled;
+                try
+                {
+                    Plugin.Config.S2RopeClimbingHoldR1RollSix.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[RopeClimbHoldR1] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[RopeClimbHoldR1] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_S2RopeWinnerTakesAllItem",
+            TitleKey = "RopeClimbWinnerTakesAll",
+            TitleFallback = "Rope Climb: Winner Takes All",
+            DescriptionKey = "RopeClimbWinnerTakesAll.Description",
+            DescriptionFallback = "Enables Winner-Takes-All mode in the Rope Climbing minigame.",
+            IsVisible = () => GameDetection.IsGSD2(),
+            GetCurrentIndex = () => Plugin.Config.S2RopeClimbingWinnerTakesAll.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.S2RopeClimbingWinnerTakesAll.Value = enabled;
+                try
+                {
+                    Plugin.Config.S2RopeClimbingWinnerTakesAll.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[RopeClimbWinnerTakesAll] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[RopeClimbWinnerTakesAll] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_S2IndependentBathUpgradeItem",
+            TitleKey = "IndependentBathUpgrade",
+            TitleFallback = "Independent Bath Upgrade",
+            DescriptionKey = "IndependentBathUpgrade.Description",
+            DescriptionFallback = "Unlocks castle bathhouse remodel tiers based on total recruits (including non-Stars) independently of HQ level.",
+            IsVisible = () => GameDetection.IsGSD2(),
+            GetCurrentIndex = () => Plugin.Config.EnableIndependentBathUpgrade.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.EnableIndependentBathUpgrade.Value = enabled;
+                try
+                {
+                    Plugin.Config.EnableIndependentBathUpgrade.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[IndependentBathUpgrade] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[IndependentBathUpgrade] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_S2RepeatStatueRewardsItem",
+            TitleKey = "RepeatStatueRewards",
+            TitleFallback = "Repeat Statue Rewards",
+            DescriptionKey = "RepeatStatueRewards.Description",
+            DescriptionFallback = "Re-arms the Guardian Deity statue blessing reward whenever the statue is rebuilt or altered.",
+            IsVisible = () => GameDetection.IsGSD2(),
+            GetCurrentIndex = () => Plugin.Config.EnableRepeatStatueRewards.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.EnableRepeatStatueRewards.Value = enabled;
+                try
+                {
+                    Plugin.Config.EnableRepeatStatueRewards.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[RepeatStatueRewards] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[RepeatStatueRewards] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_S2AlwaysKeepStatueAssembledItem",
+            TitleKey = "AlwaysKeepStatueAssembled",
+            TitleFallback = "Keep Statue Assembled",
+            DescriptionKey = "AlwaysKeepStatueAssembled.Description",
+            DescriptionFallback = "Keeps the Guardian Deity statue's assembled 3D model instead of reverting to plain stone.",
+            IsVisible = () => GameDetection.IsGSD2(),
+            GetCurrentIndex = () => Plugin.Config.AlwaysKeepStatueAssembled.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.AlwaysKeepStatueAssembled.Value = enabled;
+                try
+                {
+                    Plugin.Config.AlwaysKeepStatueAssembled.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[AlwaysKeepStatueAssembled] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[AlwaysKeepStatueAssembled] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_S2LoopCliveQuestItem",
+            TitleKey = "LoopCliveQuest",
+            TitleFallback = "Loop Clive's Quest",
+            DescriptionKey = "LoopCliveQuest.Description",
+            DescriptionFallback = "Resets Clive's pursuit quest upon entering Lakewest after completing Sajah Village so it can be replayed.",
+            IsVisible = () => GameDetection.IsGSD2(),
+            GetCurrentIndex = () => Plugin.Config.LoopCliveQuest.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.LoopCliveQuest.Value = enabled;
+                try
+                {
+                    Plugin.Config.LoopCliveQuest.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[LoopCliveQuest] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[LoopCliveQuest] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_S2LoopFinalBossGauntletItem",
+            TitleKey = "LoopFinalBossGauntlet",
+            TitleFallback = "Loop Final Boss Gauntlet",
+            DescriptionKey = "LoopFinalBossGauntlet.Description",
+            DescriptionFallback = "Automatically resets enabled L'Renouille boss encounters upon entering the outer gates after victory.",
+            IsVisible = () => GameDetection.IsGSD2(),
+            GetCurrentIndex = () => Plugin.Config.LoopFinalBossGauntlet.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.LoopFinalBossGauntlet.Value = enabled;
+                try
+                {
+                    Plugin.Config.LoopFinalBossGauntlet.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[LoopFinalBossGauntlet] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[LoopFinalBossGauntlet] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_S2LeonaPostFinalBossItem",
+            TitleKey = "LeonaPostFinalBoss",
+            TitleFallback = "Post-Game Leona",
+            DescriptionKey = "LeonaPostFinalBoss.Description",
+            DescriptionFallback = "Restores Leona and party switching in Dunan Castle's tavern after defeating the final boss.",
+            IsVisible = () => GameDetection.IsGSD2(),
+            GetCurrentIndex = () => Plugin.Config.EnableLeonaPostFinalBoss.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.EnableLeonaPostFinalBoss.Value = enabled;
+                try
+                {
+                    Plugin.Config.EnableLeonaPostFinalBoss.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[LeonaPostFinalBoss] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[LeonaPostFinalBoss] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_S2CastleMinigamesPostFinalBossItem",
+            TitleKey = "CastleMinigamesPostFinalBoss",
+            TitleFallback = "Post-Game Castle Minigames",
+            DescriptionKey = "CastleMinigamesPostFinalBoss.Description",
+            DescriptionFallback = "Keeps Dunan Castle minigames accessible during the post-final-boss epilogue.",
+            IsVisible = () => GameDetection.IsGSD2(),
+            GetCurrentIndex = () => Plugin.Config.EnableCastleMinigamesPostFinalBoss.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.EnableCastleMinigamesPostFinalBoss.Value = enabled;
+                try
+                {
+                    Plugin.Config.EnableCastleMinigamesPostFinalBoss.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[CastleMinigamesPostFinalBoss] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[CastleMinigamesPostFinalBoss] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_S2MemoryAutoBattleItem",
+            TitleKey = "MemoryAutoBattle",
+            TitleFallback = "Memory Auto-Battle",
+            DescriptionKey = "MemoryAutoBattle.Description",
+            DescriptionFallback = "Remembers each character's last manually chosen action and replays it during Auto-Battle.",
+            IsVisible = () => GameDetection.IsGSD2() && !Plugin.HasExternalBattlePatch,
+            GetCurrentIndex = () => Plugin.Config.EnableMemoryAutoBattle.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.EnableMemoryAutoBattle.Value = enabled;
+                try
+                {
+                    Plugin.Config.EnableMemoryAutoBattle.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[MemoryAutoBattle] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[MemoryAutoBattle] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_S2SmartHealingItem",
+            TitleKey = "SmartHealing",
+            TitleFallback = "Smart Healing",
+            DescriptionKey = "SmartHealing.Description",
+            DescriptionFallback = "Automatically revives fallen allies, cures poison, and heals wounds after battle using party items.",
+            IsVisible = () => GameDetection.IsGSD2() && !Plugin.HasExternalBattlePatch,
+            GetCurrentIndex = () => Plugin.Config.EnableSmartHealing.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.EnableSmartHealing.Value = enabled;
+                try
+                {
+                    Plugin.Config.EnableSmartHealing.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[SmartHealing] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[SmartHealing] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
             ObjectName = "PKCore_S2NpcBathVisitorsItem",
             TitleKey = "NpcBathVisitors",
             TitleFallback = "NPC Bath Visitors",
@@ -545,30 +1198,20 @@ public class InGameSettingsUiPatch
             TitleKey = "KrakenDialogue",
             TitleFallback = "Kraken Dialogue",
             DescriptionKey = "KrakenDialogue.Description",
-            DescriptionFallback = "Selects Kraken family dialogue in SquidFam: On (Bright Shield readable dialogue), Legacy (original kraken noises), or Apology (sarcastic fan-fiction apology).",
-            IsVisible = () => GameDetection.IsGSD2() && TryGetSquidFamDialogueEntries(out _, out _),
-            GetCurrentIndex = () =>
-            {
-                if (!TryGetSquidFamDialogueEntries(out var brightShield, out var apology))
-                    return 1;
-                if (apology.Value)
-                    return 2;
-                return brightShield.Value ? 0 : 1;
-            },
-            GetOptionCount = () => 3,
-            GetDisplayName = idx => idx switch
-            {
-                0 => SettingsUiLocalization.Get("On", "On"),
-                2 => SettingsUiLocalization.Get("KrakenDialogue.Apology", "Apology"),
-                _ => SettingsUiLocalization.Get("KrakenDialogue.Legacy", "Legacy"),
-            },
+            DescriptionFallback = "Selects Kraken family dialogue in SquidFam: On (Bright Shield readable dialogue) or Legacy (original kraken noises).",
+            IsVisible = () => GameDetection.IsGSD2() && TryGetSquidFamDialogueEntry(out _),
+            GetCurrentIndex = () => TryGetSquidFamDialogueEntry(out var brightShield) && brightShield.Value ? 0 : 1,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 0
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("KrakenDialogue.Legacy", "Legacy"),
             ApplyByIndex = idx =>
             {
-                if (!TryGetSquidFamDialogueEntries(out var brightShield, out var apology))
+                if (!TryGetSquidFamDialogueEntry(out var brightShield))
                     return;
 
-                brightShield.Value = (idx == 0);
-                apology.Value = (idx == 2);
+                bool enabled = (idx == 0);
+                brightShield.Value = enabled;
                 try
                 {
                     brightShield.ConfigFile.Save();
@@ -577,13 +1220,7 @@ public class InGameSettingsUiPatch
                 {
                     Plugin.Log.LogWarning($"[KrakenDialogue] Failed to save SquidFam config: {ex.Message}");
                 }
-                string modeName = idx switch
-                {
-                    0 => "On",
-                    2 => "Apology",
-                    _ => "Legacy",
-                };
-                Plugin.Log.LogInfo($"[KrakenDialogue] Switched to: {modeName}");
+                Plugin.Log.LogInfo($"[KrakenDialogue] Switched to: {(enabled ? "On" : "Legacy")}");
             }
         },
 
@@ -643,15 +1280,13 @@ public class InGameSettingsUiPatch
 
     private static bool _squidFamChecked = false;
     private static ConfigEntry<bool> _squidFamBrightShieldEntry;
-    private static ConfigEntry<bool> _squidFamApologyEntry;
 
-    private static bool TryGetSquidFamDialogueEntries(out ConfigEntry<bool> brightShield, out ConfigEntry<bool> apology)
+    private static bool TryGetSquidFamDialogueEntry(out ConfigEntry<bool> brightShield)
     {
         if (_squidFamChecked)
         {
             brightShield = _squidFamBrightShieldEntry;
-            apology = _squidFamApologyEntry;
-            return brightShield != null && apology != null;
+            return brightShield != null;
         }
 
         _squidFamChecked = true;
@@ -667,7 +1302,6 @@ public class InGameSettingsUiPatch
                 {
                     var modConfigType = modConfig.GetType();
                     _squidFamBrightShieldEntry = modConfigType.GetField("KrakenBrightShieldDialogue", BindingFlags.Public | BindingFlags.Instance)?.GetValue(modConfig) as ConfigEntry<bool>;
-                    _squidFamApologyEntry = modConfigType.GetField("KrakenCanonFanFictionApology", BindingFlags.Public | BindingFlags.Instance)?.GetValue(modConfig) as ConfigEntry<bool>;
                 }
             }
         }
@@ -677,8 +1311,7 @@ public class InGameSettingsUiPatch
         }
 
         brightShield = _squidFamBrightShieldEntry;
-        apology = _squidFamApologyEntry;
-        return brightShield != null && apology != null;
+        return brightShield != null;
     }
 
     private static bool TryGetState(UIConfigWindow window, out WindowCustomRowsState state)

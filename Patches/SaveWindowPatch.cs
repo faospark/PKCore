@@ -7,6 +7,15 @@ namespace PKCore.Patches
 {
     public class SaveWindowPatch
     {
+        private static readonly Dictionary<int, Vector3> s_origSlotScale = new();
+        private static readonly Dictionary<int, Color> s_origSlotBgColor = new();
+        private static readonly Dictionary<int, Vector3> s_origWindowBgScale = new();
+        private static readonly Dictionary<int, Color> s_origWindowBgColor = new();
+        private static readonly Dictionary<int, Vector3> s_origPanelPos = new();
+        private static readonly Dictionary<int, Vector3> s_origScrollbarPos = new();
+        private static readonly Dictionary<int, Vector3> s_origScrollbarScale = new();
+        private static readonly Dictionary<int, Color> s_origHandleColor = new();
+
         // Hook into GameObject.SetActive to catch save menu activation
         [HarmonyPatch(typeof(GameObject), nameof(GameObject.SetActive))]
         [HarmonyPostfix]
@@ -15,21 +24,31 @@ namespace PKCore.Patches
             if (!value || !Plugin.Config.EnableCustomTextures.Value)
                 return;
 
-            // Only apply if ClassicSaveWindow is enabled
-            if (!Plugin.Config.ClassicSaveWindow.Value)
+            // Check if this is a save/load set (UI_System_SaveLoad_Set00, Set01, etc.)
+            if (!__instance.name.StartsWith("UI_System_SaveLoad_"))
                 return;
 
             // Check which game we're in
             string sceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
             bool isSuikoden1 = GameDetection.IsGSD1() || sceneName.Contains("GSD1", System.StringComparison.OrdinalIgnoreCase) || __instance.name.Contains("SaveLoad1") || UISaveLoad1.Inst != null;
             bool isSuikoden2 = GameDetection.IsGSD2() || sceneName.Contains("GSD2", System.StringComparison.OrdinalIgnoreCase) || __instance.name.Contains("SaveLoad2") || UISaveLoad2.Inst != null;
-            
+
             if (!isSuikoden1 && !isSuikoden2)
                 return;
 
-            // Check if this is a save/load set (UI_System_SaveLoad_Set00, Set01, etc.)
-            if (__instance.name.StartsWith("UI_System_SaveLoad_"))
+            bool enhanced = Plugin.Config.EnhancedSaveWindow.Value;
+
+            if (!enhanced)
             {
+                RestoreVanillaSaveSlot(__instance, isSuikoden1);
+                return;
+            }
+
+            {
+                int slotId = __instance.GetInstanceID();
+                if (!s_origSlotScale.ContainsKey(slotId))
+                    s_origSlotScale[slotId] = __instance.transform.localScale;
+
                 // Apply scaling as requested (0.9, 0.9, 1)
                 __instance.transform.localScale = new Vector3(0.9f, 0.9f, 1f);
                 
@@ -45,6 +64,9 @@ namespace PKCore.Patches
                         Image bgImage = imgBgChild.GetComponent<Image>();
                         if (bgImage != null)
                         {
+                            int bgId = bgImage.GetInstanceID();
+                            if (!s_origSlotBgColor.ContainsKey(bgId))
+                                s_origSlotBgColor[bgId] = bgImage.color;
                             bgImage.color = new Color(0f, 0f, 0f, 0.8f); // Black with 50% opacity
                         }
                     }
@@ -61,7 +83,8 @@ namespace PKCore.Patches
                         imgLineNo.gameObject.SetActive(false);
                         
                         // Check if we already created replacement
-                        if (set01.Find("Img_Line_No_Custom") == null)
+                        Transform existingCustomLine = set01.Find("Img_Line_No_Custom");
+                        if (existingCustomLine == null)
                         {
                             // Get original Image component for reference
                             Image originalImage = imgLineNo.GetComponent<Image>();
@@ -101,7 +124,8 @@ namespace PKCore.Patches
                         }
                         else
                         {
-                            Image existingImage = set01.Find("Img_Line_No_Custom")?.GetComponent<Image>();
+                            existingCustomLine.gameObject.SetActive(true);
+                            Image existingImage = existingCustomLine.GetComponent<Image>();
                             if (existingImage != null)
                             {
                                 UISaveLoadSlot slotComp = __instance.GetComponent<UISaveLoadSlot>() ?? __instance.GetComponentInParent<UISaveLoadSlot>();
@@ -118,30 +142,7 @@ namespace PKCore.Patches
                 
                 // Continue with searching for the main window to insert background
                 // Find UI_System_SaveLoad1 (S1) or UI_System_SaveLoad2 (S2) - traverse up the hierarchy
-                string saveLoadContainerName = isSuikoden1 ? "UI_System_SaveLoad1" : "UI_System_SaveLoad2";
-                Transform current = __instance.transform;
-                Transform uiSystemSaveLoad = null;
-                
-                // Try to find the appropriate UI_System_SaveLoad container by going up the hierarchy
-                while (current != null && uiSystemSaveLoad == null)
-                {
-                    // Check if any sibling is the target container
-                    if (current.parent != null)
-                    {
-                        // Use indexed loop instead of foreach to avoid IL2CPP cast issues
-                        for (int i = 0; i < current.parent.childCount; i++)
-                        {
-                            Transform sibling = current.parent.GetChild(i);
-                            if (sibling.name.StartsWith(saveLoadContainerName))
-                            {
-                                uiSystemSaveLoad = sibling;
-
-                                break;
-                            }
-                        }
-                    }
-                    current = current.parent;
-                }
+                Transform uiSystemSaveLoad = FindSaveLoadContainer(__instance.transform, isSuikoden1);
                 
                 if (uiSystemSaveLoad != null)
                 {
@@ -156,6 +157,9 @@ namespace PKCore.Patches
                         Transform panel = window01.Find("Panel");
                         if (panel != null)
                         {
+                            int panelId = panel.GetInstanceID();
+                            if (!s_origPanelPos.ContainsKey(panelId))
+                                s_origPanelPos[panelId] = panel.localPosition;
                             panel.localPosition = new Vector3(0f, -21.6f, 0f);
                         }
 
@@ -164,6 +168,12 @@ namespace PKCore.Patches
                         Transform scrollbar = window01.Find("Panel/Panel/Scrollbar Vertical");
                         if (scrollbar != null)
                         {
+                            int sbId = scrollbar.GetInstanceID();
+                            if (!s_origScrollbarPos.ContainsKey(sbId))
+                                s_origScrollbarPos[sbId] = scrollbar.localPosition;
+                            if (!s_origScrollbarScale.ContainsKey(sbId))
+                                s_origScrollbarScale[sbId] = scrollbar.localScale;
+
                             scrollbar.localPosition = new Vector3(720.1979f, 368.3988f, 0f);
                             scrollbar.localScale = new Vector3(1.8f, 0.9f, 1f);
 
@@ -177,7 +187,7 @@ namespace PKCore.Patches
                     }
                     else
                     {
-                        Plugin.Log.LogWarning($"[SaveWindowPatch] Could not find Window01, using {saveLoadContainerName} as fallback");
+                        Plugin.Log.LogWarning($"[SaveWindowPatch] Could not find Window01, using {(isSuikoden1 ? "UI_System_SaveLoad1" : "UI_System_SaveLoad2")} as fallback");
                         TryInsertBackground(uiSystemSaveLoad.gameObject, isSuikoden1);
                     }
                 }
@@ -194,49 +204,141 @@ namespace PKCore.Patches
             }
         }
 
+        private static Transform FindSaveLoadContainer(Transform start, bool isSuikoden1)
+        {
+            string saveLoadContainerName = isSuikoden1 ? "UI_System_SaveLoad1" : "UI_System_SaveLoad2";
+            Transform current = start;
+            while (current != null)
+            {
+                if (current.parent != null)
+                {
+                    for (int i = 0; i < current.parent.childCount; i++)
+                    {
+                        Transform sibling = current.parent.GetChild(i);
+                        if (sibling.name.StartsWith(saveLoadContainerName))
+                            return sibling;
+                    }
+                }
+                current = current.parent;
+            }
+            return null;
+        }
+
+        private static void RestoreVanillaSaveSlot(GameObject slotObj, bool isSuikoden1)
+        {
+            try
+            {
+                int slotId = slotObj.GetInstanceID();
+                if (s_origSlotScale.TryGetValue(slotId, out Vector3 origScale))
+                    slotObj.transform.localScale = origScale;
+
+                Transform imgFrame = slotObj.transform.Find("Img_Frame");
+                if (imgFrame != null)
+                {
+                    Transform imgBgChild = imgFrame.Find("Img_BG");
+                    Image bgImage = imgBgChild != null ? imgBgChild.GetComponent<Image>() : null;
+                    if (bgImage != null && s_origSlotBgColor.TryGetValue(bgImage.GetInstanceID(), out Color origColor))
+                        bgImage.color = origColor;
+                }
+
+                Transform set01 = slotObj.transform.Find("Set01");
+                if (set01 != null)
+                {
+                    Transform imgLineNo = set01.Find("Img_Line_No");
+                    if (imgLineNo != null)
+                        imgLineNo.gameObject.SetActive(true);
+
+                    Transform customLine = set01.Find("Img_Line_No_Custom");
+                    if (customLine != null)
+                        customLine.gameObject.SetActive(false);
+                }
+
+                Transform uiSystemSaveLoad = FindSaveLoadContainer(slotObj.transform, isSuikoden1);
+                Transform window01 = uiSystemSaveLoad != null ? uiSystemSaveLoad.Find("Window01") : null;
+                GameObject bgOwner = window01 != null
+                    ? window01.gameObject
+                    : (uiSystemSaveLoad != null ? uiSystemSaveLoad.gameObject : slotObj.transform.parent?.gameObject);
+
+                if (bgOwner != null)
+                {
+                    string customObjName = isSuikoden1 ? "ClassicSaveBackground_S1" : "ClassicSaveBackground_S2";
+                    Transform customBg = bgOwner.transform.Find(customObjName);
+                    if (customBg != null)
+                        customBg.gameObject.SetActive(false);
+
+                    Transform imgBg = bgOwner.transform.Find("Img_bg");
+                    if (imgBg != null)
+                    {
+                        if (s_origWindowBgScale.TryGetValue(imgBg.GetInstanceID(), out Vector3 origBgScale))
+                            imgBg.localScale = origBgScale;
+                        Image bgImg = imgBg.GetComponent<Image>();
+                        if (bgImg != null && s_origWindowBgColor.TryGetValue(bgImg.GetInstanceID(), out Color origBgColor))
+                            bgImg.color = origBgColor;
+                    }
+
+                    Transform imgFlame = bgOwner.transform.Find("Img_Flame");
+                    if (imgFlame != null)
+                        imgFlame.gameObject.SetActive(true);
+                }
+
+                if (window01 != null)
+                {
+                    Transform panel = window01.Find("Panel");
+                    if (panel != null && s_origPanelPos.TryGetValue(panel.GetInstanceID(), out Vector3 origPanelPos))
+                        panel.localPosition = origPanelPos;
+
+                    Transform scrollbar = window01.Find("Panel/Panel/Scrollbar Vertical");
+                    if (scrollbar != null)
+                    {
+                        int sbId = scrollbar.GetInstanceID();
+                        if (s_origScrollbarPos.TryGetValue(sbId, out Vector3 origSbPos))
+                            scrollbar.localPosition = origSbPos;
+                        if (s_origScrollbarScale.TryGetValue(sbId, out Vector3 origSbScale))
+                            scrollbar.localScale = origSbScale;
+
+                        Scrollbar scrollbarComp = scrollbar.GetComponent<Scrollbar>();
+                        if (scrollbarComp != null)
+                            RestoreVanillaScrollIndicator(scrollbarComp);
+                    }
+                }
+            }
+            catch { }
+        }
+
         private static void TryInsertBackground(GameObject saveLoadWindow, bool isSuikoden1)
         {
-            // Use different object names per game to allow both to coexist
-            string customObjName = isSuikoden1 ? "ClassicSaveBackground_S1" : "ClassicSaveBackground_S2";
-            if (saveLoadWindow.transform.Find(customObjName) != null)
-            {
-                if (Plugin.Config.DetailedLogs.Value)
-                {
-                    // Background already exists
-                }
-                return;
-            }
-
-            if (Plugin.Config.DetailedLogs.Value)
-            {
-                // Creating custom background
-            }
-
             // Scale and recolor the default HD Remaster Img_bg
             Transform imgBg = saveLoadWindow.transform.Find("Img_bg");
             if (imgBg != null)
             {
+                int bgTId = imgBg.GetInstanceID();
+                if (!s_origWindowBgScale.ContainsKey(bgTId))
+                    s_origWindowBgScale[bgTId] = imgBg.localScale;
                 imgBg.localScale = new Vector3(1.3f, 1.3f, 1f);
                 Image bgImage = imgBg.GetComponent<Image>();
                 if (bgImage != null)
                 {
+                    int bgIId = bgImage.GetInstanceID();
+                    if (!s_origWindowBgColor.ContainsKey(bgIId))
+                        s_origWindowBgColor[bgIId] = bgImage.color;
                     bgImage.color = new Color(0f, 0f, 0f, 0.5f); // Black with 50% opacity
                 }
-                if (Plugin.Config.DetailedLogs.Value)
-                {
-                    Plugin.Log.LogDebug("[SaveWindowPatch] Scaled and recolored Img_bg");
-                }
             }
-            
+
             // Disable Img_Flame
             Transform imgFlame = saveLoadWindow.transform.Find("Img_Flame");
             if (imgFlame != null)
             {
                 imgFlame.gameObject.SetActive(false);
-                if (Plugin.Config.DetailedLogs.Value)
-                {
-                    Plugin.Log.LogDebug("[SaveWindowPatch] Disabled Img_Flame");
-                }
+            }
+
+            // Use different object names per game to allow both to coexist
+            string customObjName = isSuikoden1 ? "ClassicSaveBackground_S1" : "ClassicSaveBackground_S2";
+            Transform existingCustom = saveLoadWindow.transform.Find(customObjName);
+            if (existingCustom != null)
+            {
+                existingCustom.gameObject.SetActive(true);
+                return;
             }
 
             // Create custom object as child of the save/load window
@@ -309,7 +411,7 @@ namespace PKCore.Patches
         [HarmonyPostfix]
         public static void UISaveLoadSlot_UpdateItem_Postfix(UISaveLoadSlot __instance, int index, SaveDataSlotInfo info)
         {
-            if (__instance == null || !Plugin.Config.EnableCustomTextures.Value || !Plugin.Config.ClassicSaveWindow.Value)
+            if (__instance == null || !Plugin.Config.EnableCustomTextures.Value || !Plugin.Config.EnhancedSaveWindow.Value)
                 return;
 
             UpdateSlotHeaderColor(__instance, index, info);
@@ -319,7 +421,7 @@ namespace PKCore.Patches
         [HarmonyPostfix]
         public static void UISaveLoadBase_OnUpdateItem_Postfix(UISaveLoadBase __instance, int itemCount, SaveDataSlotInfo info, GameObject obj)
         {
-            if (obj == null || !Plugin.Config.EnableCustomTextures.Value || !Plugin.Config.ClassicSaveWindow.Value)
+            if (obj == null || !Plugin.Config.EnableCustomTextures.Value || !Plugin.Config.EnhancedSaveWindow.Value)
                 return;
 
             UISaveLoadSlot slot = obj.GetComponent<UISaveLoadSlot>();
@@ -429,17 +531,19 @@ namespace PKCore.Patches
                 if (verticalScrollbar == null)
                     return;
 
-                bool useClassicColors = Plugin.Config.EnableCustomTextures.Value && Plugin.Config.ClassicSaveWindow.Value;
-                Color? overrideColor = null;
-                if (useClassicColors)
+                bool useEnhanced = Plugin.Config.EnableCustomTextures.Value && Plugin.Config.EnhancedSaveWindow.Value;
+                if (!useEnhanced)
                 {
-                    string sceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
-                    bool isSuikoden1 = GameDetection.IsGSD1()
-                        || sceneName.Contains("GSD1", System.StringComparison.OrdinalIgnoreCase)
-                        || __instance.gameObject.name.Contains("SaveLoad1")
-                        || (UISaveLoad1.Inst != null && UISaveLoad2.Inst == null);
-                    overrideColor = GetClassicScrollCircleColor(isSuikoden1);
+                    RestoreVanillaScrollIndicator(verticalScrollbar);
+                    return;
                 }
+
+                string sceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+                bool isSuikoden1 = GameDetection.IsGSD1()
+                    || sceneName.Contains("GSD1", System.StringComparison.OrdinalIgnoreCase)
+                    || __instance.gameObject.name.Contains("SaveLoad1")
+                    || (UISaveLoad1.Inst != null && UISaveLoad2.Inst == null);
+                Color? overrideColor = GetClassicScrollCircleColor(isSuikoden1);
 
                 ConfigureCircularScrollIndicator(verticalScrollbar, overrideColor);
             }
@@ -513,6 +617,10 @@ namespace PKCore.Patches
             // Hide the squishable native handle graphic while keeping its RectTransform/raycast active for dragging
             if (handleImage != null)
             {
+                int handleId = handleImage.GetInstanceID();
+                if (!s_origHandleColor.ContainsKey(handleId) && handleImage.color.a > 0.01f)
+                    s_origHandleColor[handleId] = handleImage.color;
+
                 Color c = handleImage.color;
                 handleImage.color = new Color(c.r, c.g, c.b, 0f);
             }
@@ -549,6 +657,7 @@ namespace PKCore.Patches
             if (circleRect == null || circleImage == null)
                 return;
 
+            circleObj.SetActive(true);
             circleObj.transform.SetAsLastSibling();
             circleImage.color = baseColor;
 
@@ -564,6 +673,37 @@ namespace PKCore.Patches
 
             s_circleScrollbars[id] = state;
             UpdateCircleIndicatorPosition(state);
+        }
+
+        private static void RestoreVanillaScrollIndicator(Scrollbar scrollbar)
+        {
+            if (scrollbar == null)
+                return;
+
+            int id = scrollbar.GetInstanceID();
+            s_circleScrollbars.Remove(id);
+
+            Transform slidingArea = scrollbar.transform.Find("Sliding Area");
+            if (slidingArea == null && scrollbar.handleRect != null)
+                slidingArea = scrollbar.handleRect.parent;
+            if (slidingArea == null)
+                return;
+
+            Transform existingCircle = slidingArea.Find(CircleIndicatorName);
+            if (existingCircle != null)
+                existingCircle.gameObject.SetActive(false);
+
+            Transform handleTransform = scrollbar.handleRect != null
+                ? scrollbar.handleRect.transform
+                : slidingArea.Find("Handle");
+            Image handleImage = handleTransform != null ? handleTransform.GetComponent<Image>() : null;
+            if (handleImage != null)
+            {
+                if (s_origHandleColor.TryGetValue(handleImage.GetInstanceID(), out Color origColor))
+                    handleImage.color = origColor;
+                else if (handleImage.color.a <= 0.01f)
+                    handleImage.color = new Color(handleImage.color.r, handleImage.color.g, handleImage.color.b, 1f);
+            }
         }
 
         private static void UpdateCircleIndicatorPosition(CircleScrollbarState state)

@@ -125,13 +125,10 @@ This document outlines all available configuration options for PKCore located in
 
 | Setting | Type | Default | Description |
 | :--- | :---: | :---: | :--- |
-| **LogTextIDs** | `bool` | `false` | Log dialogue message IDs to console. Useful for identifying IDs for `DialogOverrides.json` and `SpeakerOverrides.json`. (Verbose!) |
-| **DumpTextDatabase** | `bool` | `false` | Accumulates all seen text IDs and dialogue lines into `PKCore/Debug/TextDB_GSD1.json` and `TextDB_GSD2.json` at runtime. |
-| **DumpJsonAssets** | `bool` | `true` | Dumps all loaded AssetBundle TextAssets and JSON files (e.g., event data, map data, scripts) to `PKCore/Debug/JsonDumps/`. |
-| **EnableJsonOverrides** | `bool` | `true` | Enable loading custom JSON asset overrides from `PKCore/JsonOverrides/` to replace game AssetBundle TextAssets. |
-| **DetailedLogs** | `bool` | `false` | Enable verbose logging for texture replacements and patch lifecycle events. |
+| **DetailedLogs** | `bool` | `false` | Enable verbose diagnostic logging across PKCore patches (textures, battle positions, Guardian Deity, caching, etc.). |
 | **LogReplaceableTextures** | `bool` | `false` | Log every discovered replaceable texture name at runtime. Useful for identifying texture filenames for custom replacements. |
-| **LogBattlePositions** | `bool` | `false` | Log party member coordinates and battle formation offsets on battle start for diagnostic tuning. |
+| **LogTextIDs** | `bool` | `false` | Log dialogue message IDs to console. Useful for identifying IDs for `DialogOverrides.json` and `SpeakerOverrides.json`. (Verbose!) |
+| **DumpAllLanguageTexts** | `bool` | `false` | One-shot full text dumper: on next launch, exports all text tables for all built-in languages across S1, S2, and Shared into `PKCore/Languages/dump/{s1,s2,shared}/<lang>/`. Automatically resets to `false` when complete. |
 
 ---
 

@@ -203,7 +203,7 @@ public static class BattlePositionPatch
                 }
 
                 string preset = Plugin.Config?.S2BattlePositionPreset?.Value ?? "wide";
-                bool logPositions = Plugin.Config != null && Plugin.Config.LogBattlePositions.Value;
+                bool logPositions = Plugin.Config != null && Plugin.Config.DetailedLogs.Value;
 
                 if (logPositions)
                 {
@@ -337,7 +337,7 @@ public static class BattlePositionPatch
                 position.y.seisu = origY + offsetY;
                 position.z.seisu = origZ + offsetZ;
 
-                if (Plugin.Config != null && Plugin.Config.LogBattlePositions.Value)
+                if (Plugin.Config != null && Plugin.Config.DetailedLogs.Value)
                 {
                     string preset = Plugin.Config?.S2BattlePositionPreset?.Value ?? "wide";
                     Plugin.Log.LogInfo($"[BattlePositionPatch] Preset '{preset}' Slot {slot} (CharaID {charaID}): ({origX}, {origY}, {origZ}) -> ({position.x.seisu}, {position.y.seisu}, {position.z.seisu}) [Offset: ({offsetX}, {offsetY}, {offsetZ})]");
@@ -358,7 +358,7 @@ public static class BattlePositionPatch
         {
             try
             {
-                if (Plugin.Config == null || !Plugin.Config.LogBattlePositions.Value)
+                if (Plugin.Config == null || !Plugin.Config.DetailedLogs.Value)
                     return;
 
                 var battleWork = GSD2::BATTLE_WORK.Instance;

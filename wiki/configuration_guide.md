@@ -157,20 +157,14 @@ This document outlines all available configuration options for **PKCore** locate
 
 ## [zz - Diagnostics]
 
-**Logging, Data Dumps & Asset Overrides**
+**Logging & Data Dumps**
 
 | Setting | Type | Default | Description |
 | :--- | :---: | :---: | :--- |
-| **LogTextIDs** | `bool` | `false` | Log dialogue message IDs to console. Useful for identifying IDs for `DialogOverrides.json` and `SpeakerOverrides.json`. |
-| **DumpTextDatabase** | `bool` | `false` | Accumulates all seen text IDs and dialogue lines into `PKCore/Debug/TextDB_GSD1.json` and `TextDB_GSD2.json` at runtime. |
-| **DumpJsonAssets** | `bool` | `true` | Dumps all loaded AssetBundle `TextAsset` and JSON files (e.g., `vd01.json`, event data, map data) to `PKCore/Debug/JsonDumps/`. |
-| **EnableJsonOverrides** | `bool` | `true` | Enable loading custom JSON asset overrides from `PKCore/JsonOverrides/` to replace game AssetBundle `TextAsset`s. |
-| **DetailedLogs** | `bool` | `false` | Enable verbose logging for texture replacements and patch lifecycle events. |
+| **DetailedLogs** | `bool` | `false` | Enable verbose diagnostic logging across PKCore patches (textures, battle positions, Guardian Deity, caching, etc.). |
 | **LogReplaceableTextures** | `bool` | `false` | Log all replaceable texture names discovered during gameplay. Independent of `DetailedLogs`. |
-| **EnableTavernDiagnostics** | `bool` | `false` | Enable forensic diagnostic logging for Dunan Castle Tavern (`vk08`) event flags, flag checks, dialogue, and party-change triggers. |
-| **LogBattlePositions** | `bool` | `false` | Log party member coordinates and battle position adjustments on battle start. |
-| **LogBattleUnitWindow** | `bool` | `false` | Log the battle party window layout (HP/MP text elements, max HP visibility, slot hierarchy) once per slot per battle. |
-| **EnableGuardianDeityDiagnostics** | `bool` | `false` | Enable detailed diagnostics logging for Guardian Deity state transitions and event triggers. |
+| **LogTextIDs** | `bool` | `false` | Log dialogue message IDs to console. Useful for identifying IDs for `DialogOverrides.json` and `SpeakerOverrides.json`. |
+| **DumpAllLanguageTexts** | `bool` | `false` | One-shot full text dumper: on next launch, exports all text tables for all built-in languages across S1, S2, and Shared into `PKCore/Languages/dump/{s1,s2,shared}/<lang>/`. Automatically resets to `false` when complete. |
 
 > [!NOTE]
 > Live event-flag telemetry (`LogEventFlagsS1` / `LogEventFlagsS2`), Dear ImGui telemetry HUD, Battle Lab, and crash diagnostics are provided by **`PKDev`** (requires `PKCore`).

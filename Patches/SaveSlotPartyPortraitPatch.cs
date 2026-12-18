@@ -114,8 +114,14 @@ namespace PKCore.Patches
         [HarmonyPostfix]
         public static void Init_GSD1_Postfix(UISaveLoad1 __instance)
         {
-            if (__instance == null || !Plugin.Config.ShowSaveSlotPartyPortraits.Value)
+            if (__instance == null)
                 return;
+
+            if (!Plugin.Config.EnhancedSaveWindow.Value)
+            {
+                Cleanup();
+                return;
+            }
 
             CleanupLegacyPngThumbnails();
             CleanupInvalidCache();
@@ -129,8 +135,14 @@ namespace PKCore.Patches
         [HarmonyPostfix]
         public static void Init_GSD2_Postfix(UISaveLoad2 __instance)
         {
-            if (__instance == null || !Plugin.Config.ShowSaveSlotPartyPortraits.Value)
+            if (__instance == null)
                 return;
+
+            if (!Plugin.Config.EnhancedSaveWindow.Value)
+            {
+                Cleanup();
+                return;
+            }
 
             CleanupLegacyPngThumbnails();
             CleanupInvalidCache();
@@ -238,8 +250,12 @@ namespace PKCore.Patches
 
             FixEmptySlotNumberText(__instance);
 
-            if (!Plugin.Config.ShowSaveSlotPartyPortraits.Value)
+            if (!Plugin.Config.EnhancedSaveWindow.Value)
+            {
+                if (slotPortraitContainers.TryGetValue(__instance, out GameObject oldContainer) && oldContainer != null)
+                    oldContainer.SetActive(false);
                 return;
+            }
 
             try
             {
@@ -270,8 +286,12 @@ namespace PKCore.Patches
 
                 FixEmptySlotNumberText(slotInstance);
 
-                if (!Plugin.Config.ShowSaveSlotPartyPortraits.Value)
+                if (!Plugin.Config.EnhancedSaveWindow.Value)
+                {
+                    if (slotPortraitContainers.TryGetValue(slotInstance, out GameObject oldContainer) && oldContainer != null)
+                        oldContainer.SetActive(false);
                     return;
+                }
 
                 GameObject set01 = slotInstance.objSet01;
                 GameObject targetUI = set01 != null ? set01 : slotInstance.gameObject;

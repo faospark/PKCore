@@ -22,14 +22,14 @@ public static class LauncherSettings2UiPatch
         public string ObjectName;
         public string TitleKey;
         public string TitleFallback;
-        public string Option0Key;
-        public string Option0Fallback;
-        public string Option1Key;
-        public string Option1Fallback;
+        public string[] OptionKeys;
+        public string[] OptionFallbacks;
         public string DescriptionKey;
         public string DescriptionFallback;
         public Func<int> GetCurrentIndex;
         public Action<int> ApplyByIndex;
+
+        public int OptionCount => OptionKeys != null ? OptionKeys.Length : 0;
     }
 
     private sealed class CustomRowInstance
@@ -49,27 +49,36 @@ public static class LauncherSettings2UiPatch
     {
         new CustomRowDefinition
         {
-            ObjectName = "PKCore_LauncherStyleItem",
-            TitleKey = "Launcher",
-            TitleFallback = "Launcher",
-            Option0Key = "Launcher.Default",
-            Option0Fallback = "Default",
-            Option1Key = "Launcher.PSP",
-            Option1Fallback = "PSP",
-            DescriptionKey = "Launcher.Description",
-            DescriptionFallback = "Switches between the default launcher and the PSP-inspired launcher.",
-            GetCurrentIndex = () => Plugin.Config?.PSPLauncher?.Value == true ? 1 : 0,
-            ApplyByIndex = idx => PSPLauncherPatch.SetPSPLauncherEnabled(idx == 1)
+            ObjectName = "PKCore_NewGamePlusItem",
+            TitleKey = "NewGamePlus",
+            TitleFallback = "New Game+",
+            OptionKeys = new[] { "Off", "On" },
+            OptionFallbacks = new[] { "Off", "On" },
+            DescriptionKey = "NewGamePlus.Description",
+            DescriptionFallback = "Enables New Game+ on the Suikoden I & II Title Screens when a cleared save exists.",
+            GetCurrentIndex = () => Plugin.Config?.EnableNewGamePlus?.Value == true ? 1 : 0,
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.EnableNewGamePlus.Value = enabled;
+                try
+                {
+                    Plugin.Config.EnableNewGamePlus.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[NewGamePlus] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[NewGamePlus] Switched to: {(enabled ? "On" : "Off")}");
+            }
         },
         new CustomRowDefinition
         {
             ObjectName = "PKCore_SpriteModeItem",
             TitleKey = "SpriteMode",
             TitleFallback = "Sprite Mode",
-            Option0Key = "SpriteMode.Smooth",
-            Option0Fallback = "Smooth",
-            Option1Key = "SpriteMode.Pixel",
-            Option1Fallback = "Pixel",
+            OptionKeys = new[] { "SpriteMode.Smooth", "SpriteMode.Pixel" },
+            OptionFallbacks = new[] { "Smooth", "Pixel" },
             DescriptionKey = "SpriteMode.Description",
             DescriptionFallback = "Switches between Project Kyaro Smooth sprites (HD + filtering + SMAA) and original Pixel sprites.",
             GetCurrentIndex = () => Plugin.Config.IsSmoothSprites ? 0 : 1,
@@ -104,12 +113,15 @@ public static class LauncherSettings2UiPatch
         return false;
     }
 
-    private static GameObject FindTemplateItem(UIConfig2Window window)
+    private static GameObject FindTemplateItem(UIConfig2Window window, int desiredOptionCount)
     {
         if (window.ItemObjectList == null)
             return null;
 
+        GameObject arrowMatch = null;
+        GameObject exactToggleMatch = null;
         GameObject fallback = null;
+
         for (int i = 0; i < window.ItemObjectList.Length; i++)
         {
             GameObject candidate = window.ItemObjectList[i];
@@ -117,14 +129,28 @@ public static class LauncherSettings2UiPatch
                 continue;
 
             var comp = candidate.GetComponent<UIConfig2WindowItem>();
-            if (comp != null && comp.SelectType == UIConfig2Window.ConfigItemSelectType.Arrow)
-                return candidate;
+            if (comp == null)
+                continue;
+
+            if (comp.SelectType == UIConfig2Window.ConfigItemSelectType.Arrow &&
+                comp.leftArrow != null && comp.rightArrow != null)
+            {
+                arrowMatch ??= candidate;
+            }
+            else if (comp.SelectType == UIConfig2Window.ConfigItemSelectType.Toggle &&
+                     comp.toggleList != null && comp.toggleList.Count >= desiredOptionCount)
+            {
+                exactToggleMatch ??= candidate;
+            }
 
             if (fallback == null)
                 fallback = candidate;
         }
 
-        return fallback;
+        if (desiredOptionCount > 2)
+            return arrowMatch ?? exactToggleMatch ?? fallback;
+
+        return arrowMatch ?? exactToggleMatch ?? fallback;
     }
 
     private static void EnsureCustomRows(UIConfig2Window window)
@@ -138,13 +164,6 @@ public static class LauncherSettings2UiPatch
             return;
         }
 
-        GameObject template = FindTemplateItem(window);
-        if (template == null)
-        {
-            Plugin.Log.LogWarning("[LauncherSettings2UiPatch] Could not find a template row in UIConfig2Window.");
-            return;
-        }
-
         try
         {
             var state = new WindowState();
@@ -152,6 +171,13 @@ public static class LauncherSettings2UiPatch
             for (int i = 0; i < RowDefinitions.Length; i++)
             {
                 var def = RowDefinitions[i];
+                GameObject template = FindTemplateItem(window, Math.Max(2, def.OptionCount));
+                if (template == null)
+                {
+                    Plugin.Log.LogWarning($"[LauncherSettings2UiPatch] Could not find a template row in UIConfig2Window for '{def.ObjectName}'.");
+                    continue;
+                }
+
                 GameObject clone = UnityEngine.Object.Instantiate(template, window.Content);
                 clone.name = def.ObjectName;
                 clone.transform.SetAsLastSibling();
@@ -209,25 +235,30 @@ public static class LauncherSettings2UiPatch
                 continue;
 
             bool isSelected = (state.SelectedRowIndex == i);
-            int currentIdx = row.Definition.GetCurrentIndex();
+            int optCount = Math.Max(1, row.Definition.OptionCount);
+            int currentIdx = Math.Clamp(row.Definition.GetCurrentIndex(), 0, optCount - 1);
             string title = SettingsUiLocalization.Get(row.Definition.TitleKey, row.Definition.TitleFallback);
-            string opt0 = SettingsUiLocalization.Get(row.Definition.Option0Key, row.Definition.Option0Fallback);
-            string opt1 = SettingsUiLocalization.Get(row.Definition.Option1Key, row.Definition.Option1Fallback);
+            string[] localizedOpts = new string[optCount];
+            for (int k = 0; k < optCount; k++)
+            {
+                localizedOpts[k] = SettingsUiLocalization.Get(row.Definition.OptionKeys[k], row.Definition.OptionFallbacks[k]);
+            }
 
             row.Item.SetLocalizeText(title);
             row.Item.SetNowText(string.Empty);
 
             if (row.Item.SelectType == UIConfig2Window.ConfigItemSelectType.Toggle)
             {
-                row.Item.SetToggleText(new Il2CppStringArray(new[] { opt0, opt1 }));
+                row.Item.SetToggleText(new Il2CppStringArray(localizedOpts));
                 row.Item.SetToggleSelect(currentIdx);
                 row.Item.SetToggleSelectCursor(isSelected ? currentIdx : -1);
             }
-            else
+            else if (row.Item.SelectType == UIConfig2Window.ConfigItemSelectType.Arrow)
             {
-                row.Item.arrowSelectMax = 3;
-                row.Item.SetArrowMessageText(currentIdx == 1 ? opt1 : opt0);
-                row.Item.SetArrowTypeArrowState(1, false, false);
+                row.Item.arrowSelectMax = Math.Max(3, optCount);
+                row.Item.SetArrowMessageText(localizedOpts[currentIdx]);
+                if (row.Item.leftArrow != null && row.Item.rightArrow != null)
+                    row.Item.SetArrowTypeArrowState(1, false, false);
                 row.Item.SetArrowSelectCursor(isSelected ? 0 : -1);
             }
 
@@ -462,12 +493,17 @@ public static class LauncherSettings2UiPatch
             return false;
         }
 
-        // Toggle Left / Right between option 0 and option 1
-        if (GRInputManager.IsRepeat(GRInputManager.Type.Left) ||
-            GRInputManager.IsRepeat(GRInputManager.Type.Right))
+        // Cycle Left / Right across all options in the active row
+        bool pressedLeft = GRInputManager.IsRepeat(GRInputManager.Type.Left);
+        bool pressedRight = GRInputManager.IsRepeat(GRInputManager.Type.Right);
+        if (pressedLeft || pressedRight)
         {
             var activeRow = state.Rows[state.SelectedRowIndex];
-            int nextIdx = activeRow.Definition.GetCurrentIndex() == 0 ? 1 : 0;
+            int count = Math.Max(1, activeRow.Definition.OptionCount);
+            int curIdx = Math.Clamp(activeRow.Definition.GetCurrentIndex(), 0, count - 1);
+            int nextIdx = pressedRight
+                ? (curIdx + 1) % count
+                : (curIdx - 1 + count) % count;
             __instance.SD_MOVE?.Invoke();
             activeRow.Definition.ApplyByIndex(nextIdx);
             SyncRows(__instance, state);

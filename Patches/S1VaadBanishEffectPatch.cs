@@ -37,6 +37,14 @@ namespace PKCore.Patches
         private const int VAAD_VIL = 11;
         private const int VAAD_MAP_MONSTERS = 0;
         private const int VAAD_MAP_CASTERS = 1;
+        private const int SCENE_GREMIO_REVIVAL = 10; // vb5c4 map[8]
+
+        private const int REVIVAL_MAP_NO = 8;
+        private const int REVIVAL_NPC_GREMIO = 7;
+        private const int REVIVAL_NPC_LEKNAAT = 14;
+        private static int _revivalArea = -1;
+        private static int _revivalVil = -1;
+        private static bool _resolvedRevivalVil;
 
         private const int MONSTER_CHARA_MIN = 180;
         private const int MONSTER_CHARA_MAX = 186;
@@ -97,6 +105,23 @@ namespace PKCore.Patches
         // Caster aura & rune visuals (map 1)
         private static CasterAuraVisual _leknaatVisual;
         private static CasterAuraVisual _joshuaVisual;
+
+        // Gremio's Revival visuals (vb5c4 map[8])
+        private static CasterAuraVisual _revivalLeknaatVisual;
+        private static bool _revivalTriggered;
+        private static float _revivalElapsed;
+        private static GameObject _revivalGateFlashObj;
+        private static SpriteRenderer _revivalGateFlashSr;
+        private static GameObject _revivalGateBloomObj;
+        private static SpriteRenderer _revivalGateBloomSr;
+        private static OPDSprite _revivalGremioSprite;
+        private static Renderer _revivalGremioRenderer;
+        private static GameObject _revivalGremioAuraObj;
+        private static SpriteRenderer _revivalGremioAuraSr;
+        private static GameObject _revivalGremioCoreObj;
+        private static SpriteRenderer _revivalGremioCoreSr;
+        private static Vector3 _revivalFlashCenter;
+        private static float _revivalFlashCharHeight = 192f;
 
         // Cached sprites (persisted across scene loads)
         private static Sprite _gateRuneSprite;
@@ -243,13 +268,53 @@ namespace PKCore.Patches
             return _radialAuraSprite;
         }
 
+        private static void EnsureRevivalVillageResolved()
+        {
+            if (_resolvedRevivalVil)
+                return;
+            _resolvedRevivalVil = true;
+
+            try
+            {
+                int areaMax = GSD1::VillageManager.GetAreaMax();
+                for (int a = 0; a < areaMax; a++)
+                {
+                    int vilMax = GSD1::VillageManager.GetVillageMax(a);
+                    for (int v = 0; v < vilMax; v++)
+                    {
+                        string lbl = GSD1::VillageManager.GetVilLabel(a, v);
+                        if (string.Equals(lbl, "vb5c4", StringComparison.OrdinalIgnoreCase))
+                        {
+                            _revivalArea = a;
+                            _revivalVil = v;
+                            return;
+                        }
+                    }
+                }
+            }
+            catch { }
+        }
+
         private static int GetCurrentVaadMap()
         {
             var p = GSD1::OldSrcBase.game_work?.party_data;
-            if (p == null || p.area_no != VAAD_AREA || p.vil_no != VAAD_VIL)
+            if (p == null)
                 return -1;
-            if (p.map_no == VAAD_MAP_MONSTERS || p.map_no == VAAD_MAP_CASTERS)
-                return p.map_no;
+
+            if (p.area_no == VAAD_AREA && p.vil_no == VAAD_VIL)
+            {
+                if (p.map_no == VAAD_MAP_MONSTERS || p.map_no == VAAD_MAP_CASTERS)
+                    return p.map_no;
+                return -1;
+            }
+
+            if (p.map_no == REVIVAL_MAP_NO)
+            {
+                EnsureRevivalVillageResolved();
+                if (_revivalArea >= 0 && p.area_no == _revivalArea && p.vil_no == _revivalVil)
+                    return SCENE_GREMIO_REVIVAL;
+            }
+
             return -1;
         }
 
@@ -294,6 +359,7 @@ namespace PKCore.Patches
 
             CleanupCasterVisual(ref _leknaatVisual);
             CleanupCasterVisual(ref _joshuaVisual);
+            CleanupRevivalVisuals();
 
             _currentVaadMap = -1;
             _activeWave = 0;
@@ -302,6 +368,27 @@ namespace PKCore.Patches
             _monsterSpritesById.Clear();
             _dissolving.Clear();
             _glowPrimed.Clear();
+        }
+
+        private static void CleanupRevivalVisuals()
+        {
+            CleanupCasterVisual(ref _revivalLeknaatVisual);
+            try { if (_revivalGateFlashObj != null) UnityEngine.Object.Destroy(_revivalGateFlashObj); } catch { }
+            try { if (_revivalGateBloomObj != null) UnityEngine.Object.Destroy(_revivalGateBloomObj); } catch { }
+            try { if (_revivalGremioAuraObj != null) UnityEngine.Object.Destroy(_revivalGremioAuraObj); } catch { }
+            try { if (_revivalGremioCoreObj != null) UnityEngine.Object.Destroy(_revivalGremioCoreObj); } catch { }
+            _revivalGateFlashObj = null;
+            _revivalGateFlashSr = null;
+            _revivalGateBloomObj = null;
+            _revivalGateBloomSr = null;
+            _revivalGremioSprite = null;
+            _revivalGremioRenderer = null;
+            _revivalGremioAuraObj = null;
+            _revivalGremioAuraSr = null;
+            _revivalGremioCoreObj = null;
+            _revivalGremioCoreSr = null;
+            _revivalTriggered = false;
+            _revivalElapsed = 0f;
         }
 
         private static int GetNpcEventImage(GSD1::Village_c village, int mapNo, int mapHumanIdx)
@@ -727,6 +814,8 @@ namespace PKCore.Patches
                 ResetState();
         }
 
+        private static bool IsEnabled => Plugin.Config?.EnableS1AdditionalEventEffects?.Value == true;
+
         // =====================================================================
         // 2. Intercept OPDSprite.SetDraw(false) when EVENTCOUT hides a monster
         // =====================================================================
@@ -735,7 +824,7 @@ namespace PKCore.Patches
         [HarmonyPrefix]
         private static bool OPDSprite_SetDraw_Prefix(OPDSprite __instance, bool flag)
         {
-            if (_suppressSetDrawIntercept || _currentVaadMap != VAAD_MAP_MONSTERS || _activeWave == 0 || flag || __instance == null)
+            if (!IsEnabled || _suppressSetDrawIntercept || _currentVaadMap != VAAD_MAP_MONSTERS || _activeWave == 0 || flag || __instance == null)
                 return true;
 
             IntPtr ptr = __instance.Pointer;
@@ -761,6 +850,13 @@ namespace PKCore.Patches
         {
             if (__instance == null)
                 return;
+
+            if (!IsEnabled)
+            {
+                if (_currentVaadMap >= 0)
+                    ResetState();
+                return;
+            }
 
             int vaadMap = GetCurrentVaadMap();
             if (vaadMap < 0)
@@ -807,6 +903,10 @@ namespace PKCore.Patches
                 else if (effectiveMap == VAAD_MAP_MONSTERS)
                 {
                     UpdateMonstersMap(__instance, f33, dt);
+                }
+                else if (effectiveMap == SCENE_GREMIO_REVIVAL)
+                {
+                    UpdateGremioRevivalMap(__instance, flags[32], dt);
                 }
             }
             catch (Exception ex)
@@ -862,6 +962,324 @@ namespace PKCore.Patches
             {
                 CleanupCasterVisual(ref _joshuaVisual);
             }
+        }
+
+        private static void UpdateGremioRevivalMap(GSD1::Village_c village, byte f32, float dt)
+        {
+            var humans = village?.map_human;
+            if (humans == null || humans.Count <= REVIVAL_NPC_LEKNAAT)
+                return;
+
+            var leknaatHuman = humans[REVIVAL_NPC_LEKNAAT];
+            var gremioHuman = humans[REVIVAL_NPC_GREMIO];
+
+            // Require exact flags + warped stage coordinates so uninitialized (0,0) NPCs never trigger early:
+            //   ev[6] runs once (f32 & 0x08) != 0 and warps Leknaat to (60, 14)
+            //   ev[7] runs once (f32 & 0x10) != 0 and warps Gremio to (60, 17)
+            bool leknaatOnStage = (f32 & 0x08) != 0 && leknaatHuman != null && leknaatHuman.map_x == 60 && leknaatHuman.map_y == 14;
+            bool gremioOnStage = (f32 & 0x10) != 0 && gremioHuman != null && gremioHuman.map_x == 60 && gremioHuman.map_y == 17;
+
+            // Phase 1: Leknaat arrives on stage -> pulsing cyan-white aura + floating translucent Gate Rune
+            if (leknaatOnStage && (!_revivalTriggered || _revivalElapsed < 2.8f))
+            {
+                if (_revivalLeknaatVisual == null)
+                {
+                    var lekOpd = leknaatHuman.anime_sprite?.opd_sprite;
+                    if (lekOpd != null)
+                    {
+                        var gateSprite = LoadRuneSprite("rune_gate.png", ref _gateRuneSprite, ref _triedLoadGateRune);
+                        CreateCasterVisualDirect(
+                            lekOpd,
+                            CHARA_LEKNAAT,
+                            gateSprite,
+                            new Color(0.45f, 0.88f, 1.0f, 1.0f),
+                            new Color(0.82f, 0.96f, 1.0f, 1.0f),
+                            ref _revivalLeknaatVisual);
+                    }
+                }
+
+                if (_revivalLeknaatVisual != null)
+                {
+                    UpdateCasterVisual(_revivalLeknaatVisual, dt, 0f, _revivalTriggered);
+
+                    // Gently fade out Leknaat's aura & rune after Gremio has been revived
+                    if (_revivalTriggered && _revivalElapsed > 0.6f)
+                    {
+                        float fadeOut = 1.0f - Mathf.Clamp01((_revivalElapsed - 0.6f) / 2.2f);
+                        if (_revivalLeknaatVisual.AuraRenderer != null)
+                        {
+                            var c = _revivalLeknaatVisual.AuraRenderer.color;
+                            c.a *= fadeOut;
+                            _revivalLeknaatVisual.AuraRenderer.color = c;
+                        }
+                        if (_revivalLeknaatVisual.RuneRenderer != null)
+                        {
+                            var c = _revivalLeknaatVisual.RuneRenderer.color;
+                            c.a *= fadeOut;
+                            _revivalLeknaatVisual.RuneRenderer.color = c;
+                        }
+                    }
+                }
+            }
+            else if (_revivalLeknaatVisual != null)
+            {
+                CleanupCasterVisual(ref _revivalLeknaatVisual);
+            }
+
+            // Phase 2: The instant Gremio warps onto (60, 17), trigger the Gate Rune screen flash + Gremio's revival glow
+            if (gremioOnStage && !_revivalTriggered)
+            {
+                _revivalTriggered = true;
+                _revivalElapsed = 0f;
+
+                _revivalGremioSprite = gremioHuman.anime_sprite?.opd_sprite;
+                _revivalGremioRenderer = null;
+
+                Vector3 gremioCenter = Vector3.zero;
+                float charHeight = 192f;
+                int layer = 0;
+                int sortingLayerId = 0;
+                int gremioOrder = 220;
+
+                if (_revivalGremioSprite != null)
+                {
+                    TryGetCasterWorldBounds(_revivalGremioSprite, ref _revivalGremioRenderer, out gremioCenter, out _, out charHeight);
+                    layer = _revivalGremioRenderer != null ? _revivalGremioRenderer.gameObject.layer : _revivalGremioSprite.gameObject.layer;
+                    sortingLayerId = _revivalGremioRenderer != null ? _revivalGremioRenderer.sortingLayerID : 0;
+                    gremioOrder = _revivalGremioRenderer != null && _revivalGremioRenderer.sortingOrder != 0
+                        ? _revivalGremioRenderer.sortingOrder
+                        : _revivalGremioSprite.sortingOrder;
+                }
+
+                // Center the big Gate Rune flash between Leknaat and Gremio (right at the heart of the scene)
+                _revivalFlashCenter = gremioCenter + new Vector3(0f, charHeight * 0.45f, 0f);
+                _revivalFlashCharHeight = charHeight;
+
+                Material addMat = GetAdditiveSpriteMaterial();
+                var gateSprite = LoadRuneSprite("rune_gate.png", ref _gateRuneSprite, ref _triedLoadGateRune);
+                var auraSprite = GetRadialAuraSprite();
+
+                if (gateSprite != null)
+                {
+                    _revivalGateFlashObj = new GameObject("PKCore_RevivalGateFlash");
+                    _revivalGateFlashObj.layer = layer;
+                    _revivalGateFlashObj.transform.position = new Vector3(_revivalFlashCenter.x, _revivalFlashCenter.y, _revivalFlashCenter.z - 0.25f);
+                    _revivalGateFlashSr = _revivalGateFlashObj.AddComponent<SpriteRenderer>();
+                    _revivalGateFlashSr.sprite = gateSprite;
+                    if (addMat != null) _revivalGateFlashSr.sharedMaterial = addMat;
+                    if (sortingLayerId != 0) _revivalGateFlashSr.sortingLayerID = sortingLayerId;
+                    _revivalGateFlashSr.sortingOrder = 6000;
+                    _revivalGateFlashSr.color = new Color(0.80f, 0.96f, 1.0f, 0f);
+                }
+
+                _revivalGateBloomObj = new GameObject("PKCore_RevivalGateBloom");
+                _revivalGateBloomObj.layer = layer;
+                _revivalGateBloomObj.transform.position = new Vector3(_revivalFlashCenter.x, _revivalFlashCenter.y, _revivalFlashCenter.z - 0.20f);
+                _revivalGateBloomSr = _revivalGateBloomObj.AddComponent<SpriteRenderer>();
+                _revivalGateBloomSr.sprite = auraSprite;
+                if (addMat != null) _revivalGateBloomSr.sharedMaterial = addMat;
+                if (sortingLayerId != 0) _revivalGateBloomSr.sortingLayerID = sortingLayerId;
+                _revivalGateBloomSr.sortingOrder = 5999;
+                _revivalGateBloomSr.color = new Color(0.50f, 0.90f, 1.0f, 0f);
+
+                // Gremio's revival glow (soft outer cyan-gold halo behind + ethereal core shimmer over him)
+                _revivalGremioAuraObj = new GameObject("PKCore_RevivalGremioAura");
+                _revivalGremioAuraObj.layer = layer;
+                _revivalGremioAuraObj.transform.position = new Vector3(gremioCenter.x, gremioCenter.y, gremioCenter.z + 0.05f);
+                _revivalGremioAuraSr = _revivalGremioAuraObj.AddComponent<SpriteRenderer>();
+                _revivalGremioAuraSr.sprite = auraSprite;
+                if (addMat != null) _revivalGremioAuraSr.sharedMaterial = addMat;
+                if (sortingLayerId != 0) _revivalGremioAuraSr.sortingLayerID = sortingLayerId;
+                _revivalGremioAuraSr.sortingOrder = gremioOrder - 1;
+                _revivalGremioAuraSr.color = new Color(0.70f, 0.95f, 1.0f, 0f);
+
+                _revivalGremioCoreObj = new GameObject("PKCore_RevivalGremioCore");
+                _revivalGremioCoreObj.layer = layer;
+                _revivalGremioCoreObj.transform.position = new Vector3(gremioCenter.x, gremioCenter.y, gremioCenter.z - 0.05f);
+                _revivalGremioCoreSr = _revivalGremioCoreObj.AddComponent<SpriteRenderer>();
+                _revivalGremioCoreSr.sprite = auraSprite;
+                if (addMat != null) _revivalGremioCoreSr.sharedMaterial = addMat;
+                if (sortingLayerId != 0) _revivalGremioCoreSr.sortingLayerID = sortingLayerId;
+                _revivalGremioCoreSr.sortingOrder = gremioOrder + 15;
+                _revivalGremioCoreSr.color = new Color(1.0f, 0.95f, 0.78f, 0f);
+
+                Plugin.Log?.LogInfo($"[S1VaadBanishEffect] Triggered Gremio Revival Gate Rune flash & glow at {gremioCenter} (charHeight={charHeight:F1})");
+            }
+
+            if (!_revivalTriggered)
+                return;
+
+            _revivalElapsed += dt;
+
+            // Animate large Gate Rune flash (0..2.4s: quick surge -> expand -> ethereal fade-out)
+            if (_revivalGateFlashSr != null && _revivalGateFlashObj != null)
+            {
+                const float flashDur = 2.4f;
+                if (_revivalElapsed >= flashDur)
+                {
+                    try { UnityEngine.Object.Destroy(_revivalGateFlashObj); } catch { }
+                    try { if (_revivalGateBloomObj != null) UnityEngine.Object.Destroy(_revivalGateBloomObj); } catch { }
+                    _revivalGateFlashObj = null;
+                    _revivalGateFlashSr = null;
+                    _revivalGateBloomObj = null;
+                    _revivalGateBloomSr = null;
+                }
+                else
+                {
+                    float alpha;
+                    float sizeMult;
+                    if (_revivalElapsed < 0.28f)
+                    {
+                        float k = _revivalElapsed / 0.28f;
+                        alpha = Mathf.Lerp(0f, 0.85f, k);
+                        sizeMult = Mathf.Lerp(1.6f, 3.4f, k);
+                    }
+                    else if (_revivalElapsed < 0.85f)
+                    {
+                        float k = (_revivalElapsed - 0.28f) / 0.57f;
+                        alpha = 0.85f;
+                        sizeMult = Mathf.Lerp(3.4f, 4.1f, k);
+                    }
+                    else
+                    {
+                        float k = (_revivalElapsed - 0.85f) / (flashDur - 0.85f);
+                        alpha = Mathf.Lerp(0.85f, 0f, k * k);
+                        sizeMult = Mathf.Lerp(4.1f, 5.0f, k);
+                    }
+
+                    _revivalGateFlashSr.color = new Color(0.82f, 0.97f, 1.0f, alpha);
+                    float s = (_revivalFlashCharHeight * sizeMult) / 5.12f;
+                    _revivalGateFlashObj.transform.localScale = new Vector3(s, s, 1f);
+
+                    if (_revivalGateBloomSr != null && _revivalGateBloomObj != null)
+                    {
+                        _revivalGateBloomSr.color = new Color(0.55f, 0.92f, 1.0f, alpha * 0.65f);
+                        float bs = (_revivalFlashCharHeight * sizeMult * 1.15f) / 1.28f;
+                        _revivalGateBloomObj.transform.localScale = new Vector3(bs, bs, 1f);
+                    }
+                }
+            }
+
+            // Animate Gremio's revival glow (0..3.8s: warm cyan-gold glow that pulses then smoothly disappears)
+            if (_revivalGremioAuraSr != null && _revivalGremioAuraObj != null)
+            {
+                const float glowDur = 3.8f;
+                if (_revivalElapsed >= glowDur)
+                {
+                    try { UnityEngine.Object.Destroy(_revivalGremioAuraObj); } catch { }
+                    try { if (_revivalGremioCoreObj != null) UnityEngine.Object.Destroy(_revivalGremioCoreObj); } catch { }
+                    _revivalGremioAuraObj = null;
+                    _revivalGremioAuraSr = null;
+                    _revivalGremioCoreObj = null;
+                    _revivalGremioCoreSr = null;
+                }
+                else
+                {
+                    Vector3 gCenter = _revivalGremioAuraObj.transform.position;
+                    float gHeight = _revivalFlashCharHeight;
+                    if (_revivalGremioSprite != null && TryGetCasterWorldBounds(_revivalGremioSprite, ref _revivalGremioRenderer, out var wc, out _, out float ch))
+                    {
+                        gCenter = wc;
+                        gHeight = ch;
+                        int gOrder = _revivalGremioRenderer != null && _revivalGremioRenderer.sortingOrder != 0
+                            ? _revivalGremioRenderer.sortingOrder
+                            : _revivalGremioSprite.sortingOrder;
+                        _revivalGremioAuraSr.sortingOrder = gOrder - 1;
+                        if (_revivalGremioCoreSr != null) _revivalGremioCoreSr.sortingOrder = gOrder + 15;
+                    }
+
+                    float fadeIn = Mathf.Clamp01(_revivalElapsed / 0.35f);
+                    float fadeOut = _revivalElapsed < 1.5f ? 1.0f : (1.0f - Mathf.Clamp01((_revivalElapsed - 1.5f) / (glowDur - 1.5f)));
+                    float env = fadeIn * fadeOut * fadeOut;
+                    float pulse = 0.5f + 0.5f * Mathf.Sin(_revivalElapsed * 5.5f);
+
+                    Color auraCol = Color.Lerp(new Color(0.55f, 0.92f, 1.0f, 1f), new Color(1.0f, 0.88f, 0.50f, 1f), 0.35f + 0.25f * pulse);
+                    auraCol.a = env * (0.62f + 0.20f * pulse);
+                    _revivalGremioAuraSr.color = auraCol;
+                    _revivalGremioAuraObj.transform.position = new Vector3(gCenter.x, gCenter.y, gCenter.z + 0.05f);
+                    float auraScale = (gHeight * (1.70f + 0.20f * pulse)) / 1.28f;
+                    _revivalGremioAuraObj.transform.localScale = new Vector3(auraScale, auraScale, 1f);
+
+                    if (_revivalGremioCoreSr != null && _revivalGremioCoreObj != null)
+                    {
+                        // Soft bright shimmer over Gremio that fades slightly faster than the outer halo
+                        float coreFadeOut = _revivalElapsed < 1.0f ? 1.0f : (1.0f - Mathf.Clamp01((_revivalElapsed - 1.0f) / 1.8f));
+                        _revivalGremioCoreSr.color = new Color(0.95f, 0.98f, 1.0f, fadeIn * coreFadeOut * coreFadeOut * (0.48f + 0.18f * pulse));
+                        _revivalGremioCoreObj.transform.position = new Vector3(gCenter.x, gCenter.y, gCenter.z - 0.05f);
+                        float coreScale = (gHeight * (1.15f + 0.12f * pulse)) / 1.28f;
+                        _revivalGremioCoreObj.transform.localScale = new Vector3(coreScale, coreScale, 1f);
+                    }
+                }
+            }
+        }
+
+        private static CasterAuraVisual CreateCasterVisualDirect(
+            OPDSprite opd,
+            int expectedImageId,
+            Sprite runeSprite,
+            Color auraColor,
+            Color runeColor,
+            ref CasterAuraVisual vis)
+        {
+            if (vis != null && vis.CasterSprite != null)
+                return vis;
+            if (opd == null || opd.transform == null)
+                return null;
+
+            var tr = opd.transform;
+            Renderer casterMr = null;
+            TryGetCasterWorldBounds(opd, ref casterMr, out var worldCenter, out float worldTopY, out float charHeight);
+
+            int baseOrder = opd.sortingOrder;
+            int layer = casterMr != null ? casterMr.gameObject.layer : tr.gameObject.layer;
+            int sortingLayerId = casterMr != null ? casterMr.sortingLayerID : 0;
+            if (casterMr != null && casterMr.sortingOrder != 0)
+                baseOrder = casterMr.sortingOrder;
+
+            Material addMat = GetAdditiveSpriteMaterial();
+
+            var auraObj = new GameObject($"PKCore_RevivalAura_{expectedImageId}");
+            auraObj.layer = layer;
+            auraObj.transform.position = new Vector3(worldCenter.x, worldCenter.y, worldCenter.z + 0.05f);
+            var auraSr = auraObj.AddComponent<SpriteRenderer>();
+            auraSr.sprite = GetRadialAuraSprite();
+            if (addMat != null) auraSr.sharedMaterial = addMat;
+            if (sortingLayerId != 0) auraSr.sortingLayerID = sortingLayerId;
+            auraSr.sortingOrder = baseOrder - 1;
+            auraSr.color = new Color(auraColor.r, auraColor.g, auraColor.b, 0f);
+            auraSr.enabled = false;
+
+            GameObject runeObj = null;
+            SpriteRenderer runeSr = null;
+            if (runeSprite != null)
+            {
+                runeObj = new GameObject($"PKCore_RevivalRune_{expectedImageId}");
+                runeObj.layer = layer;
+                runeObj.transform.position = new Vector3(worldCenter.x, worldTopY + charHeight * 0.30f, worldCenter.z - 0.1f);
+                runeSr = runeObj.AddComponent<SpriteRenderer>();
+                runeSr.sprite = runeSprite;
+                if (addMat != null) runeSr.sharedMaterial = addMat;
+                if (sortingLayerId != 0) runeSr.sortingLayerID = sortingLayerId;
+                runeSr.sortingOrder = 5000;
+                runeSr.color = new Color(runeColor.r, runeColor.g, runeColor.b, 0f);
+                runeSr.enabled = false;
+            }
+
+            vis = new CasterAuraVisual
+            {
+                CasterSprite = opd,
+                CasterRenderer = casterMr,
+                AuraObj = auraObj,
+                AuraRenderer = auraSr,
+                RuneObj = runeObj,
+                RuneRenderer = runeSr,
+                Elapsed = 0f,
+                AuraColor = auraColor,
+                RuneColor = runeColor,
+                PrimedMaterial = false,
+                CharHeight = charHeight
+            };
+            return vis;
         }
 
         private static void UpdateMonstersMap(GSD1::Village_c village, byte f33, float dt)

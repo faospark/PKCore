@@ -19,7 +19,6 @@ public class Plugin : BasePlugin
     public static bool IsMainThread => System.Threading.Thread.CurrentThread.ManagedThreadId == MainThreadId;
     public static bool HasExternalBattlePatch { get; private set; }
     public static bool HasExternalButtonPrompts { get; private set; }
-    public static bool HasExternalReplayPlus { get; private set; }
 
     public override void Load()
     {
@@ -88,6 +87,7 @@ public class Plugin : BasePlugin
         Patches.S2CookOffScorePatch.Update();
         Patches.LiveMiniMapPatch.Update();
         Patches.StatsMenuUnitePatch.Update();
+        Patches.LanguageTextDumpPatch.Update();
         AssetLoader.Update();
     }
 
@@ -108,12 +108,6 @@ public class Plugin : BasePlugin
             {
                 HasExternalButtonPrompts = true;
                 Log.LogWarning("[PKCore] Detected legacy standalone 'PKButtonPrompts.dll'. PKButtonPrompts is now built into PKCore — skipping built-in button prompt patch to avoid duplicates. Please remove PKButtonPrompts.dll from BepInEx/plugins/.");
-            }
-
-            if (plugins.ContainsKey("faospark.pkreplayplus"))
-            {
-                HasExternalReplayPlus = true;
-                Log.LogWarning("[PKCore] Detected legacy standalone 'PKReplayPlus.dll'. PKReplayPlus is now built into PKCore — skipping built-in replay/epilogue patches to avoid duplicates. Please remove PKReplayPlus.dll from BepInEx/plugins/.");
             }
         }
         catch (System.Exception ex)
@@ -239,12 +233,21 @@ public class Plugin : BasePlugin
             PortraitSystemPatch.Initialize();
         }
 
+        // Community Custom Language Pack loader (PKCore/Languages/<pack>/)
+        CustomLanguagePackPatch.Initialize(harmony);
+
+        // One-shot full language text dumper (Diagnostics)
+        if (Config.DumpAllLanguageTexts.Value)
+        {
+            Log.LogInfo("Initializing LanguageTextDumpPatch...");
+            LanguageTextDumpPatch.Initialize();
+        }
+
         // Dialog Text ID interceptor and placeholder replacement (independent of NPC portraits)
-        if (Config.EnableDialogOverrides.Value || Config.LogTextIDs.Value || Config.DumpTextDatabase.Value)
+        if (Config.EnableDialogOverrides.Value || Config.LogTextIDs.Value)
         {
             Log.LogInfo("Patching TextDatabasePatch & SaveDataProcessor...");
             harmony.PatchAll(typeof(TextDatabasePatch));
-            TextDatabasePatch.Initialize();
 
             // Ensure dialog override files are loaded even when EnablePortraitSystem is false
             if (Config.EnableDialogOverrides.Value)
@@ -276,16 +279,17 @@ public class Plugin : BasePlugin
             S1CustomObjectInsertionPatch.Initialize(Config.EnableS1CustomObjectInsertion.Value, harmony);
         }
 
-        // Suikoden 1 Extra Event Viewer Scenes
-        if (Config.EnableS1ExtraEventViewer.Value)
-        {
-            Log.LogInfo("Patching S1EventViewerPatch...");
-            harmony.PatchAll(typeof(S1EventViewerPatch));
-        }
+        // Suikoden 1 Extra Event Viewer Scenes (always patched so in-game Settings toggle takes effect live)
+        Log.LogInfo("Patching S1EventViewerPatch...");
+        harmony.PatchAll(typeof(S1EventViewerPatch));
 
         // Suikoden 1 Pre-Finale Monster Banish Glow/Dissolve Effect (vaad)
         Log.LogInfo("Patching S1VaadBanishEffectPatch...");
         harmony.PatchAll(typeof(S1VaadBanishEffectPatch));
+
+        // Suikoden 1 Night Before the Final Battle Continuous BGM Fix
+        Log.LogInfo("Patching S1NightMontageBgmPatch...");
+        harmony.PatchAll(typeof(S1NightMontageBgmPatch));
 
         // Suikoden 2 Custom Object Insertion
         if (Config.EnableS2CustomObjectInsertion.Value)
@@ -294,19 +298,10 @@ public class Plugin : BasePlugin
             S2CustomObjectInsertionPatch.Initialize(Config.EnableS2CustomObjectInsertion.Value, harmony);
         }
 
-        // Suikoden 1 New Game+
-        if (Config.EnableS1NewGamePlus.Value)
-        {
-            Log.LogInfo("Patching S1NewGamePlusPatch...");
-            S1NewGamePlusPatch.Initialize(harmony);
-        }
-
-        // Suikoden 2 New Game+
-        if (Config.EnableS2NewGamePlus.Value)
-        {
-            Log.LogInfo("Patching S2NewGamePlusPatch...");
-            S2NewGamePlusPatch.Initialize(harmony);
-        }
+        // Suikoden 1 & 2 New Game+ (always patched so Settings 2 toggle takes effect live)
+        Log.LogInfo("Patching S1NewGamePlusPatch & S2NewGamePlusPatch...");
+        S1NewGamePlusPatch.Initialize(harmony);
+        S2NewGamePlusPatch.Initialize(harmony);
 
         // Apply Dialog Patch (Dialog Box Scaling — always patched so in-game Settings toggle takes effect live)
         Log.LogInfo("Patching DialogBoxScalePatch...");
@@ -327,12 +322,9 @@ public class Plugin : BasePlugin
         // Disable specific va4_04 map objects (Suikoden 1) - always active
         harmony.PatchAll(typeof(S1DisableObjectsPatch));
 
-        // Suikoden 1: Allow Apple in Toran Castle HQ to switch party members after her dialogue
-        if (Config.EnableS1ApplePartySwitch.Value)
-        {
-            Log.LogInfo("Patching S1ApplePartySwitchPatch...");
-            S1ApplePartySwitchPatch.Initialize(harmony);
-        }
+        // Suikoden 1: Allow Apple in Toran Castle HQ to switch party members after her dialogue (always patched so in-game Settings toggle takes effect live)
+        Log.LogInfo("Patching S1ApplePartySwitchPatch...");
+        S1ApplePartySwitchPatch.Initialize(harmony);
 
         // Disable UITips (UI_Root/UI_Canvas_Root/UITips)
         if (Config.DisableUITips.Value)
@@ -429,19 +421,13 @@ public class Plugin : BasePlugin
         harmony.PatchAll(typeof(SaveLoadCachePatch));
         SaveLoadCachePatch.PatchSuikodenFixCompat(harmony);
 
-        // Save Slot Party Portrait Patch
-        if (Config.ShowSaveSlotPartyPortraits.Value)
-        {
-            Log.LogInfo("Patching SaveSlotPartyPortraitPatch...");
-            harmony.PatchAll(typeof(SaveSlotPartyPortraitPatch));
-        }
+        // Save Slot Party Portrait Patch (always patched so in-game Settings toggle takes effect live)
+        Log.LogInfo("Patching SaveSlotPartyPortraitPatch...");
+        harmony.PatchAll(typeof(SaveSlotPartyPortraitPatch));
 
-        // Save Slot Area Screenshot Patch
-        if (Config.ShowSaveSlotScreenshots.Value)
-        {
-            Log.LogInfo("Patching SaveSlotScreenshotPatch...");
-            harmony.PatchAll(typeof(SaveSlotScreenshotPatch));
-        }
+        // Save Slot Area Screenshot Patch (always patched so in-game Settings toggle takes effect live)
+        Log.LogInfo("Patching SaveSlotScreenshotPatch...");
+        harmony.PatchAll(typeof(SaveSlotScreenshotPatch));
 
 
         // Suikoden 2 Cook-off battle synchronization & live scoring assistant
@@ -451,12 +437,9 @@ public class Plugin : BasePlugin
         MACHICON_OnMapInitPatch.OnMapChangedEvent += () => Patches.S2CookOffLoopPatch.CheckAndResetCookOffs(MACHICON_OnMapInitPatch.CurrentMapId);
         MACHICON_OnMapInitPatch.OnMapChangedEvent += () => Patches.CustomTexturePatch.RefreshSavePointColorForRoomEntry(MACHICON_OnMapInitPatch.CurrentMapId);
 
-        // Suikoden 2 Rope Climbing (Kikori) minigame enhancements
-        if (Config.S2RopeClimbingHoldR1RollSix.Value || Config.S2RopeClimbingWinnerTakesAll.Value)
-        {
-            Log.LogInfo("Patching S2RopeClimbingPatch...");
-            harmony.PatchAll(typeof(Patches.S2RopeClimbingPatch));
-        }
+        // Suikoden 2 Rope Climbing (Kikori) minigame enhancements (always patched so in-game Settings toggles take effect live)
+        Log.LogInfo("Patching S2RopeClimbingPatch...");
+        harmony.PatchAll(typeof(Patches.S2RopeClimbingPatch));
 
         // Suikoden 2 Independent Castle Bathhouse Upgrade (counts Stars + non-Stars)
         Log.LogInfo("Patching S2CastleBathUpgradePatch...");
@@ -477,41 +460,33 @@ public class Plugin : BasePlugin
         Log.LogInfo("Patching InGameSettingsUiPatch...");
         harmony.PatchAll(typeof(Patches.InGameSettingsUiPatch));
 
-        // Suikoden 2 Replay, Epilogue & Guardian Blessing Patches (reabsorbed from PKReplayPlus)
-        if (!HasExternalReplayPlus)
-        {
-            if (Config.LoopCliveQuest.Value)
-                Log.LogInfo("Patching S2CliveQuestReplayPatch...");
-            if (Config.LoopFinalBossGauntlet.Value || Config.ResetGauntletOnNextEntry.Value)
-                Log.LogInfo("Patching S2FinalBossReplayPatch...");
-            if (Config.EnableLeonaPostFinalBoss.Value)
-                Log.LogInfo("Patching S2EpilogueLeonaPatch...");
-            if (Config.EnableCastleMinigamesPostFinalBoss.Value)
-                Log.LogInfo("Patching S2EpilogueMinigamePatch...");
-            if (Config.EnableRepeatStatueRewards.Value || Config.AlwaysKeepStatueAssembled.Value)
-                Log.LogInfo("Patching GuardianDeityRepeatRewardsPatch...");
+        // Suikoden 2 Replay, Epilogue & Guardian Blessing Patches
+        if (Config.LoopCliveQuest.Value)
+            Log.LogInfo("Patching S2CliveQuestReplayPatch...");
+        if (Config.LoopFinalBossGauntlet.Value || Config.ResetGauntletOnNextEntry.Value)
+            Log.LogInfo("Patching S2FinalBossReplayPatch...");
+        if (Config.EnableLeonaPostFinalBoss.Value)
+            Log.LogInfo("Patching S2EpilogueLeonaPatch...");
+        if (Config.EnableCastleMinigamesPostFinalBoss.Value)
+            Log.LogInfo("Patching S2EpilogueMinigamePatch...");
+        if (Config.EnableRepeatStatueRewards.Value || Config.AlwaysKeepStatueAssembled.Value)
+            Log.LogInfo("Patching GuardianDeityRepeatRewardsPatch...");
 
-            harmony.PatchAll(typeof(S2LeonaOnMapInitPrefixPatch));
-            harmony.PatchAll(typeof(S2LeonaSaveMenuInitPrefixPatch));
-            harmony.PatchAll(typeof(S2MinigameOnMapInitPrefixPatch));
-            harmony.PatchAll(typeof(S2MinigameSaveMenuInitPrefixPatch));
-            harmony.PatchAll(typeof(GuardianDeityRepeatRewardsPatch));
-        }
+        harmony.PatchAll(typeof(S2LeonaOnMapInitPrefixPatch));
+        harmony.PatchAll(typeof(S2LeonaSaveMenuInitPrefixPatch));
+        harmony.PatchAll(typeof(S2MinigameOnMapInitPrefixPatch));
+        harmony.PatchAll(typeof(S2MinigameSaveMenuInitPrefixPatch));
+        harmony.PatchAll(typeof(GuardianDeityRepeatRewardsPatch));
 
         // Combat, Battle HUD & Balance Patches (reabsorbed from PKBattlePatch)
         if (!HasExternalBattlePatch)
         {
-            if (Config.ShowEnemyLevelInBattle.Value || Config.ShowEnemyHpInBattle.Value)
-            {
-                Log.LogInfo("Patching BattleEnemyLevelPatch...");
-                harmony.PatchAll(typeof(BattleEnemyLevelPatch));
-            }
+            // Always patched so in-game Settings toggles take effect live
+            Log.LogInfo("Patching BattleEnemyLevelPatch...");
+            harmony.PatchAll(typeof(BattleEnemyLevelPatch));
 
-            if (Config.ShowBattleMaxHP.Value)
-            {
-                Log.LogInfo("Patching BattlePartyHPPatch...");
-                harmony.PatchAll(typeof(BattlePartyHPPatch));
-            }
+            Log.LogInfo("Patching BattlePartyHPPatch...");
+            harmony.PatchAll(typeof(BattlePartyHPPatch));
 
             if (Config.LogBattleUnitWindow.Value)
             {
@@ -519,7 +494,7 @@ public class Plugin : BasePlugin
                 harmony.PatchAll(typeof(BattleUnitWindowDiagnostics));
             }
 
-            if (Config.EnableBattlePositionAdjustments.Value || Config.LogBattlePositions.Value)
+            if (Config.EnableBattlePositionAdjustments.Value)
             {
                 Log.LogInfo($"Patching BattlePositionPatch (preset: {Config.S2BattlePositionPreset.Value})...");
                 BattlePositionPatch.Initialize(harmony);
@@ -531,17 +506,12 @@ public class Plugin : BasePlugin
                 BattleCameraZoomPatch.Initialize(harmony);
             }
 
-            if (Config.EnableMemoryAutoBattle.Value)
-            {
-                Log.LogInfo("Patching MemoryAutoBattlePatch...");
-                MemoryAutoBattlePatch.Initialize(harmony);
-            }
+            // Always patched so Suikoden II in-game Settings toggles take effect live
+            Log.LogInfo("Patching MemoryAutoBattlePatch...");
+            MemoryAutoBattlePatch.Initialize(harmony);
 
-            if (Config.EnableSmartHealing.Value)
-            {
-                Log.LogInfo("Patching SmartHealingPatch...");
-                SmartHealingPatch.Initialize(harmony);
-            }
+            Log.LogInfo("Patching SmartHealingPatch...");
+            SmartHealingPatch.Initialize(harmony);
 
             if (Config.EnableCharacterRangeOverrides.Value)
             {
@@ -610,13 +580,11 @@ public class Plugin : BasePlugin
             S2SquirrelEndingCardsPatch.Initialize(harmony);
         }
 
-        if (Config.EnableHaiYoAllSeasonings.Value)
-        {
-            Log.LogInfo("Patching S2HaiYoSeasoningsPatch...");
-            harmony.PatchAll(typeof(Patches.S2HaiYoRestInitPrefixPatch));
-            harmony.PatchAll(typeof(Patches.S2HaiYoSeasoningDisplayPrefixPatch));
-            harmony.PatchAll(typeof(Patches.S2HaiYoDestroyPrefixPatch));
-        }
+        // Always patched so Suikoden II in-game Settings toggle takes effect live
+        Log.LogInfo("Patching S2HaiYoSeasoningsPatch...");
+        harmony.PatchAll(typeof(Patches.S2HaiYoRestInitPrefixPatch));
+        harmony.PatchAll(typeof(Patches.S2HaiYoSeasoningDisplayPrefixPatch));
+        harmony.PatchAll(typeof(Patches.S2HaiYoDestroyPrefixPatch));
 
         Log.LogInfo($"Patching PSPLauncherPatch (enabled: {Config.PSPLauncher.Value}) & LauncherSettings2UiPatch...");
         harmony.PatchAll(typeof(PSPLauncherPatch));

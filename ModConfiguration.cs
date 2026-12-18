@@ -39,11 +39,10 @@ public sealed class ModConfiguration
     public ConfigEntry<bool> LoadLauncherUITextures { get; private set; }
     public ConfigEntry<bool> MinimalUI { get; private set; }
 
-    // NPC Portrait & Asset Settings
+    // NPC Portrait & Text Settings
     public ConfigEntry<bool> LogTextIDs { get; private set; }
-    public ConfigEntry<bool> DumpTextDatabase { get; private set; }
-    public ConfigEntry<bool> DumpJsonAssets { get; private set; }
-    public ConfigEntry<bool> EnableJsonOverrides { get; private set; }
+    public ConfigEntry<bool> DumpAllLanguageTexts { get; private set; }
+    public ConfigEntry<string> CustomLanguagePack { get; private set; }
     public ConfigEntry<bool> EnablePortraitSystem { get; private set; }
 
     // Save Point Settings
@@ -52,10 +51,8 @@ public sealed class ModConfiguration
     public ConfigEntry<bool> DisableSavePointGlow { get; private set; }
 
     // Suikoden 2 Classic UI Settings
-    public ConfigEntry<bool> ClassicSaveWindow { get; private set; }
+    public ConfigEntry<bool> EnhancedSaveWindow { get; private set; }
     public ConfigEntry<bool> ClassicDefaultWindow { get; private set; }
-    public ConfigEntry<bool> ShowSaveSlotPartyPortraits { get; private set; }
-    public ConfigEntry<bool> ShowSaveSlotScreenshots { get; private set; }
     public ConfigEntry<bool> ShowStatsMenuUniteInfo { get; private set; }
     public ConfigEntry<string> MercFortFence { get; private set; }
     public ConfigEntry<bool> ColoredIntroAndFlashbacks { get; private set; }
@@ -94,11 +91,9 @@ public sealed class ModConfiguration
     public ConfigEntry<bool> EnableS1CustomObjectInsertion { get; private set; }
     public ConfigEntry<bool> EnableS1ApplePartySwitch { get; private set; }
     public ConfigEntry<bool> EnableS1ExtraEventViewer { get; private set; }
+    public ConfigEntry<bool> EnableS1AdditionalEventEffects { get; private set; }
     public ConfigEntry<bool> EnableS2CustomObjectInsertion { get; private set; }
-    public ConfigEntry<bool> EnableS1NewGamePlus { get; private set; }
-    public ConfigEntry<int> S1NewGamePlusSourceSlot { get; private set; }
-    public ConfigEntry<bool> EnableS2NewGamePlus { get; private set; }
-    public ConfigEntry<int> S2NewGamePlusSourceSlot { get; private set; }
+    public ConfigEntry<bool> EnableNewGamePlus { get; private set; }
 
     // Battle HUD, QoL & Balance (reabsorbed from PKBattlePatch)
     public ConfigEntry<bool> ShowBattleMaxHP { get; private set; }
@@ -172,10 +167,8 @@ public sealed class ModConfiguration
     public HiddenConfigEntry<bool> EnableDialogOverrides { get; private set; }
     public HiddenConfigEntry<float> SpriteMipmapBias { get; private set; }
     public ConfigEntry<bool> LogReplaceableTextures { get; private set; }
-    public ConfigEntry<bool> EnableTavernDiagnostics { get; private set; }
-    public ConfigEntry<bool> LogBattlePositions { get; private set; }
-    public ConfigEntry<bool> LogBattleUnitWindow { get; private set; }
-    public ConfigEntry<bool> EnableGuardianDeityDiagnostics { get; private set; }
+    public HiddenConfigEntry<bool> EnableTavernDiagnostics { get; private set; }
+    public HiddenConfigEntry<bool> LogBattleUnitWindow { get; private set; }
 
 
     public ModConfiguration(ConfigFile config)
@@ -198,22 +191,22 @@ public sealed class ModConfiguration
         LoadLauncherUITextures = _config.Bind(
             "02 User Interface",
             "LoadLauncherUITextures",
-            true,
-            "Load custom textures from Textures/launcher folder. Set to false to use original launcher UI. This is based of the unused assets from the game files"
+            false,
+            "Load custom beta launcher UI textures from Textures/launcher folder (unused assets from the game files). Off by default (Default launcher loads no custom launcher textures). Also selectable as Launcher = Default / Beta / PSP in Settings."
         );
 
         MinimalUI = _config.Bind(
             "02 User Interface",
             "MinimalUI",
             true,
-            "Enable minimal UI texture variants. When false, any custom texture whose path contains 'minimal' will be skipped."
+            "Enable minimal UI texture variants. When false, any custom texture whose path contains 'minimal' will be skipped. Also toggleable live in Settings."
         );
 
-        ClassicSaveWindow = _config.Bind(
+        EnhancedSaveWindow = _config.Bind(
             "02 User Interface",
-            "ClassicSaveWindow",
+            "EnhancedSaveWindow",
             true,
-            "Mimics the feel of the PSX version of Save/Load window for Both Games giving the save/load window a more nostalgic feel instead of the very generic looking window"
+            "Enables the enhanced Save/Load window for both Suikoden I & II (classic PSX-style fullscreen layout, party member mini portraits, and area screenshots on save slots). Also toggleable live in Settings."
         );
 
         ClassicDefaultWindow = _config.Bind(
@@ -221,21 +214,6 @@ public sealed class ModConfiguration
             "ClassicDefaultWindow",
             true,
             "Restores each game's classic PS1 default window set non-destructively (Suikoden I: gold/green frame + dark green background; Suikoden II: wooden rounded frame). Does not modify save data."
-        );
-
-
-        ShowSaveSlotPartyPortraits = _config.Bind(
-            "02 User Interface",
-            "ShowSaveSlotPartyPortraits",
-            true,
-            "Displays mini party member portraits next to save slots in the Save/Load window for Suikoden II."
-        );
-
-        ShowSaveSlotScreenshots = _config.Bind(
-            "02 User Interface",
-            "ShowSaveSlotScreenshots",
-            true,
-            "Displays Suikoden II Templeton World Map area thumbnails inside each save slot in the Save/Load window based on the save's location."
         );
 
         ShowStatsMenuUniteInfo = _config.Bind(
@@ -259,6 +237,13 @@ public sealed class ModConfiguration
             "Compact dialog box. false = Normal, true = 80% size with adjusted position"
         );
 
+        CustomLanguagePack = _config.Bind(
+            "02 User Interface",
+            "CustomLanguagePack",
+            "",
+            "Optional custom language pack folder name under PKCore/Languages/ (e.g. 'pt-BR', 'id', 'th'). Leave blank to use the game's built-in launcher language. Overlays text_gsd1.json, text_gsd2.json, text_add.json, and optional custom .ttf/.otf font."
+        );
+
         ScaledDownMenu = _config.Bind(
             "02 User Interface",
             "ScaledDownMenu",
@@ -271,6 +256,13 @@ public sealed class ModConfiguration
             "PSPLauncher",
             false,
             "Enable the PSP inspired Launcher. Off by default."
+        );
+
+        EnableNewGamePlus = _config.Bind(
+            "02 User Interface",
+            "EnableNewGamePlus",
+            true,
+            "Enables New Game+ on the Suikoden I & II Title Screens whenever a cleared save exists, carrying over Potch, Storage/Warehouse items, and Character levels/stats/weapon levels/runes/gear (excluding story-granted hero runes). Also toggleable live in Title Screen Settings 2."
         );
 
         EnhancedGallery = _config.Bind(
@@ -367,24 +359,10 @@ public sealed class ModConfiguration
             "Texture variant for Tir running animation (also toggleable live in Suikoden 1 Settings). Options: default (vanilla run), alt (alternative run — automatically uses '_alt' in Smooth sprite mode and '_pixel' in Pixel sprite mode)."
         );
 
-        EnableS1NewGamePlus = _config.Bind(
-            "04 Game : Suikoden 1",
-            "EnableS1NewGamePlus",
-            true,
-            "Enables New Game+ on the Suikoden 1 Title Screen whenever a cleared Suikoden 1 save exists. Selecting New Game+ opens the save slot picker to carry over Potch, Storage items, and Character levels/stats/weapon levels/runes/gear (excluding the story-granted Soul Eater Rune)."
-        );
-
-        S1NewGamePlusSourceSlot = _config.Bind(
-            "04 Game : Suikoden 1",
-            "S1NewGamePlusSourceSlot",
-            -1,
-            "Save slot number to import for Suikoden 1 New Game+ (e.g. 0 = Data0). Set to -1 to automatically use the most recently modified Suikoden 1 save."
-        );
-
         EnableS1CustomObjectInsertion = _config.Bind(
             "04 Game : Suikoden 1",
             "EnableS1CustomObjectInsertion",
-            false,
+            true,
             "Enables Suikoden 1 custom graphical object insertion from PKCore/Config/S1CustomObjectTexture.json."
         );
 
@@ -392,14 +370,21 @@ public sealed class ModConfiguration
             "04 Game : Suikoden 1",
             "EnableS1ApplePartySwitch",
             true,
-            "Allows Apple in Toran Castle HQ to open the native party-switching menu after her dialogue finishes (in addition to Mathiu and Sanchez)."
+            "Allows Apple in Toran Castle HQ to open the native party-switching menu after her dialogue finishes (in addition to Mathiu and Sanchez). Also toggleable live in Suikoden 1 Settings."
         );
 
         EnableS1ExtraEventViewer = _config.Bind(
             "04 Game : Suikoden 1",
             "EnableS1ExtraEventViewer",
             true,
-            "Adds 4 additional Suikoden 1 story scenes to the Gallery Event Viewer at slots #4-#7 (Gremio's Sacrifice, Teo Post-Duel, Futch's Floating Garden, Joshua & Leknaat Pre-Finale)."
+            "Adds 8 additional Suikoden 1 story scenes to the Gallery Event Viewer at slots #4-#11. Also toggleable live in Suikoden 1 Settings."
+        );
+
+        EnableS1AdditionalEventEffects = _config.Bind(
+            "04 Game : Suikoden 1",
+            "EnableS1AdditionalEventEffects",
+            true,
+            "Enables enhanced Suikoden 1 story cutscene effects (Gregminster pre-finale banishment VFX and Night Before the Final Battle continuous montage BGM). Also toggleable live in Suikoden 1 Settings."
         );
 
         // Game Specific
@@ -582,7 +567,7 @@ public sealed class ModConfiguration
         EnableS2CustomObjectInsertion = _config.Bind(
             "05 Game : Suikoden 2",
             "EnableS2CustomObjectInsertion",
-            false,
+            true,
             "Enables Suikoden 2 custom graphical object insertion from PKCore/Config/S2CustomObjectTexture.json (falls back to CustomObjectTexture.json)."
         );
 
@@ -591,35 +576,35 @@ public sealed class ModConfiguration
             "06 Battle & Combat",
             "ShowBattleMaxHP",
             true,
-            "Displays both current and maximum HP (e.g. 587/587) in the battle party window for Suikoden 1 & 2."
+            "Displays both current and maximum HP (e.g. 587/587) in the battle party window for Suikoden 1 & 2. Also toggleable live in Settings."
         );
 
         ShowEnemyLevelInBattle = _config.Bind(
             "06 Battle & Combat",
             "ShowEnemyLevelInBattle",
             true,
-            "Displays enemy level in battle target selection window for Suikoden 1 & 2 (e.g. 'Bonapart Lv.25')."
+            "Displays enemy level in battle target selection window for Suikoden 1 & 2 (e.g. 'Bonapart Lv.25'). Also toggleable live in Settings."
         );
 
         ShowEnemyHpInBattle = _config.Bind(
             "06 Battle & Combat",
             "ShowEnemyHpInBattle",
             true,
-            "Displays enemy current and maximum HP on a new line in the battle target selection window for Suikoden 1 & 2 (e.g. 'HP 120/120')."
+            "Displays enemy current and maximum HP on a new line in the battle target selection window for Suikoden 1 & 2 (e.g. 'HP 120/120'). Also toggleable live in Settings."
         );
 
         EnableMemoryAutoBattle = _config.Bind(
             "06 Battle & Combat",
             "EnableMemoryAutoBattle",
             true,
-            "Remember the last manually chosen action (Attack vs Rune/Magic) and replay it during Auto-Battle (Omakase). Persists across battles. Falls back to Attack if MP is depleted or character is silenced."
+            "Remember the last manually chosen action (Attack vs Rune/Magic) and replay it during Auto-Battle (Omakase) in Suikoden 2. Persists across battles. Falls back to Attack if MP is depleted or character is silenced. Also toggleable live in Suikoden 2 Settings."
         );
 
         EnableSmartHealing = _config.Bind(
             "06 Battle & Combat",
             "EnableSmartHealing",
             true,
-            "Master toggle for after-battle automatic party recovery. Automatically revives fallen allies with Sacrificial Jizo, cures Poison with Antitoxin, and heals wounds using Medicine, Mega Medicine, and Healing Wind scrolls."
+            "Master toggle for after-battle automatic party recovery in Suikoden 2. Automatically revives fallen allies with Sacrificial Jizo, cures Poison with Antitoxin, and heals wounds using Medicine, Mega Medicine, and Healing Wind scrolls. Also toggleable live in Suikoden 2 Settings."
         );
 
         EnableBattlePositionAdjustments = _config.Bind(
@@ -727,20 +712,6 @@ public sealed class ModConfiguration
             "[GameShark Cheat] Unlocks Tir's Soul Eater Lv2-4 spells in Suikoden 1 and Riou's Bright Shield Lv4 spell (Forgiver Sign) in Suikoden 2 without requiring story progression flags. Respects natural MP and does not modify save files. Off by default."
         );
 
-        EnableS2NewGamePlus = _config.Bind(
-            "05 Game : Suikoden 2",
-            "EnableS2NewGamePlus",
-            true,
-            "Enables New Game+ on the Suikoden 2 Title Screen whenever a cleared Suikoden 2 save exists. Selecting New Game+ opens the save slot picker to carry over Potch, Warehouse items, Character levels/stats/weapon levels/runes/gear (excluding the story-granted Bright Shield Rune), and unlocked Recipes (detached from story events)."
-        );
-
-        S2NewGamePlusSourceSlot = _config.Bind(
-            "05 Game : Suikoden 2",
-            "S2NewGamePlusSourceSlot",
-            -1,
-            "Save slot number to import for Suikoden 2 New Game+ (e.g. 0 = Data0, 173 = Data173). Set to -1 to automatically use the most recently modified Suikoden 2 save."
-        );
-
         EnableKyaroDebugRunes = _config.Bind(
             "05 Game : Suikoden 2",
             "EnableKyaroDebugRunes",
@@ -803,39 +774,11 @@ public sealed class ModConfiguration
         );
 
         // Diagnostics section - all logging and debugging settings
-        LogTextIDs = _config.Bind(
-            "zz - Diagnostics",
-            "LogTextIDs",
-            false,
-            "Log all text ID lookups to the console. Enable this to find the ID of dialog lines you want to replace. WARNING: Creates a lot of log output."
-        );
-
-        DumpTextDatabase = _config.Bind(
-            "zz - Diagnostics",
-            "DumpTextDatabase",
-            false,
-            "Accumulate all text IDs and content seen at runtime and save them to PKCore/Debug/TextDB_GSD1.json and TextDB_GSD2.json. Files are additive across sessions and use the same format as DialogOverrides.json."
-        );
-
-        DumpJsonAssets = _config.Bind(
-            "zz - Diagnostics",
-            "DumpJsonAssets",
-            true,
-            "Dump all loaded AssetBundle TextAsset and JSON files (e.g. vd01.json, event data, map data) to PKCore/Debug/JsonDumps/ when loaded by the game."
-        );
-
-        EnableJsonOverrides = _config.Bind(
-            "zz - Diagnostics",
-            "EnableJsonOverrides",
-            true,
-            "Enable loading custom JSON asset overrides from PKCore/JsonOverrides/. Allows custom JSON files to replace game AssetBundle TextAssets."
-        );
-
         DetailedLogs = _config.Bind(
             "zz - Diagnostics",
             "DetailedLogs",
             false,
-            "Enable detailed texture logging (replacement confirmations and full texture list on startup). Disable for silent operation (only errors will be logged)."
+            "Enable verbose diagnostic logging across PKCore patches (textures, battle positions, Guardian Deity, caching, etc.). Disable for clean default output."
         );
 
         LogReplaceableTextures = _config.Bind(
@@ -845,32 +788,18 @@ public sealed class ModConfiguration
             "Log all replaceable texture names discovered during gameplay. Useful for identifying texture names to create custom replacements. Independent of DetailedLogs setting."
         );
 
-        EnableTavernDiagnostics = _config.Bind(
+        LogTextIDs = _config.Bind(
             "zz - Diagnostics",
-            "EnableTavernDiagnostics",
+            "LogTextIDs",
             false,
-            "Enable forensic diagnostic logging for Dunan Castle Tavern (vk08) event flags, flag checks, dialogue, and party-change triggers."
+            "Log all text ID lookups to the console. Enable this to find the ID of dialog lines you want to replace. WARNING: Creates a lot of log output."
         );
 
-        LogBattlePositions = _config.Bind(
+        DumpAllLanguageTexts = _config.Bind(
             "zz - Diagnostics",
-            "LogBattlePositions",
+            "DumpAllLanguageTexts",
             false,
-            "Log party member coordinates and battle position adjustments to the console on battle start. Useful for diagnosing formation spacing."
-        );
-
-        LogBattleUnitWindow = _config.Bind(
-            "zz - Diagnostics",
-            "LogBattleUnitWindow",
-            false,
-            "Log the battle party window layout (HP/MP text elements, max HP visibility, slot hierarchy) once per slot per battle. Works for both games."
-        );
-
-        EnableGuardianDeityDiagnostics = _config.Bind(
-            "zz - Diagnostics",
-            "EnableGuardianDeityDiagnostics",
-            false,
-            "Enable detailed diagnostics logging for Guardian Deity state transitions and event triggers."
+            "One-shot full text dumper: on next launch, exports all text tables for all built-in languages across S1, S2, and Shared into PKCore/Languages/dump/{s1,s2,shared}/<lang>/. Automatically resets to false when complete."
         );
 
         // ========================================
@@ -909,6 +838,8 @@ public sealed class ModConfiguration
         EnableDialogOverrides = new HiddenConfigEntry<bool>(true);
         SpriteMipmapBias = new HiddenConfigEntry<float>(-0.5f);
         EnableCustomTextures = new HiddenConfigEntry<bool>(true);
+        EnableTavernDiagnostics = new HiddenConfigEntry<bool>(false);
+        LogBattleUnitWindow = new HiddenConfigEntry<bool>(false);
 
     }
 }

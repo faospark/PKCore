@@ -17,8 +17,9 @@ public static class TextureOptions
     {
         string normalizedPath = filePath.Replace('\\', '/');
 
-        // Disable launcher UI textures
-        if (!Plugin.Config.LoadLauncherUITextures.Value && 
+        // Disable launcher UI textures unless Beta (LoadLauncherUITextures) or PSP (PSPLauncher* only) is enabled
+        if (!Plugin.Config.LoadLauncherUITextures.Value &&
+            !(Plugin.Config.PSPLauncher.Value && normalizedPath.Contains("PSPLauncher", StringComparison.OrdinalIgnoreCase)) &&
             (normalizedPath.Contains("Launcher-Mod", StringComparison.OrdinalIgnoreCase) ||
              normalizedPath.Contains("/launcher/", StringComparison.OrdinalIgnoreCase) ||
              normalizedPath.EndsWith("/launcher", StringComparison.OrdinalIgnoreCase)))

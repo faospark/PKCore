@@ -50,7 +50,7 @@ public static class S1NewGamePlusPatch
     private static GSD1::TitleChapter _activeTitleChapter;
     private static int _adjustedLayoutParentId;
 
-    private static bool IsEnabled => GameDetection.IsGSD1() && Plugin.Config?.EnableS1NewGamePlus?.Value == true;
+    private static bool IsEnabled => GameDetection.IsGSD1() && Plugin.Config?.EnableNewGamePlus?.Value == true;
 
     private static string GetActiveLanguageCode()
     {
@@ -801,9 +801,7 @@ public static class S1NewGamePlusPatch
                     return;
                 }
 
-                int targetSlot = _selectedSlot >= 0
-                    ? _selectedSlot
-                    : (Plugin.Config.S1NewGamePlusSourceSlot?.Value ?? -1);
+                int targetSlot = _selectedSlot;
                 _selectedSlot = -1;
 
                 if (!TryLoadSourceSaveJson(targetSlot, out string json, out string sourceName))
