@@ -26,7 +26,7 @@ namespace PKCore.Patches;
 public static class S2NewGamePlusPatch
 {
     private const byte BrightShieldRuneId = 13;
-    private const byte BlackSwordRuneId = 10;
+    private const byte BlackSwordRuneId = 14;
     private const int NgPlusStateId = 99;
 
     private static bool _hasClearedSave;
