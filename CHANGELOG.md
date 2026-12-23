@@ -4,6 +4,61 @@ All notable changes to PKCore (formerly PKextended) are documented in this file.
 
 ---
 
+## [2026.12.23]
+
+### Added / Changed
+- **Enhanced Save Point Glow (`SavePointGlow`: `Enhanced` / `Vanilla` / `Off`, default `Enhanced`) ([SavePointMonitor.cs](Patches/SavePointMonitor.cs), [ModConfiguration.cs](ModConfiguration.cs), [InGameSettingsUiPatch.cs](Patches/InGameSettingsUiPatch.cs), [SettingsUiLocalization.cs](Patches/SettingsUiLocalization.cs))**:
+  - Save point crystals now default to a soft, pulsing **Enhanced** radial halo aura matched to the active **Save Point Color** (styled after Leknaat's Gate Rune aura). You can switch live in the in-game Settings menu between **Enhanced**, **Vanilla** (original white glow), and **Off** across all 9 languages.
+  - *Technical*: Replaced `DisableSavePointGlow` (`bool`) with `SavePointGlowMode` (`Off`, `Vanilla`, `Enhanced`) and added live `SavePointSpriteMonitor.ApplyGlowLive()` updates with additive blending when available.
+- **Custom Language Pack Auto-Matching, In-Game Menu Row & Launcher Selector ([CustomLanguagePackPatch.cs](Patches/CustomLanguagePackPatch.cs), [LauncherVirtualLanguagePatch.cs](Patches/LauncherVirtualLanguagePatch.cs), [InGameSettingsUiPatch.cs](Patches/InGameSettingsUiPatch.cs), [Plugin.cs](Plugin.cs))**:
+  - Community translation packs placed in `PKCore/Languages/` are now auto-discovered and automatically matched to your active built-in game language when `CustomLanguagePack` is empty or `auto` (supporting prefixed tags such as `zh-TW-*`, `zh-Hant-*`, and `zh-CN-*`).
+  - Added a **Language Pack** row in the in-game Settings menu (shown only when packs are installed) and a virtual language selector on the launcher's Language Select screen (`L1`/`R1` or `Q`/`E`/`LB`/`RB` to cycle) without altering the game's compiled language enum or save-file language byte.
+  - *Technical*: Added `BaseLanguage` manifest support (default `"en"`), `RefreshAvailablePacks()` / `SetActivePack()` / `SetActivePackByIndex()`, and `LauncherVirtualLanguagePatch` hooking `LauncherView` and `GSDTitleSelect`.
+- **Suikoden I Unused War Debug Boot Menu (`EnableS1WarDebugBootMenu`, off by default) ([WarDebugBootMenuPatch.cs](Patches/WarDebugBootMenuPatch.cs), [ModConfiguration.cs](ModConfiguration.cs), [Plugin.cs](Plugin.cs))**:
+  - Restores access to Suikoden I's unused `WarDebugBootMenu` under `[zz - Experimental]` — press **`F9`** in Suikoden I to toggle the 9-battle launcher with live **HD / Classic** mode switching and English battle titles.
+  - *Technical*: Launches battles via `ChapterManager.CheckNextChapter(ChapterType.War)`, translates the native Japanese `OnGUI` list into English, and sets `WarChapter.war_syouhai_tusin_flag = 1` in `WarChapter.G1_w_foock` so finishing a debug-launched fight exits cleanly to the Title screen (`next_step_no = 0x63`) instead of soft-locking on a missing post-war cutscene trigger.
+- **Large Encounter Formation Mode (Suikoden II) (`S2LargeEncounterMode`: `Normal` / `Increased` / `Guaranteed`, default `Normal`) ([S2LargeEncounterPatch.cs](Patches/S2LargeEncounterPatch.cs), [ModConfiguration.cs](ModConfiguration.cs), [InGameSettingsUiPatch.cs](Patches/InGameSettingsUiPatch.cs), [SettingsUiLocalization.cs](Patches/SettingsUiLocalization.cs))**:
+  - Adds a live in-game Settings option to control 5–6 enemy random encounter formations in Suikoden II when the area's encounter table includes them: **Normal** (vanilla), **Increased** (75% chance for 5–6 enemy formations), or **Guaranteed** (always 5–6 enemies when available). Scripted, event, and boss battles are never modified.
+  - *Technical*: Hooks `BattleManager.BattleDataSetup` (`Prefix` / `Postfix`), leaving `sys_work.para[0] != 0` battles untouched and restoring `para[0] = 0` after setup.
+- **Smart After-Battle Healing Expanded to Suikoden I & Sacrificial Jizo Protection ([SmartHealingPatch.cs](Patches/SmartHealingPatch.cs), [ModConfiguration.cs](ModConfiguration.cs))**:
+  - **Smart Healing** now works in **Suikoden I** as well as Suikoden II, automatically curing Poison with **Antitoxin** and healing wounds with **Medicine** (`+100 HP`) and **Mega Medicine** (`+500 HP`) from party members' personal inventories (using the injured character's own items first, then allies' inventories).
+  - In **Suikoden II**, Smart Healing now runs after `SetDeadCharaHpOne` so KO'd allies are revived to 1 HP by the game without consuming **Sacrificial Jizos**.
+- **Split Colored Intro & Colored Flashbacks Options (Suikoden II) ([DisableCustomPostEffect.cs](Patches/DisableCustomPostEffect.cs), [ModConfiguration.cs](ModConfiguration.cs), [InGameSettingsUiPatch.cs](Patches/InGameSettingsUiPatch.cs), [SettingsUiLocalization.cs](Patches/SettingsUiLocalization.cs))**:
+  - Split `ColoredIntroAndFlashbacks` into two separate live-switchable Settings toggles: **Colored Intro** (`ColoredIntro`) and **Colored Flashbacks** (`ColoredFlashbacks`).
+  - **Colored Intro** now uses Suikoden II's own native 108-battle flag (`event_flag[2] |= 0x80` on `va04` / `va13` in `MACHICON.OnMapInit`) so the opening intro renders in color natively.
+  - **Colored Flashbacks** selectively bypasses sepia/monotone shaders during flashback cutscenes while preserving Unity's `Graphics.Blit(src, dest)` and freeze-frame `RenderTexture` capture/replay (preventing blank or broken flashback frames).
+- **World-Only Resolution Scaling Flashback & Dialog Overlay Fix ([ResolutionPatch.cs](Patches/ResolutionPatch.cs))**:
+  - Fixed flashbacks and overlay effect cameras (such as `NoFilterCamera`) hiding dialogs or wiping the world to black when **Resolution Scale** is active.
+  - *Technical*: Uses a two-pass camera scan so only cameras strictly below `minUiDepth` are treated as world cameras, keeping overlay cameras at or above UI depth on the native backbuffer and disabling `allowHDR` on non-clearing overlay cameras.
+- **Dialog Overrides Init Guard ([PortraitSystemPatch.cs](Patches/PortraitSystemPatch.cs))**:
+  - Only calls `LoadDialogOverrides()` when `EnableDialogOverrides` is enabled.
+- **In-Game Settings Menu Reorganization ([InGameSettingsUiPatch.cs](Patches/InGameSettingsUiPatch.cs))**:
+  - Placed **Save Point Glow** directly below **Save Point Color**, added **Language Pack** (when installed), and grouped **World Map LUT** (`ColorGradingLut`), **World Map Clouds**, **World Map Sunrays**, and **Live Minimap** together under the **World Map** header.
+
+### Fixed / Improved
+- **Command Rune Self-Unbalance Removal (Suikoden II) ([CommandRuneSelfUnbalancePatch.cs](Patches/CommandRuneSelfUnbalancePatch.cs))**:
+  - When **Remove Command Rune Self-Unbalance** is enabled, characters using any of the 8 self-unbalancing physical command runes (Gozu, Trick, Mayfly, Swallow, Fire Breath, Blue Drop, White Tiger, Twin Ring) no longer get staggered/Unbalanced on their own attack, while **still remaining vulnerable to enemy Unbalance attacks and other status ailments** as intended.
+  - *Technical*: Replaced the old `MAGI_DATA.status[]` mutation and broad equipped-rune check with a surgical `[ThreadStatic]` caster scope around `BattlePlayerCharacter.SpcDamageFunc` (`0x181B7BC40`) that suppresses only `PM_DATA.StatusSet(battle_h.SC_UNVALA)` (`7`) on the active caster, keeping in-memory rune tables untouched and making the Settings toggle take effect live on the next turn.
+- **Cook-Off Off-Course Score Predictions & Summary Window Cleanup (Suikoden II) ([CookOffScoreEngine.cs](Patches/CookOffScoreEngine.cs), [S2CookOffScorePatch.cs](Patches/S2CookOffScorePatch.cs))**:
+  - When serving a dish outside its preferred course in Hai Yo's Cook-Off (for example, serving a Main Course dish as an Appetizer or Dessert), the predicted score shown in the recipe menu now matches the game's true expected points instead of rounding down too harshly (eliminating up to a 2-point under-prediction across the 4 judges).
+  - Kept the bottom course summary window (listing Appetizer / Main Course / Dessert and already-chosen dishes) clean vanilla instead of adding prediction tags to finished dishes.
+  - *Technical*: Mirrors native `Overlay_rbattle.CalcPoints` (`0x18211C2C0`) and `PointRetouch` (`0x182124DB0`) by applying the `0.5x` off-course penalty on the internal `x20` (`0..100`) scale before converting back with probabilistic rounding. In `S2CookOffScorePatch`, restricted recipe annotations to the `"Select recipe"` window (`wIdx == 1 && !WindowHasCourseRow(win)`) and matched `"Main Course"` specifically.
+- **Memory Auto-Battle Self-Target & Direct-Spell MP Checks (Suikoden II) ([MemoryAutoBattlePatch.cs](Patches/MemoryAutoBattlePatch.cs))**:
+  - Self-targeted runes and spells replayed during **Auto-Battle** now stay aimed at the caster instead of accidentally getting redirected to an enemy slot, and special direct-ID spells properly fall back to a basic Attack when Level 4 MP runs out.
+  - *Technical*: Treats both `0x10` (Ally) and `0x30` (Self) in `MAGI_DATA.status[1] & 0x30` as friendly/self targets (verified in `SpcDamageFunc` `0x181B7BD60`), and checks Level 4 MP (`mp[3]`) when `c_item >= 4` (verified in `BattlePlayerCharacter.PlayerCalcMagic` `0x181B77E80`).
+- **Live Mini-Map Free-Roam Flicker Fix (Suikoden II) ([LiveMiniMapPatch.cs](Patches/LiveMiniMapPatch.cs))**:
+  - The corner live minimap no longer fades in and out during free roam in towns with ambient looping animations (such as Wakaba and L.C. Chan sparring in `vk03_00`).
+  - *Technical*: Removed the `econ.ewflg != 0` guard because ambient/parallel `etyp=128` animation events toggle `ewflg` repeatedly during normal exploration.
+- **New Game+ Title Screen Recovery & Black Sword Rune ID Fix (S1 & S2) ([S1NewGamePlusPatch.cs](Patches/S1NewGamePlusPatch.cs), [S2NewGamePlusPatch.cs](Patches/S2NewGamePlusPatch.cs))**:
+  - Cancelling out of the New Game+ save-slot picker or returning to the Title Screen now reliably restores the menu and focuses **NEW GAME+**.
+  - Corrected Suikoden II's `BlackSwordRuneId` from `10` to `14` so the story-granted Black Sword Rune is properly stripped on New Game+.
+  - *Technical*: Added `_ngPlusPickerOpened` tracking and a shared `RestoreTitleMenuAfterNgPlus` helper across `MenuInit` / `MenuSelect` transitions.
+- **Save Slot Party Portrait Cleanup & Duplicate Prevention ([SaveSlotPartyPortraitPatch.cs](Patches/SaveSlotPartyPortraitPatch.cs))**:
+  - Prevented duplicate or stale party portraits from lingering on Save/Load slots after cache resets, menu reopens, or empty-slot redraws.
+  - *Technical*: Calls `Cleanup()` on cache resets, adds `DestroyDuplicateContainers` and orphaned container adoption, deactivates destroyed child objects immediately, and iterates children by index when syncing layers.
+
+---
+
 ## [2026.12.18]
 
 ### Added / Improved

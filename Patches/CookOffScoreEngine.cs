@@ -522,27 +522,28 @@ public static class CookOffScoreEngine
     }
 
     /// <summary>
-    /// Calculates the total score and individual breakdown for a given dish across 4 judges.
-    /// When activeCourse is specified and differs from dish.Course, applies the native 0.5x
-    /// course-mismatch penalty per judge from Overlay_rbattle.CalcPoints.
+    /// Calculates the expected total score and individual breakdown for a given dish across 4 judges.
+    /// Mirrors native Overlay_rbattle.CalcPoints (0x18211C2C0) + PointRetouch (0x182124DB0):
+    /// base 0..5 scores are scaled x20 (0..100), off-course applies * 5 / 10 (0.5x) on the x20 scale,
+    /// and PointRetouch converts back via (internal / 20) + probabilistic (internal % 20) / 20 for +1.
     /// </summary>
     public static int CalculateDishScore(Dish dish, int[] judgeTastes, int[]? judgeScoresOut = null, Course? activeCourse = null)
     {
         if (dish == null || dish.Scores == null || judgeTastes == null) return 0;
         bool offCourse = activeCourse.HasValue && dish.Course != activeCourse.Value;
-        int total = 0;
+        int internalTotal = 0;
         for (int i = 0; i < 4 && i < judgeTastes.Length; i++)
         {
             int t = judgeTastes[i];
             if (t < 0 || t >= 12) t = 0;
-            int pts = dish.Scores[t];
+            int internalPts = dish.Scores[t] * 20;
             if (offCourse)
-                pts /= 2;
+                internalPts = (internalPts * 5) / 10;
             if (judgeScoresOut != null && i < judgeScoresOut.Length)
-                judgeScoresOut[i] = pts;
-            total += pts;
+                judgeScoresOut[i] = (internalPts + 10) / 20;
+            internalTotal += internalPts;
         }
-        return total;
+        return (internalTotal + 10) / 20;
     }
 
     /// <summary>

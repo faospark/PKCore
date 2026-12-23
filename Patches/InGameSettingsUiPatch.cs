@@ -78,33 +78,6 @@ public class InGameSettingsUiPatch
         },
         new CustomRowDefinition
         {
-            ObjectName = "PKCore_ColorGradingLutItem",
-            TitleKey = "ColorGradingLut",
-            TitleFallback = "World Map LUT",
-            DescriptionKey = "ColorGradingLut.Description",
-            DescriptionFallback = "Toggles color grading (LUT), which mainly affects world map grass and structures in both games.",
-            GetCurrentIndex = () => Plugin.Config.DisableLUT.Value ? 0 : 1,
-            GetOptionCount = () => 2,
-            GetDisplayName = idx => idx == 1
-                ? SettingsUiLocalization.Get("On", "On")
-                : SettingsUiLocalization.Get("Off", "Off"),
-            ApplyByIndex = idx =>
-            {
-                bool lutEnabled = idx == 1;
-                Plugin.Config.DisableLUT.Value = !lutEnabled;
-                try
-                {
-                    Plugin.Config.DisableLUT.ConfigFile.Save();
-                }
-                catch (Exception ex)
-                {
-                    Plugin.Log.LogWarning($"[ColorGradingLut] Failed to save config: {ex.Message}");
-                }
-                Plugin.Log.LogInfo($"[ColorGradingLut] Switched to: {(lutEnabled ? "On" : "Off")}");
-            }
-        },
-        new CustomRowDefinition
-        {
             ObjectName = "PKCore_SavePointColorItem",
             TitleKey = "SavePointColor",
             TitleFallback = "Save Point Color",
@@ -115,96 +88,40 @@ public class InGameSettingsUiPatch
             GetDisplayName = CustomTexturePatch.GetSavePointColorDisplayName,
             ApplyByIndex = CustomTexturePatch.ApplySavePointColorByIndex
         },
-
-        // --- World Map ---
         new CustomRowDefinition
         {
-            ObjectName = "PKCore_Header_WorldMap",
-            TitleKey = "Header.WorldMap",
-            TitleFallback = "World Map",
-            IsHeader = true
-        },
-        new CustomRowDefinition
-        {
-            ObjectName = "PKCore_WorldMapCloudsItem",
-            TitleKey = "WorldMapClouds",
-            TitleFallback = "World Map Clouds",
-            DescriptionKey = "WorldMapClouds.Description",
-            DescriptionFallback = "Toggles cloud effects on the world map on or off.",
-            GetCurrentIndex = () => Plugin.Config.DisableWorldMapClouds.Value ? 0 : 1,
-            GetOptionCount = () => 2,
-            GetDisplayName = idx => idx == 1
-                ? SettingsUiLocalization.Get("On", "On")
-                : SettingsUiLocalization.Get("Off", "Off"),
+            ObjectName = "PKCore_SavePointGlowItem",
+            TitleKey = "SavePointGlow",
+            TitleFallback = "Save Point Glow",
+            DescriptionKey = "SavePointGlow.Description",
+            DescriptionFallback = "Sets the save point crystal glow: Enhanced (color-matched pulsing halo), Vanilla (original glow), or Off.",
+            GetCurrentIndex = () => (int)Plugin.Config.SavePointGlow.Value,
+            GetOptionCount = () => 3,
+            GetDisplayName = idx => idx switch
+            {
+                1 => SettingsUiLocalization.Get("SavePointGlow.Vanilla", "Vanilla"),
+                2 => SettingsUiLocalization.Get("SavePointGlow.Enhanced", "Enhanced"),
+                _ => SettingsUiLocalization.Get("Off", "Off")
+            },
             ApplyByIndex = idx =>
             {
-                bool cloudsEnabled = idx == 1;
-                Plugin.Config.DisableWorldMapClouds.Value = !cloudsEnabled;
+                var mode = idx switch
+                {
+                    1 => SavePointGlowMode.Vanilla,
+                    2 => SavePointGlowMode.Enhanced,
+                    _ => SavePointGlowMode.Off
+                };
+                Plugin.Config.SavePointGlow.Value = mode;
                 try
                 {
-                    Plugin.Config.DisableWorldMapClouds.ConfigFile.Save();
+                    Plugin.Config.SavePointGlow.ConfigFile.Save();
                 }
                 catch (Exception ex)
                 {
-                    Plugin.Log.LogWarning($"[WorldMapClouds] Failed to save config: {ex.Message}");
+                    Plugin.Log.LogWarning($"[SavePointGlow] Failed to save config: {ex.Message}");
                 }
-                WorldMapEffectsPatch.ApplyLive();
-                Plugin.Log.LogInfo($"[WorldMapClouds] Switched to: {(cloudsEnabled ? "On" : "Off")}");
-            }
-        },
-        new CustomRowDefinition
-        {
-            ObjectName = "PKCore_WorldMapSunraysItem",
-            TitleKey = "WorldMapSunrays",
-            TitleFallback = "World Map Sunrays",
-            DescriptionKey = "WorldMapSunrays.Description",
-            DescriptionFallback = "Toggles sunray glow effects on the world map on or off.",
-            GetCurrentIndex = () => Plugin.Config.DisableWorldMapSunrays.Value ? 0 : 1,
-            GetOptionCount = () => 2,
-            GetDisplayName = idx => idx == 1
-                ? SettingsUiLocalization.Get("On", "On")
-                : SettingsUiLocalization.Get("Off", "Off"),
-            ApplyByIndex = idx =>
-            {
-                bool sunraysEnabled = idx == 1;
-                Plugin.Config.DisableWorldMapSunrays.Value = !sunraysEnabled;
-                try
-                {
-                    Plugin.Config.DisableWorldMapSunrays.ConfigFile.Save();
-                }
-                catch (Exception ex)
-                {
-                    Plugin.Log.LogWarning($"[WorldMapSunrays] Failed to save config: {ex.Message}");
-                }
-                WorldMapEffectsPatch.ApplyLive();
-                Plugin.Log.LogInfo($"[WorldMapSunrays] Switched to: {(sunraysEnabled ? "On" : "Off")}");
-            }
-        },
-        new CustomRowDefinition
-        {
-            ObjectName = "PKCore_LiveMiniMapItem",
-            TitleKey = "LiveMinimap",
-            TitleFallback = "Live Minimap",
-            DescriptionKey = "LiveMinimap.Description",
-            DescriptionFallback = "Toggles the live minimap overlay on or off.",
-            GetCurrentIndex = () => Plugin.Config.EnableLiveMiniMap.Value ? 1 : 0,
-            GetOptionCount = () => 2,
-            GetDisplayName = idx => idx == 1
-                ? SettingsUiLocalization.Get("On", "On")
-                : SettingsUiLocalization.Get("Off", "Off"),
-            ApplyByIndex = idx =>
-            {
-                bool enabled = idx == 1;
-                Plugin.Config.EnableLiveMiniMap.Value = enabled;
-                try
-                {
-                    Plugin.Config.EnableLiveMiniMap.ConfigFile.Save();
-                }
-                catch (Exception ex)
-                {
-                    Plugin.Log.LogWarning($"[LiveMiniMap] Failed to save config: {ex.Message}");
-                }
-                Plugin.Log.LogInfo($"[LiveMiniMap] Switched to: {(enabled ? "On" : "Off")}");
+                SavePointSpriteMonitor.ApplyGlowLive();
+                Plugin.Log.LogInfo($"[SavePointGlow] Switched to: {mode}");
             }
         },
 
@@ -256,6 +173,22 @@ public class InGameSettingsUiPatch
 
                 string label = idx == 2 ? "PSP" : (idx == 1 ? "Beta" : "Default");
                 Plugin.Log.LogInfo($"[Launcher] Switched live to: {label} (PSPLauncher={usePsp}, BetaLauncher={useBeta})");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_LanguagePackItem",
+            TitleKey = "LanguagePack",
+            TitleFallback = "Language Pack",
+            DescriptionKey = "LanguagePack.Description",
+            DescriptionFallback = "Selects a custom community language pack from PKCore/Languages/. Takes effect when switching languages or restarting.",
+            IsVisible = () => CustomLanguagePackPatch.AvailablePacks.Count > 0,
+            GetCurrentIndex = CustomLanguagePackPatch.GetCurrentPackIndex,
+            GetOptionCount = () => CustomLanguagePackPatch.AvailablePackOptionCount,
+            GetDisplayName = CustomLanguagePackPatch.GetPackDisplayName,
+            ApplyByIndex = idx =>
+            {
+                CustomLanguagePackPatch.SetActivePackByIndex(idx);
             }
         },
         new CustomRowDefinition
@@ -412,6 +345,125 @@ public class InGameSettingsUiPatch
             }
         },
 
+        // --- World Map ---
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_Header_WorldMap",
+            TitleKey = "Header.WorldMap",
+            TitleFallback = "World Map",
+            IsHeader = true
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_ColorGradingLutItem",
+            TitleKey = "ColorGradingLut",
+            TitleFallback = "World Map LUT",
+            DescriptionKey = "ColorGradingLut.Description",
+            DescriptionFallback = "Toggles color grading (LUT), which mainly affects world map grass and structures in both games.",
+            GetCurrentIndex = () => Plugin.Config.DisableLUT.Value ? 0 : 1,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool lutEnabled = idx == 1;
+                Plugin.Config.DisableLUT.Value = !lutEnabled;
+                try
+                {
+                    Plugin.Config.DisableLUT.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[ColorGradingLut] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[ColorGradingLut] Switched to: {(lutEnabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_WorldMapCloudsItem",
+            TitleKey = "WorldMapClouds",
+            TitleFallback = "World Map Clouds",
+            DescriptionKey = "WorldMapClouds.Description",
+            DescriptionFallback = "Toggles cloud effects on the world map on or off.",
+            GetCurrentIndex = () => Plugin.Config.DisableWorldMapClouds.Value ? 0 : 1,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool cloudsEnabled = idx == 1;
+                Plugin.Config.DisableWorldMapClouds.Value = !cloudsEnabled;
+                try
+                {
+                    Plugin.Config.DisableWorldMapClouds.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[WorldMapClouds] Failed to save config: {ex.Message}");
+                }
+                WorldMapEffectsPatch.ApplyLive();
+                Plugin.Log.LogInfo($"[WorldMapClouds] Switched to: {(cloudsEnabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_WorldMapSunraysItem",
+            TitleKey = "WorldMapSunrays",
+            TitleFallback = "World Map Sunrays",
+            DescriptionKey = "WorldMapSunrays.Description",
+            DescriptionFallback = "Toggles sunray glow effects on the world map on or off.",
+            GetCurrentIndex = () => Plugin.Config.DisableWorldMapSunrays.Value ? 0 : 1,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool sunraysEnabled = idx == 1;
+                Plugin.Config.DisableWorldMapSunrays.Value = !sunraysEnabled;
+                try
+                {
+                    Plugin.Config.DisableWorldMapSunrays.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[WorldMapSunrays] Failed to save config: {ex.Message}");
+                }
+                WorldMapEffectsPatch.ApplyLive();
+                Plugin.Log.LogInfo($"[WorldMapSunrays] Switched to: {(sunraysEnabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_LiveMiniMapItem",
+            TitleKey = "LiveMinimap",
+            TitleFallback = "Live Minimap",
+            DescriptionKey = "LiveMinimap.Description",
+            DescriptionFallback = "Toggles the live minimap overlay on or off.",
+            GetCurrentIndex = () => Plugin.Config.EnableLiveMiniMap.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.EnableLiveMiniMap.Value = enabled;
+                try
+                {
+                    Plugin.Config.EnableLiveMiniMap.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[LiveMiniMap] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[LiveMiniMap] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
+
         // --- Battle ---
         new CustomRowDefinition
         {
@@ -563,7 +615,7 @@ public class InGameSettingsUiPatch
             TitleKey = "Header.Suikoden1",
             TitleFallback = "Suikoden I",
             IsHeader = true,
-            IsVisible = () => GameDetection.IsGSD1()
+            IsVisible = () => GameDetection.IsGSD1() || GameDetection.IsMain()
         },
         new CustomRowDefinition
         {
@@ -644,7 +696,7 @@ public class InGameSettingsUiPatch
             TitleFallback = "Extra Event Viewer",
             DescriptionKey = "S1ExtraEventViewer.Description",
             DescriptionFallback = "Adds 8 extra Suikoden I story scenes to the Gallery Event Viewer.",
-            IsVisible = () => GameDetection.IsGSD1(),
+            IsVisible = () => GameDetection.IsGSD1() || GameDetection.IsMain(),
             GetCurrentIndex = () => Plugin.Config.EnableS1ExtraEventViewer.Value ? 1 : 0,
             GetOptionCount = () => 2,
             GetDisplayName = idx => idx == 1
@@ -693,6 +745,34 @@ public class InGameSettingsUiPatch
                 Plugin.Log.LogInfo($"[S1AdditionalEventEffects] Switched to: {(enabled ? "On" : "Off")}");
             }
         },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_S1WarDebugBootMenuItem",
+            TitleKey = "S1WarDebugBootMenu",
+            TitleFallback = "War Debug Boot Menu (F9)",
+            DescriptionKey = "S1WarDebugBootMenu.Description",
+            DescriptionFallback = "Restores Suikoden I's unused WarDebugBootMenu (9-battle launcher with live HD/Classic toggle). Press F9 to toggle.",
+            IsVisible = () => GameDetection.IsGSD1(),
+            GetCurrentIndex = () => Plugin.Config.EnableS1WarDebugBootMenu.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.EnableS1WarDebugBootMenu.Value = enabled;
+                try
+                {
+                    Plugin.Config.EnableS1WarDebugBootMenu.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[S1WarDebugBootMenu] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[S1WarDebugBootMenu] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
 
         // --- Game-Exclusive: Suikoden II ---
         new CustomRowDefinition
@@ -701,17 +781,17 @@ public class InGameSettingsUiPatch
             TitleKey = "Header.Suikoden2",
             TitleFallback = "Suikoden II",
             IsHeader = true,
-            IsVisible = () => GameDetection.IsGSD2()
+            IsVisible = () => GameDetection.IsGSD2() || GameDetection.IsMain()
         },
         new CustomRowDefinition
         {
-            ObjectName = "PKCore_ColoredIntroAndFlashbacksItem",
-            TitleKey = "ColoredIntroAndFlashbacks",
-            TitleFallback = "Colored Intro & Flashbacks",
-            DescriptionKey = "ColoredIntroAndFlashbacks.Description",
-            DescriptionFallback = "Restores full color to sepia and monotone intro and flashback scenes.",
-            IsVisible = () => GameDetection.IsGSD2(),
-            GetCurrentIndex = () => Plugin.Config.ColoredIntroAndFlashbacks.Value ? 1 : 0,
+            ObjectName = "PKCore_ColoredIntroItem",
+            TitleKey = "ColoredIntro",
+            TitleFallback = "Colored Intro",
+            DescriptionKey = "ColoredIntro.Description",
+            DescriptionFallback = "Unlocks the native 108-battle full-color opening intro without modifying shaders.",
+            IsVisible = () => GameDetection.IsGSD2() || GameDetection.IsMain(),
+            GetCurrentIndex = () => Plugin.Config.ColoredIntro.Value ? 1 : 0,
             GetOptionCount = () => 2,
             GetDisplayName = idx => idx == 1
                 ? SettingsUiLocalization.Get("On", "On")
@@ -719,27 +799,27 @@ public class InGameSettingsUiPatch
             ApplyByIndex = idx =>
             {
                 bool enabled = idx == 1;
-                Plugin.Config.ColoredIntroAndFlashbacks.Value = enabled;
+                Plugin.Config.ColoredIntro.Value = enabled;
                 try
                 {
-                    Plugin.Config.ColoredIntroAndFlashbacks.ConfigFile.Save();
+                    Plugin.Config.ColoredIntro.ConfigFile.Save();
                 }
                 catch (Exception ex)
                 {
-                    Plugin.Log.LogWarning($"[ColoredIntroAndFlashbacks] Failed to save config: {ex.Message}");
+                    Plugin.Log.LogWarning($"[ColoredIntro] Failed to save config: {ex.Message}");
                 }
-                Plugin.Log.LogInfo($"[ColoredIntroAndFlashbacks] Switched to: {(enabled ? "On" : "Off")}");
+                Plugin.Log.LogInfo($"[ColoredIntro] Switched to: {(enabled ? "On" : "Off")}");
             }
         },
         new CustomRowDefinition
         {
-            ObjectName = "PKCore_S2CookOffHelperItem",
-            TitleKey = "CookOffHelper",
-            TitleFallback = "Cooking Helper",
-            DescriptionKey = "CookOffHelper.Description",
-            DescriptionFallback = "Displays real-time scoring predictions and optimal menu recommendations during cook-off battles.",
-            IsVisible = () => GameDetection.IsGSD2(),
-            GetCurrentIndex = () => Plugin.Config.ShowCookOffScoreHelper.Value ? 1 : 0,
+            ObjectName = "PKCore_ColoredFlashbacksItem",
+            TitleKey = "ColoredFlashbacks",
+            TitleFallback = "Colored Flashbacks",
+            DescriptionKey = "ColoredFlashbacks.Description",
+            DescriptionFallback = "Restores full color to sepia and monotone flashback cutscenes.",
+            IsVisible = () => GameDetection.IsGSD2() || GameDetection.IsMain(),
+            GetCurrentIndex = () => Plugin.Config.ColoredFlashbacks.Value ? 1 : 0,
             GetOptionCount = () => 2,
             GetDisplayName = idx => idx == 1
                 ? SettingsUiLocalization.Get("On", "On")
@@ -747,108 +827,16 @@ public class InGameSettingsUiPatch
             ApplyByIndex = idx =>
             {
                 bool enabled = idx == 1;
-                Plugin.Config.ShowCookOffScoreHelper.Value = enabled;
+                Plugin.Config.ColoredFlashbacks.Value = enabled;
                 try
                 {
-                    Plugin.Config.ShowCookOffScoreHelper.ConfigFile.Save();
+                    Plugin.Config.ColoredFlashbacks.ConfigFile.Save();
                 }
                 catch (Exception ex)
                 {
-                    Plugin.Log.LogWarning($"[CookOffHelper] Failed to save config: {ex.Message}");
+                    Plugin.Log.LogWarning($"[ColoredFlashbacks] Failed to save config: {ex.Message}");
                 }
-                Plugin.Log.LogInfo($"[CookOffHelper] Switched to: {(enabled ? "On" : "Off")}");
-            }
-        },
-        new CustomRowDefinition
-        {
-            ObjectName = "PKCore_S2LoopCookOffMatchesItem",
-            TitleKey = "LoopCookOffMatches",
-            TitleFallback = "Loop Cook-Off Matches",
-            DescriptionKey = "LoopCookOffMatches.Description",
-            DescriptionFallback = "Allows replaying all 12 Hai Yo cook-off battles after completing the questline.",
-            IsVisible = () => GameDetection.IsGSD2(),
-            GetCurrentIndex = () => Plugin.Config.LoopCookOffMatches.Value ? 1 : 0,
-            GetOptionCount = () => 2,
-            GetDisplayName = idx => idx == 1
-                ? SettingsUiLocalization.Get("On", "On")
-                : SettingsUiLocalization.Get("Off", "Off"),
-            ApplyByIndex = idx =>
-            {
-                bool enabled = idx == 1;
-                Plugin.Config.LoopCookOffMatches.Value = enabled;
-                try
-                {
-                    Plugin.Config.LoopCookOffMatches.ConfigFile.Save();
-                }
-                catch (Exception ex)
-                {
-                    Plugin.Log.LogWarning($"[LoopCookOffMatches] Failed to save config: {ex.Message}");
-                }
-                Plugin.Log.LogInfo($"[LoopCookOffMatches] Switched to: {(enabled ? "On" : "Off")}");
-            }
-        },
-        new CustomRowDefinition
-        {
-            ObjectName = "PKCore_S2CookOffCooldownItem",
-            TitleKey = "CookOffCooldown",
-            TitleFallback = "Cook-Off Cooldown",
-            DescriptionKey = "CookOffCooldown.Description",
-            DescriptionFallback = "Controls cooldown between Hai Yo cook-off challenges: Off (vanilla), Instant, or Menu Board.",
-            IsVisible = () => GameDetection.IsGSD2(),
-            GetCurrentIndex = () => (int)Plugin.Config.ReduceCookOffCooldown.Value,
-            GetOptionCount = () => 3,
-            GetDisplayName = idx => idx switch
-            {
-                1 => SettingsUiLocalization.Get("CookOffCooldown.Instant", "Instant"),
-                2 => SettingsUiLocalization.Get("CookOffCooldown.MenuBoard", "Menu Board"),
-                _ => SettingsUiLocalization.Get("Off", "Off")
-            },
-            ApplyByIndex = idx =>
-            {
-                var mode = idx switch
-                {
-                    1 => CookOffCooldownMode.Instant,
-                    2 => CookOffCooldownMode.MenuBoard,
-                    _ => CookOffCooldownMode.Off
-                };
-                Plugin.Config.ReduceCookOffCooldown.Value = mode;
-                try
-                {
-                    Plugin.Config.ReduceCookOffCooldown.ConfigFile.Save();
-                }
-                catch (Exception ex)
-                {
-                    Plugin.Log.LogWarning($"[CookOffCooldown] Failed to save config: {ex.Message}");
-                }
-                Plugin.Log.LogInfo($"[CookOffCooldown] Switched to: {mode}");
-            }
-        },
-        new CustomRowDefinition
-        {
-            ObjectName = "PKCore_S2HaiYoAllSeasoningsItem",
-            TitleKey = "HaiYoAllSeasonings",
-            TitleFallback = "Hai Yo All Seasonings",
-            DescriptionKey = "HaiYoAllSeasonings.Description",
-            DescriptionFallback = "Unlocks all 5 seasonings in Hai Yo's kitchen without needing trade items in inventory.",
-            IsVisible = () => GameDetection.IsGSD2(),
-            GetCurrentIndex = () => Plugin.Config.EnableHaiYoAllSeasonings.Value ? 1 : 0,
-            GetOptionCount = () => 2,
-            GetDisplayName = idx => idx == 1
-                ? SettingsUiLocalization.Get("On", "On")
-                : SettingsUiLocalization.Get("Off", "Off"),
-            ApplyByIndex = idx =>
-            {
-                bool enabled = idx == 1;
-                Plugin.Config.EnableHaiYoAllSeasonings.Value = enabled;
-                try
-                {
-                    Plugin.Config.EnableHaiYoAllSeasonings.ConfigFile.Save();
-                }
-                catch (Exception ex)
-                {
-                    Plugin.Log.LogWarning($"[HaiYoAllSeasonings] Failed to save config: {ex.Message}");
-                }
-                Plugin.Log.LogInfo($"[HaiYoAllSeasonings] Switched to: {(enabled ? "On" : "Off")}");
+                Plugin.Log.LogInfo($"[ColoredFlashbacks] Switched to: {(enabled ? "On" : "Off")}");
             }
         },
         new CustomRowDefinition
@@ -1110,7 +1098,7 @@ public class InGameSettingsUiPatch
             TitleFallback = "Memory Auto-Battle",
             DescriptionKey = "MemoryAutoBattle.Description",
             DescriptionFallback = "Remembers each character's last manually chosen action and replays it during Auto-Battle.",
-            IsVisible = () => GameDetection.IsGSD2() && !Plugin.HasExternalBattlePatch,
+            IsVisible = () => (GameDetection.IsGSD1() || GameDetection.IsGSD2()) && !Plugin.HasExternalBattlePatch,
             GetCurrentIndex = () => Plugin.Config.EnableMemoryAutoBattle.Value ? 1 : 0,
             GetOptionCount = () => 2,
             GetDisplayName = idx => idx == 1
@@ -1138,7 +1126,7 @@ public class InGameSettingsUiPatch
             TitleFallback = "Smart Healing",
             DescriptionKey = "SmartHealing.Description",
             DescriptionFallback = "Automatically revives fallen allies, cures poison, and heals wounds after battle using party items.",
-            IsVisible = () => GameDetection.IsGSD2() && !Plugin.HasExternalBattlePatch,
+            IsVisible = () => (GameDetection.IsGSD1() || GameDetection.IsGSD2()) && !Plugin.HasExternalBattlePatch,
             GetCurrentIndex = () => Plugin.Config.EnableSmartHealing.Value ? 1 : 0,
             GetOptionCount = () => 2,
             GetDisplayName = idx => idx == 1
@@ -1157,6 +1145,42 @@ public class InGameSettingsUiPatch
                     Plugin.Log.LogWarning($"[SmartHealing] Failed to save config: {ex.Message}");
                 }
                 Plugin.Log.LogInfo($"[SmartHealing] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_S2LargeEncounterModeItem",
+            TitleKey = "S2LargeEncounterMode",
+            TitleFallback = "5-6 Enemy Encounters",
+            DescriptionKey = "S2LargeEncounterMode.Description",
+            DescriptionFallback = "Adjusts Suikoden 2 random encounters when 5-6 enemy formations exist in the area: Normal, Increased (75%), or Guaranteed.",
+            IsVisible = () => GameDetection.IsGSD2(),
+            GetCurrentIndex = () => (int)Plugin.Config.S2LargeEncounterMode.Value,
+            GetOptionCount = () => 3,
+            GetDisplayName = idx => idx switch
+            {
+                1 => SettingsUiLocalization.Get("S2LargeEncounterMode.Increased", "Increased"),
+                2 => SettingsUiLocalization.Get("S2LargeEncounterMode.Guaranteed", "Guaranteed"),
+                _ => SettingsUiLocalization.Get("S2LargeEncounterMode.Normal", "Normal")
+            },
+            ApplyByIndex = idx =>
+            {
+                var mode = idx switch
+                {
+                    1 => S2LargeEncounterMode.Increased,
+                    2 => S2LargeEncounterMode.Guaranteed,
+                    _ => S2LargeEncounterMode.Normal
+                };
+                Plugin.Config.S2LargeEncounterMode.Value = mode;
+                try
+                {
+                    Plugin.Config.S2LargeEncounterMode.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[S2LargeEncounterMode] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[S2LargeEncounterMode] Switched to: {mode}");
             }
         },
         new CustomRowDefinition
@@ -1219,6 +1243,136 @@ public class InGameSettingsUiPatch
                     Plugin.Log.LogWarning($"[KrakenDialogue] Failed to save SquidFam config: {ex.Message}");
                 }
                 Plugin.Log.LogInfo($"[KrakenDialogue] Switched to: {(enabled ? "On" : "Legacy")}");
+            }
+        },
+
+        // --- Game-Exclusive: Suikoden II — Cooking ---
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_Header_Cooking",
+            TitleKey = "Header.Cooking",
+            TitleFallback = "Cooking",
+            IsHeader = true,
+            IsVisible = () => GameDetection.IsGSD2()
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_S2CookOffHelperItem",
+            TitleKey = "CookOffHelper",
+            TitleFallback = "Cooking Helper",
+            DescriptionKey = "CookOffHelper.Description",
+            DescriptionFallback = "Displays real-time scoring predictions and optimal menu recommendations during cook-off battles.",
+            IsVisible = () => GameDetection.IsGSD2(),
+            GetCurrentIndex = () => Plugin.Config.ShowCookOffScoreHelper.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.ShowCookOffScoreHelper.Value = enabled;
+                try
+                {
+                    Plugin.Config.ShowCookOffScoreHelper.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[CookOffHelper] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[CookOffHelper] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_S2LoopCookOffMatchesItem",
+            TitleKey = "LoopCookOffMatches",
+            TitleFallback = "Loop Cook-Off Matches",
+            DescriptionKey = "LoopCookOffMatches.Description",
+            DescriptionFallback = "Allows replaying all 12 Hai Yo cook-off battles after completing the questline.",
+            IsVisible = () => GameDetection.IsGSD2(),
+            GetCurrentIndex = () => Plugin.Config.LoopCookOffMatches.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.LoopCookOffMatches.Value = enabled;
+                try
+                {
+                    Plugin.Config.LoopCookOffMatches.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[LoopCookOffMatches] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[LoopCookOffMatches] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_S2CookOffCooldownItem",
+            TitleKey = "CookOffCooldown",
+            TitleFallback = "Cook-Off Cooldown",
+            DescriptionKey = "CookOffCooldown.Description",
+            DescriptionFallback = "Controls cooldown between Hai Yo cook-off challenges: Off (vanilla), Instant, or Menu Board.",
+            IsVisible = () => GameDetection.IsGSD2(),
+            GetCurrentIndex = () => (int)Plugin.Config.ReduceCookOffCooldown.Value,
+            GetOptionCount = () => 3,
+            GetDisplayName = idx => idx switch
+            {
+                1 => SettingsUiLocalization.Get("CookOffCooldown.Instant", "Instant"),
+                2 => SettingsUiLocalization.Get("CookOffCooldown.MenuBoard", "Menu Board"),
+                _ => SettingsUiLocalization.Get("Off", "Off")
+            },
+            ApplyByIndex = idx =>
+            {
+                var mode = idx switch
+                {
+                    1 => CookOffCooldownMode.Instant,
+                    2 => CookOffCooldownMode.MenuBoard,
+                    _ => CookOffCooldownMode.Off
+                };
+                Plugin.Config.ReduceCookOffCooldown.Value = mode;
+                try
+                {
+                    Plugin.Config.ReduceCookOffCooldown.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[CookOffCooldown] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[CookOffCooldown] Switched to: {mode}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_S2HaiYoAllSeasoningsItem",
+            TitleKey = "HaiYoAllSeasonings",
+            TitleFallback = "Hai Yo All Seasonings",
+            DescriptionKey = "HaiYoAllSeasonings.Description",
+            DescriptionFallback = "Unlocks all 5 seasonings in Hai Yo's kitchen without needing trade items in inventory.",
+            IsVisible = () => GameDetection.IsGSD2(),
+            GetCurrentIndex = () => Plugin.Config.EnableHaiYoAllSeasonings.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.EnableHaiYoAllSeasonings.Value = enabled;
+                try
+                {
+                    Plugin.Config.EnableHaiYoAllSeasonings.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[HaiYoAllSeasonings] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[HaiYoAllSeasonings] Switched to: {(enabled ? "On" : "Off")}");
             }
         },
 

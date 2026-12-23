@@ -15,6 +15,20 @@ public enum SpriteRenderMode
     Pixel
 }
 
+public enum SavePointGlowMode
+{
+    Off,
+    Vanilla,
+    Enhanced
+}
+
+public enum S2LargeEncounterMode
+{
+    Normal,
+    Increased,
+    Guaranteed
+}
+
 public sealed class ModConfiguration
 {
     private ConfigFile _config;
@@ -48,14 +62,15 @@ public sealed class ModConfiguration
     // Save Point Settings
     public ConfigEntry<string> SavePointColor { get; private set; }
     public ConfigEntry<string> TirRunTexture { get; private set; }
-    public ConfigEntry<bool> DisableSavePointGlow { get; private set; }
+    public ConfigEntry<SavePointGlowMode> SavePointGlow { get; private set; }
 
     // Suikoden 2 Classic UI Settings
     public ConfigEntry<bool> EnhancedSaveWindow { get; private set; }
     public ConfigEntry<bool> ClassicDefaultWindow { get; private set; }
     public ConfigEntry<bool> ShowStatsMenuUniteInfo { get; private set; }
     public ConfigEntry<string> MercFortFence { get; private set; }
-    public ConfigEntry<bool> ColoredIntroAndFlashbacks { get; private set; }
+    public ConfigEntry<bool> ColoredIntro { get; private set; }
+    public ConfigEntry<bool> ColoredFlashbacks { get; private set; }
 
     // War Ability Mod
     public ConfigEntry<bool> EnableWarAbilityMod { get; private set; }
@@ -101,6 +116,7 @@ public sealed class ModConfiguration
     public ConfigEntry<bool> ShowEnemyHpInBattle { get; private set; }
     public ConfigEntry<bool> EnableMemoryAutoBattle { get; private set; }
     public ConfigEntry<bool> EnableSmartHealing { get; private set; }
+    public ConfigEntry<S2LargeEncounterMode> S2LargeEncounterMode { get; private set; }
     public ConfigEntry<bool> EnableBattlePositionAdjustments { get; private set; }
     public ConfigEntry<string> S2BattlePositionPreset { get; private set; }
     public ConfigEntry<bool> EnableBattleCameraZoom { get; private set; }
@@ -150,6 +166,7 @@ public sealed class ModConfiguration
 
     // EXPERIMENTAL FEATURES (at end of config file)
     public ConfigEntry<bool> EnableDebugMenu2 { get; private set; }
+    public ConfigEntry<bool> EnableS1WarDebugBootMenu { get; private set; }
     public ConfigEntry<bool> EnableLiveMiniMap { get; private set; }
     public ConfigEntry<bool> ShowLiveMiniMap { get; private set; }
 
@@ -309,11 +326,11 @@ public sealed class ModConfiguration
             "Save point orb color. Options: black, blue, cyan, green, navy, pink, purple, red, white, yellow, default, random, continuous. 'random' picks a new color each room/area entry; 'continuous' cycles through all color variants after each animation loop. Note some Save Points are hardcoded by the game and will not change."
         );
 
-        DisableSavePointGlow = _config.Bind(
+        SavePointGlow = _config.Bind(
             "03 General",
-            "DisableSavePointGlow",
-            true,
-            "Disable the glow effect on save point orbs as it can actualy wash out the color of the orb. Set to false to keep the original glow."
+            "SavePointGlow",
+            SavePointGlowMode.Enhanced,
+            "Save point orb glow mode (live-switchable in Settings). Enhanced = pulsing radial halo aura matched to SavePointColor (styled after Leknaat's Gate Rune aura). Vanilla = original white glow. Off = no glow."
         );
 
         DisableWorldMapClouds = _config.Bind(
@@ -402,11 +419,18 @@ public sealed class ModConfiguration
             "Mercenary Fortress Fence texture variant. Enter any suffix (e.g. 'bamboo', 'green', 'custom'). Looks for suffix '_<value>'."
         );
 
-        ColoredIntroAndFlashbacks = _config.Bind(
+        ColoredIntro = _config.Bind(
             "05 Game : Suikoden 2",
-            "ColoredIntroAndFlashbacks",
+            "ColoredIntro",
             true,
-            "Enable colored intro and flashback sequences for Suikoden 2. When enabled, disables the CustomPostEffect component to restore color to these scenes."
+            "Unlock the native 108-battle Colored Intro for Suikoden 2 (sets event_flag[2] |= 0x80 on va04/va13 without modifying shaders)."
+        );
+
+        ColoredFlashbacks = _config.Bind(
+            "05 Game : Suikoden 2",
+            "ColoredFlashbacks",
+            true,
+            "Disable sepia and monotone post-processing filters on Suikoden 2 flashback cutscenes (excludes the opening intro on va04/va13)."
         );
 
         EnableWarAbilityMod = _config.Bind(
@@ -597,14 +621,21 @@ public sealed class ModConfiguration
             "06 Battle & Combat",
             "EnableMemoryAutoBattle",
             true,
-            "Remember the last manually chosen action (Attack vs Rune/Magic) and replay it during Auto-Battle (Omakase) in Suikoden 2. Persists across battles. Falls back to Attack if MP is depleted or character is silenced. Also toggleable live in Suikoden 2 Settings."
+            "Remember the last manually chosen action (Attack vs Rune/Magic) and replay it during Auto-Battle (Omakase) in Suikoden 1 & 2. Persists across battles. Falls back to Attack if MP is depleted or character is silenced. Also toggleable live in Settings."
         );
 
         EnableSmartHealing = _config.Bind(
             "06 Battle & Combat",
             "EnableSmartHealing",
             true,
-            "Master toggle for after-battle automatic party recovery in Suikoden 2. Automatically revives fallen allies with Sacrificial Jizo, cures Poison with Antitoxin, and heals wounds using Medicine, Mega Medicine, and Healing Wind scrolls. Also toggleable live in Suikoden 2 Settings."
+            "Master toggle for after-battle automatic party recovery in Suikoden 1 & 2. Automatically cures Poison with Antitoxin and heals wounds using Medicine, Mega Medicine, and (in S2) Fried Tacos / Kindness / Healing Wind scrolls without consuming Sacrificial Jizos. Also toggleable live in Settings."
+        );
+
+        S2LargeEncounterMode = _config.Bind(
+            "06 Battle & Combat",
+            "S2LargeEncounterMode",
+            PKCore.S2LargeEncounterMode.Normal,
+            "Controls 5-6 enemy random encounter formations in Suikoden 2 when the area has them: Normal (vanilla), Increased (75% chance for 5-6 enemy formations), or Guaranteed (always 5-6 enemy formations when available). Scripted/boss battles are untouched. Also toggleable live in Suikoden 2 Settings."
         );
 
         EnableBattlePositionAdjustments = _config.Bind(
@@ -813,6 +844,13 @@ public sealed class ModConfiguration
             "EnableDebugMenu2",
             false,
             "[EXPERIMENTAL] Enable the DebugMenu2 object which is normally disabled in the game. This may provide access to developer debug features."
+        );
+
+        EnableS1WarDebugBootMenu = _config.Bind(
+            "zz - Experimental",
+            "EnableS1WarDebugBootMenu",
+            false,
+            "[EXPERIMENTAL] Restores access to Suikoden I's unused WarDebugBootMenu (9-battle launcher with live HD/Classic toggle). Press F9 in Suikoden I to toggle."
         );
 
         EnableLiveMiniMap = _config.Bind(

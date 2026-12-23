@@ -20,7 +20,7 @@ Every entry below was verified directly against the shipped HD Remaster files ra
 * **Why It Is Double-Locked / Unreachable in Vanilla HD Remaster**:
   1. **Flag Gate**: `event_flag[0x3C] & 0x04` is never set during normal gameplay.
   2. **HD Remaster Case-Sensitivity Bug**: In `area_func..cctor` (`VA 0x181AA3B80`), `eventOverlayFuncTbl` is a default case-sensitive `Dictionary<string, Type>` registering `typeof(Overlay_A12_Debug)` under **`"Overlay_A12_Debug_Init"`** (uppercase `A`, `0x181AA87CA`), while `g_area_func_name[27]` stores **`"Overlay_a12_Debug_Init"`** (lowercase `a`, `0x181AB3138`). Calling `GetEventOverlayFunction(27)` therefore fails `ContainsKey` and falls back to `DummyOverlayFunc` unless patched.
-* **Verified Runtime Behavior (Live-Tested via `PKDev` Patch)**:
+* **Verified Runtime Behavior (Restored in `PKCore` via `EnableKyaroDebugRunes` under `[05 Game : Suikoden 2]`, off by default)**:
   1. `Ev [19]` calls `OverlayAddItem2Init` twice, displaying **"Obtained Bright Shield Orb."** (`kind = 2, id = 13 / 0x0D`) and **"Obtained Dark Sword Orb."** (`kind = 2, id = 14 / 0x0E`) and placing both into the party bag.
   2. `Ev [19]` then invokes `ECOverlayGo(1)` → `Overlay_A12_Debug.Entry()`, which loops across all 30 party bag slots (`0..29`) via `G2_SYS.PIT_KIND(slot)` / `G2_SYS.PIT_NO(slot)` and removes both orbs from the party bag via `G2_SYS.G2_min_item_move(null, null, place: 8, chano, kind: 2, no, f_place: 0, f_no: slot)` — moving **Bright Shield Orb** (`0x0D`) to **`chano = 1` (Riou)** and **Dark Sword Orb** (`0x0E`) to **`chano = 80 / 0x50` (Jowy)** (dest `place = 8`, character rune/slot storage rather than the party bag).
   3. Finally, `Ev [19]` clears `event_flag[0x3C] & 0x04` (`0A 3C 04` → `Byte 0x3C &= ~0x04`), reverting the spot to **"Hidden Stash of Snacks"**.
@@ -44,6 +44,9 @@ The retail `GSD2.dll` retains several inactive developer test classes populated 
 * **`sndtest_h.SOUNDTEST_DEBUG`** (`Suisource/GSD2/GSD2/EventOverlayClass/sndtest_h.cs`): Static debug toggle inside the Sound Test overlay header.
 * **`Field.CreateDebugMarker`** (`VA 0x181C74D20`, 0 callers): Unity HD Remaster helper that calls `GameObject.CreatePrimitive` and positions it at a target world coordinate for debug visualization.
 * **`Field.CheckDebug_DrawCenterPointOfView`** (`VA 0x1803B2D60`): Stripped in the retail IL2CPP build — points to the shared empty `ret 0` stub.
+* **`Overlay_a03_Debug_Init` (Orphaned Overlay Table Slot)** (`StringLiteral_10402` at `0x18383B228`): Registered directly inside `area_func$$.cctor` (`0x181AB2F3E`, `mov rdx,[18383B228h]`, bytes `488b15e382d801`, followed by `call 0x180004E60`) between `"Overlay_Flag_Jump_Init"` (`0x181AB2F28`) and `"ColChanInit"` (`0x181AB2F54`). Unlike `Overlay_A12_Debug`, no implementing `Overlay_a03_Debug` class/method remains in `GSD2.dll`.
+* **`EventOverlayClass.report.report_info`** (`VA 0x181F7CBF0`, 0 direct callers): Retains a leftover PS1 debug `OldSrcBase.FntPrint("OVERLAY TEST!! %x\n", sys_work_2[0xe0][0])` call (`StringLiteral_9058` at `0x183831F30`).
+* **`DebugMenuEventHistoryPanel`** (`VA 0x182245970`–`0x182249D40`, 31 methods): Shared Remaster debug event-history tracker UI covering both S1 and S2 (`UpdateGS1`, `UpdateGS2`, `EventLog_Insert`, `CreateEventPoint`, `ReleaseEventPoint`, etc.; 0 direct callers to `EventLog_Insert`).
 * **Leftover Debug String Literals (`GameAssembly.dll`)**:
   * `0x37FF778` — `"battle_turn_magic_debug"`
   * `0x381B098` / `0x381B158` — `"DebugMenu1"`, `"DebugMenu2"`

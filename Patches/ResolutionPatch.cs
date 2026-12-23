@@ -144,6 +144,7 @@ public class ResolutionPatch
         float minUiDepth = float.MaxValue;
         bool hasUiCamera = false;
 
+        // Pass 1: identify all UI cameras first so we know the exact UI depth floor.
         for (int i = 0; i < cameras.Length; i++)
         {
             var cam = cameras[i];
@@ -170,15 +171,43 @@ public class ResolutionPatch
                 hasUiCamera = true;
                 if (cam.depth < minUiDepth)
                     minUiDepth = cam.depth;
+            }
+        }
+
+        // Pass 2: only treat cameras strictly below minUiDepth as world cameras.
+        // Overlay/effect cameras at or above UI depth (e.g. flashback NoFilterCamera) must stay on
+        // the native backbuffer so _blitCamera never gets pushed above UICamera and hides dialogs.
+        for (int i = 0; i < cameras.Length; i++)
+        {
+            var cam = cameras[i];
+            if (cam == null || !cam.enabled || !cam.gameObject.activeInHierarchy || cam == _blitCamera)
+                continue;
+
+            if (!IsWorldCamera(cam))
+                continue;
+
+            if (hasUiCamera && cam.depth >= minUiDepth)
+            {
+                if (_worldRT != null && cam.targetTexture == _worldRT)
+                    cam.targetTexture = null;
+
+                // Overlay cameras at or above UI depth (e.g. flashback NoFilterCamera) render to the
+                // SDR backbuffer without clearing. Leaving allowHDR=true causes Unity to resolve a blank
+                // HDR temporary RT over the backbuffer, wiping the blitted world to black.
+                if (cam.allowHDR && cam.clearFlags != CameraClearFlags.SolidColor && cam.clearFlags != CameraClearFlags.Skybox)
+                {
+                    int id = cam.GetInstanceID();
+                    if (!_savedUiCameraHdr.ContainsKey(id))
+                        _savedUiCameraHdr[id] = true;
+                    cam.allowHDR = false;
+                }
+
                 continue;
             }
 
-            if (IsWorldCamera(cam))
-            {
-                worldCount++;
-                if (cam.depth > maxWorldDepth)
-                    maxWorldDepth = cam.depth;
-            }
+            worldCount++;
+            if (cam.depth > maxWorldDepth)
+                maxWorldDepth = cam.depth;
         }
 
         if (worldCount == 0)
@@ -201,7 +230,7 @@ public class ResolutionPatch
             if (cam == null || !cam.enabled || !cam.gameObject.activeInHierarchy || cam == _blitCamera)
                 continue;
 
-            if (IsWorldCamera(cam) && cam.targetTexture != _worldRT)
+            if (IsWorldCamera(cam) && (!hasUiCamera || cam.depth < minUiDepth) && cam.targetTexture != _worldRT)
             {
                 cam.targetTexture = _worldRT;
 

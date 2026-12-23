@@ -44,7 +44,10 @@ When a player interacts with an HQ facility or minigame NPC, `MACHIDAT` bytecode
   - `CreateEventWork(EVENT_DATA)` (`0x182186770`)
   - `RB_EventSetAction(ew, action_data, rb_work)` (`0x182188B20`) / `RB_EventActionFunc(ew, func_step, rb_work)` (`0x182187C30`)
   - `CheckEXChara(rb_work, chara_id)` (`0x182186600`) / `GetPCharaData(chara_id)` (`0x182187190`)
-  - **Unity Scene Path:** `AppRoot/Map/MapChara/r_action` (monitored by `PKCore`'s [S2CookOffPortraitMonitor.cs](../Patches/S2CookOffPortraitMonitor.cs)).
+- **Scoring Engine (`EventOverlayClass.Overlay_rbattle` — Verified via Zword):**
+  - `Overlay_rbattle.CalcPoints` (`0x18211C2C0`) and `PointRetouch` (`0x182124DB0`) compute judge scores on an internal **`x20` scale (`0..100`)**, converting to the displayed `0..5` score via `(internalTotal + 10) / 20`.
+  - `RB_WORK` offset `+0x46` (`rb_work.percent`) is the live cooking mash meter updated during `RbattleFunc02` (not a pre-cook character stat).
+  - Mirrored in `PKCore`'s [CookOffScoreEngine.cs](../Patches/CookOffScoreEngine.cs) & [CookOffHelperPatch.cs](../Patches/CookOffHelperPatch.cs).
 
 ### 2.2 Fishing (`hp_fish_*`, `Overlay_fishing`, `fish_cal`, `fish_dat`)
 - **`Overlay_fishing.BASE_FISHING` (47 fields):**
@@ -76,7 +79,7 @@ When a player interacts with an HQ facility or minigame NPC, `MACHIDAT` bytecode
 | :--- | :--- |
 | [suikoden_2_character_attributes_gender_and_baths.md](suikoden_2_character_attributes_gender_and_baths.md) & [suikoden_2_room_item_restoration_whitepaper.md](suikoden_2_room_item_restoration_whitepaper.md) | `Overlay_furo` reads `GAME_DATA.furo_item[8]` (offset `0xA0`, identical structure to unused `room_item[8]` at `0xA8`) for `TENJI_KAIGA` / `TENJI_OKIMONO` bathhouse displays, and enforces male/female/monster bath rules. |
 | [guardian_deity_statues_complete_guide.md](guardian_deity_statues_complete_guide.md) & [GuardianDeityRepeatRewardsPatch.cs](../Patches/GuardianDeityRepeatRewardsPatch.cs) | `GuardianDeityRepeatRewardsPatch` hooks `h_shugo.Entry` and `h_shugo.ShugoMain` directly to allow repeat statue combination rewards. |
-| [S2CookOffPortraitMonitor.cs](../Patches/S2CookOffPortraitMonitor.cs) | Monitors `AppRoot/Map/MapChara/r_action` during Cook-Off (`vk20`) to render custom portrait overlays. |
+| [S2CookOffPortraitMonitor.cs](../Patches/S2CookOffPortraitMonitor.cs), [CookOffHelperPatch.cs](../Patches/CookOffHelperPatch.cs) & [CookOffScoreEngine.cs](../Patches/CookOffScoreEngine.cs) | Monitors `AppRoot/Map/MapChara/r_action` for custom judge portraits and mirrors `Overlay_rbattle.CalcPoints` / `PointRetouch` (`x20` internal scale) for live Cook-Off dish score predictions. |
 
 ---
 

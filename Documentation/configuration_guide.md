@@ -29,9 +29,6 @@ This document outlines all available configuration options for PKCore located in
 | **ClassicSaveWindow** | `bool` | `true` | Restores classic PSX-style Save/Load window layout for a nostalgic presentation in both games. |
 | **ShowSaveSlotPartyPortraits** | `bool` | `true` | Displays mini party member portraits next to character levels (`Txt_Lv`) in save/load slots for both Suikoden I and Suikoden II. |
 | **DisablePortraitDialogMask** | `bool` | `false` | Disable the `Face_Mask_01` texture overlay on character portraits in dialog windows. Supports custom DDS/PNG masks. |
-| **ShowBattleMaxHP** | `bool` | `true` | Displays both current and maximum HP (e.g. `587/587`) in the battle party status window for Suikoden 1 & 2. |
-| **ShowEnemyLevelInBattle** | `bool` | `true` | Displays enemy level in the battle target selection window for Suikoden 1 & 2 (e.g. `Bonapart Lv.25`). |
-| **ShowEnemyHpInBattle** | `bool` | `true` | Displays enemy current and maximum HP on a new line in the battle target selection window for Suikoden 1 & 2 (e.g. `HP 120/120`). |
 | **ScaleDownDialogBox** | `bool` | `true` | Compact dialog box (`80%` size with adjusted positioning for improved scene visibility). |
 | **ScaledDownMenu** | `string` / `bool` | `true` | Scaled-down main pause/status menu (`80%` size with adjusted positioning). |
 | **PSPLauncher** | `bool` | `false` | Enable the PSP-inspired launcher interface. |
@@ -74,24 +71,36 @@ This document outlines all available configuration options for PKCore located in
 | **MercFortFence** | `string` | `default` | Mercenary Fortress fence texture variant (`default`, `bamboo`, etc., looks for suffix `_<value>`). |
 | **ColoredIntroAndFlashbacks** | `bool` | `true` | Restores full color to Suikoden 2 intro and flashback scenes by disabling grayscale post-processing effects. |
 | **EnableWarAbilityMod** | `bool` | `true` | Enable tactical war battle ability customization via `PKCore/Config/S2WarAbilities.json`. |
-| **EnableBattlePositionAdjustments** | `bool` | `true` | Adjust 6-character party formation positions in Suikoden 2 battles so back-row characters do not visually block front-row characters. |
-| **S2BattlePositionPreset** | `string` | `wide` | Battle formation spacing preset for Suikoden 2:<br>• `default`: Vanilla spacing<br>• `wide`: Moderate spacing, front row shifted forward/left (Recommended)<br>• `widest`: Large spacing for maximum character visibility |
-| **EnableCharacterRangeOverrides** | `bool` | `true` | Enable custom character weapon/attack range overrides in Suikoden 2 (supports live hot-reloading). |
-| **S2CharacterRangeOverrides** | `string` | `Kasumi:M, Luc:M, Mazus:M, Viki:M, Gantetsu:M, Badeaux:M, Sierra:M` | Comma-separated list of character range overrides in `Character:Range` format (`S` = Short, `M` = Medium, `L` = Long). Allows back-row attacks without formation warnings. |
-| **EnableTenzanChimeraFix** | `bool` | `true` | Restores the missing Chimera monster encounters in Tenzan Pass (~30% encounter rate, dropping the rare Cyclone Rune) as originally intended in the PS1 release. |
-| **ForceTenzanChimeraEncounter** | `bool` | `false` | Debug/Testing option: Forces all random encounters in Tenzan Pass to be Chimera formations. |
-| **TenzanChimeraCycloneDropRate** | `int` | `100` | Drop rate percentage (1–100) for the Cyclone Rune when defeating a Chimera in Tenzan Pass (default `100` for guaranteed drop). |
-| **UnlockSajahRareShopEarly** | `bool` | `true` | Unlocks the hidden late-game rare item and rune sage vendor inside the Sajah Village multi-shop (`vj17`) before defeating the Beast Rune. |
-| **EnableRuneUnbalanceRemoval** | `bool` | `true` | Disable unbalance status effect penalty when using physical ability command runes (e.g. Titan, Falcon, Viper, Shrike, Swallow, Trick, Fire Breath, Mayfly, Lion, Unicorn, Pixie). |
-| **DisableAllRuneUnbalance** | `bool` | `true` | When `true`, disables unbalance penalty for all ability runes regardless of list. |
-| **DisabledRuneUnbalanceList** | `string` | `Titan, Falcon, ...` | Comma-separated list of ability rune names or IDs to remove unbalance penalty for. |
-| **EnableUnlimitedCommandRunes** | `bool` | `true` | Removes the 1-use-per-battle lockouts on unique ability command runes in Suikoden 2. |
-| **UnlimitedTrickRune** | `bool` | `true` | Allow Meg & Gadget Trick Rune to be used unlimited times per battle. |
-| **UnlimitedGroundhogRune** | `bool` | `true` | Allow Millie & Bonaparte Groundhog Rune to be used unlimited times per battle. |
-| **UnlimitedSpiderSlayRune** | `bool` | `true` | Allow Shin Spider Slay Rune to be used unlimited times per battle. |
-| **AlwaysAvailableAngryDragon** | `bool` | `true` | Allow Oulan Angry Dragon Rune to always be available in battle without requiring damage-triggered Fury or losing Fury after execution. |
-| **EnableMemoryAutoBattle** | `bool` | `true` | Remembers each character's last manually chosen battle action (Attack vs Rune/Magic) and replays it during Auto-Battle (Omakase). Persists across battles. Falls back to standard Attack if MP is depleted or character is silenced. |
-| **EnableSmartHealing** | `bool` | `true` | Master toggle for after-battle automatic party recovery. Automatically revives fallen allies with Sacrificial Jizo, cures Poison with Antitoxin, and heals party wounds using Medicine, Mega Medicine, and Healing Wind scrolls. Features smart best-fit item selection, Party Bag priority with personal inventory fallback, and automatic bag compaction. |
+| **EnableKyaroDebugRunes** | `bool` | `false` | `[Joke Patch]` Restores the unused Kyaro Town (`va12`) developer debug overlay (`Overlay_A12_Debug`) granting Bright Shield & Dark Sword orbs. Off by default. |
+
+---
+
+## [06 Battle & Combat]
+
+**Battle HUD, QoL & Balance Settings** *(See [battle_and_combat_patches.md](battle_and_combat_patches.md) for full details)*
+
+| Setting | Type | Default | Description |
+| :--- | :---: | :---: | :--- |
+| **ShowBattleMaxHP** | `bool` | `true` | Displays both current and maximum HP (e.g. `587/587`) in the battle party status window (S1 & S2). |
+| **ShowEnemyLevelInBattle** | `bool` | `true` | Displays enemy level in the battle target selection window (S1 & S2). |
+| **ShowEnemyHpInBattle** | `bool` | `true` | Displays enemy current and maximum HP on a new line in the battle target selection window (S1 & S2). |
+| **EnableMemoryAutoBattle** | `bool` | `true` | Remembers each character's last manually chosen battle action (Attack vs Rune/Magic) and replays it during Auto-Battle (Omakase) in S2. Falls back to Attack if MP is depleted or silenced. |
+| **EnableSmartHealing** | `bool` | `true` | Master toggle for after-battle automatic party recovery in S2 (Sacrificial Jizo → Antitoxin → Medicine / Mega Medicine / Healing Wind scrolls). |
+| **EnableBattlePositionAdjustments** | `bool` | `true` | Adjust 6-character party formation positions in S2 battles so back-row characters do not visually block front-row characters. |
+| **S2BattlePositionPreset** | `string` | `wide` | Battle formation spacing preset for S2: `default`, `wide` (Recommended), or `widest`. |
+| **EnableBattleCameraZoom** | `bool` | `true` | Zoom out the battle camera in S1 & S2 for a wider field of view during combat. |
+| **S1BattleCameraFovPercent** | `float` | `125` | S1 battle camera zoom-out percentage (`100` = vanilla `-1100.0` distance). |
+| **S2BattleCameraFovPercent** | `float` | `125` | S2 battle camera zoom-out percentage (`100` = vanilla `15.0` FOV). |
+| **RemoveCommandRuneUseLimit** | `bool` | `true` | Removes the 1-use-per-battle limit on character command runes in S2 (Meg Trick, Millie Groundhog, Shin Spider Slay, Oulan Angry Dragon). |
+| **AlwaysAvailableAngryDragon** | `bool` | `true` | Allow Oulan's Angry Dragon Rune to always be available without requiring initial damage or losing Fury. |
+| **RemoveCommandRuneSelfUnbalance** | `bool` | `true` | Removes the self-unbalance penalty on the 8 physical ability command runes in S2 (Swallow, Fire Breath, Mayfly, White Tiger, Blue Drop, Twin Ring, Gozu, Trick), while preserving enemy-inflicted and Unite Unbalance. |
+| **EnableCharacterRangeOverrides** | `bool` | `true` | Enable custom character weapon/attack range overrides in S2 (supports live hot-reloading). |
+| **S2CharacterRangeOverrides** | `string` | `Kasumi:M, Luc:M, Mazus:M, Viki:M, Gantetsu:M, Badeaux:M, Sierra:M, Freed Y:M, Chuchara:M` | Comma-separated list of character range overrides in `Character:Range` format (`S`, `M`, `L`). |
+| **EnhanceBrightShieldRune** | `bool` | `true` | Enhances Riou's Bright Shield Rune (Rank A `+40%` affinity, Great Blessing + Clay Guardian, Shining Light `2x` base + `2x` recruits, Battle Oath 50% Awakened). |
+| **EnableMedicineRuneDragonIncense** | `bool` | `true` | Allows the Medicine Rune in S2 to automatically trigger an equipped Dragon Incense / Dragon Censer without consuming it. |
+| **EnhanceFemaleCombatants** | `bool` | `true` | Rebalances S2 female combatant HP/DEF growth and brings Nanami's POW/HP growth on par with Riou (with save self-correction). |
+| **EnhanceLowTierStatGrowth** | `bool` | `true` | Rebalances S2's 10 weakest combat characters, fixes Chuchara's Lv 80+ Type-14 bug, and self-heals existing saves. |
+| **UnlockHeroRuneSpells** | `bool` | `false` | `[GameShark Cheat]` Unlocks S1 Soul Eater Lv2–4 and S2 Bright Shield Lv4 without story flags or save edits. Off by default. |
 
 ---
 

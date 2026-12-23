@@ -42,6 +42,14 @@ public static class S2CookOffScorePatch
     private const float INACTIVE_TIMEOUT_SECONDS = 0.5f;
     private static int _lastSelectedRecipeNum = 0;
 
+    // Throttle: RbattleFunc01 runs every frame, but scores only change when the cursor/judges/course/page change.
+    // Recompute on state change immediately, otherwise at most every REFRESH_INTERVAL_SECONDS (re-applies text if the game redraws rows).
+    private const float REFRESH_INTERVAL_SECONDS = 0.15f;
+    private static bool _hasSignature = false;
+    private static int _lastSignature = 0;
+    private static float _lastWorkTime = 0f;
+    private static int _cachedJudgeKey = int.MinValue;
+
     // Course Signature Colors
     public const string COLOR_APPETIZER = "#66CCFF"; // Sky Blue
     public const string COLOR_MAIN = "#FFAA33";      // Warm Amber
@@ -89,6 +97,8 @@ public static class S2CookOffScorePatch
         if (Time.unscaledTime - _lastActiveTime > INACTIVE_TIMEOUT_SECONDS)
         {
             IsBattleActive = false;
+            _hasSignature = false;
+            _cachedJudgeKey = int.MinValue;
         }
     }
 
@@ -109,28 +119,50 @@ public static class S2CookOffScorePatch
         if (rb_work == null || rb_work.exam_num == null || rb_work.exam_num.Length < 4)
             return;
 
-        _lastActiveTime = Time.unscaledTime;
+        float now = Time.unscaledTime;
+        _lastActiveTime = now;
         IsBattleActive = true;
 
-        // 1. Resolve Active Judges
-        for (int i = 0; i < 4; i++)
+        // Cheap state signature (a few primitive reads) - skip the heavy work when nothing changed
+        int judgeKey = rb_work.exam_num[0] | (rb_work.exam_num[1] << 8) | (rb_work.exam_num[2] << 16) | (rb_work.exam_num[3] << 24);
+        int signature = HashCode.Combine(
+            judgeKey,
+            (int)rb_work.sub_step,
+            (int)rb_work.menu_step,
+            (int)rb_work.page,
+            (int)rb_work.rchoice,
+            (int)rb_work.pchoice,
+            (int)rb_work.menu_num);
+        if (_hasSignature && signature == _lastSignature && now - _lastWorkTime < REFRESH_INTERVAL_SECONDS)
+            return;
+
+        _hasSignature = true;
+        _lastSignature = signature;
+        _lastWorkTime = now;
+
+        // 1. Resolve Active Judges (only when the judge lineup changes)
+        if (judgeKey != _cachedJudgeKey)
         {
-            byte examIdx = rb_work.exam_num[i];
-            string name = CookOffScoreEngine.GetJudgeName(examIdx);
-            ActiveJudgeNames[i] = name;
-
-            byte charaId = examIdx;
-            try
+            _cachedJudgeKey = judgeKey;
+            for (int i = 0; i < 4; i++)
             {
-                var examTable = GSD2::EventOverlayClass.Overlay_rbattle.exam_table;
-                if (examTable != null && examIdx < examTable.Length)
-                {
-                    charaId = examTable[examIdx];
-                }
-            }
-            catch { }
+                byte examIdx = rb_work.exam_num[i];
+                string name = CookOffScoreEngine.GetJudgeName(examIdx);
+                ActiveJudgeNames[i] = name;
 
-            ActiveJudgeTastes[i] = CookOffScoreEngine.GetJudgeTaste(charaId, name, examIdx);
+                byte charaId = examIdx;
+                try
+                {
+                    var examTable = GSD2::EventOverlayClass.Overlay_rbattle.exam_table;
+                    if (examTable != null && examIdx < examTable.Length)
+                    {
+                        charaId = examTable[examIdx];
+                    }
+                }
+                catch { }
+
+                ActiveJudgeTastes[i] = CookOffScoreEngine.GetJudgeTaste(charaId, name, examIdx);
+            }
         }
 
         // 2. Resolve Best Dishes for All Courses (filter by currently available recipes in player's menu)
@@ -210,6 +242,8 @@ public static class S2CookOffScorePatch
         }
 
         // 4. Inject colors & scores directly into native game menu TextMeshProUGUI elements
+        // In Overlay_rbattle.RbattleFunc01, rb_work.win[1] is exclusively the "Select recipe" window,
+        // while rb_work.win[5] is the bottom course summary window (showing finished dish names).
         if (rb_work.win != null)
         {
             for (int wIdx = 0; wIdx < rb_work.win.Length; wIdx++)
@@ -217,9 +251,42 @@ public static class S2CookOffScorePatch
                 var win = rb_work.win[wIdx];
                 if (win == null) continue;
 
-                ProcessWindow(win, activeCourse, selectedRecipeNum);
+                bool isRecipeWindow = (wIdx == 1) && !WindowHasCourseRow(win);
+                ProcessWindow(win, activeCourse, selectedRecipeNum, isRecipeWindow);
             }
         }
+    }
+
+    private static bool IsCourseText(string? t)
+    {
+        if (string.IsNullOrEmpty(t)) return false;
+        return t!.IndexOf("Appetizer", StringComparison.OrdinalIgnoreCase) >= 0
+            || t.IndexOf("Dessert", StringComparison.OrdinalIgnoreCase) >= 0
+            || t.IndexOf("Main Course", StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    /// <summary>The course summary window lists Appetizer / Main Course / Dessert next to the chosen dishes.</summary>
+    private static bool WindowHasCourseRow(GSD2::WIN w)
+    {
+        if (w.index != null)
+        {
+            for (int i = 0; i < w.index.Count; i++)
+            {
+                var tmp = w.index[i];
+                if (tmp != null && IsCourseText(tmp.text)) return true;
+            }
+        }
+        if (w.win_row_text_index != null)
+        {
+            for (int i = 0; i < w.win_row_text_index.Length; i++)
+            {
+                var wrt = w.win_row_text_index[i];
+                if (wrt == null) continue;
+                if (IsCourseText(wrt.master_text)) return true;
+                if (wrt.TextObject != null && IsCourseText(wrt.TextObject.text)) return true;
+            }
+        }
+        return false;
     }
 
     /// <summary>
@@ -229,7 +296,8 @@ public static class S2CookOffScorePatch
     private static void ProcessWindow(
         GSD2::WIN w,
         CookOffScoreEngine.Course activeCourse,
-        int selectedRecipeNum)
+        int selectedRecipeNum,
+        bool isRecipeWindow)
     {
         // 1. Process w.index (List of TextMeshProUGUI for rows)
         if (w.index != null && w.index.Count > 0)
@@ -239,7 +307,7 @@ public static class S2CookOffScorePatch
                 var tmp = w.index[i];
                 if (tmp != null)
                 {
-                    ProcessRowComponent(tmp, activeCourse, selectedRecipeNum);
+                    ProcessRowComponent(tmp, activeCourse, selectedRecipeNum, isRecipeWindow);
                 }
             }
         }
@@ -252,7 +320,7 @@ public static class S2CookOffScorePatch
                 var wrt = w.win_row_text_index[i];
                 if (wrt != null && wrt.TextObject != null)
                 {
-                    ProcessRowComponent(wrt.TextObject, activeCourse, selectedRecipeNum, wrt.master_text);
+                    ProcessRowComponent(wrt.TextObject, activeCourse, selectedRecipeNum, isRecipeWindow, wrt.master_text);
                 }
             }
         }
@@ -268,7 +336,7 @@ public static class S2CookOffScorePatch
                     var tmp = allTMPs[i];
                     if (tmp != null)
                     {
-                        ProcessRowComponent(tmp, activeCourse, selectedRecipeNum);
+                        ProcessRowComponent(tmp, activeCourse, selectedRecipeNum, isRecipeWindow);
                     }
                 }
             }
@@ -283,6 +351,7 @@ public static class S2CookOffScorePatch
         TextMeshProUGUI tmp,
         CookOffScoreEngine.Course activeCourse,
         int selectedRecipeNum,
+        bool isRecipeWindow,
         string? masterText = null)
     {
         if (tmp == null) return;
@@ -316,7 +385,7 @@ public static class S2CookOffScorePatch
             if (tmp.text != newText) tmp.text = newText;
             return;
         }
-        if (clean.IndexOf("Main", StringComparison.OrdinalIgnoreCase) >= 0)
+        if (clean.IndexOf("Main Course", StringComparison.OrdinalIgnoreCase) >= 0)
         {
             string bestTag = (BestMain != null)
                 ? $"  [Best: {BestMain.Dish.RecipeName} ({BestMain.TotalScore})]"
@@ -335,9 +404,15 @@ public static class S2CookOffScorePatch
             return;
         }
 
-        // Case B: Recipe selection row
+        // Case B: Recipe selection row ("Select recipe" window only — keep chosen dishes in the bottom summary window clean vanilla)
         if (CookOffScoreEngine.RecipeNumbers.TryGetValue(clean, out int recipeNum))
         {
+            if (!isRecipeWindow)
+            {
+                if (tmp.text != clean) tmp.text = clean;
+                return;
+            }
+
             int bestScore = -1;
             string bestSpice = "no spice";
             CookOffScoreEngine.Course dishCourse = activeCourse;

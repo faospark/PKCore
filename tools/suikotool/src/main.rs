@@ -6,6 +6,7 @@ mod cmd_mobo;
 mod cmd_save;
 mod cmd_scan;
 mod cmd_sym;
+mod cmd_unused_text;
 mod config;
 mod pe;
 mod symbol_db;
@@ -42,6 +43,8 @@ pub enum Commands {
     Index(cmd_index::IndexArgs),
     /// Generate cross-language PortraitNameAliases.json from extracted TextAsset tables
     Aliases(cmd_aliases::AliasesArgs),
+    /// Static analysis of unused Suikoden II English map dialogue IDs
+    UnusedText(cmd_unused_text::UnusedTextArgs),
 }
 
 fn main() -> Result<()> {
@@ -55,5 +58,6 @@ fn main() -> Result<()> {
         Commands::Save(args) => cmd_save::run(args),
         Commands::Index(args) => cmd_index::run(args),
         Commands::Aliases(args) => cmd_aliases::run(args),
+        Commands::UnusedText(args) => cmd_unused_text::run(args),
     }
 }

@@ -29,15 +29,13 @@ Character fixed attributes in Suikoden II are initialized from the static datase
 
 Suikoden II references all recruits via a 1-byte character ID (`chara_id`, ranging from `0` to `122+`). The engine uses specific ID ranges and lists to branch game mechanics:
 
-### A. Large Beasts & Monsters (`ID 74 – 84` / `0x4A – 0x54`)
-The engine frequently applies the formula `(10 < id - 0x4aU)` in routines such as `SyukuseiChk` and `Mem108Chk` (`_108check.cs`) to isolate non-humanoid monsters:
+### A. Large Beasts, Squirrels & Monsters (`ID 74 – 84` / `0x4A – 0x54`)
+The engine frequently applies the formula `(10 < id - 0x4aU)` in routines such as `SyukuseiChk` and `Mem108Chk` (`_108check.cs`) to isolate non-humanoid monsters and squirrel companions:
 
-* `74`: **Abizboah** (Giant Kraken)
-* `75`: **Rulodia** (Female Kraken)
-* `76`: **Chuchara** (Baby Kraken)
-* `77`: **Feather** (Griffin)
-* `78`: **Siegfried** (Unicorn)
-* `79 – 84`: Other monster / Listening Crystal recruit variants.
+* `74`: **Rulodia** (Female Kraken, 2 party slots)
+* `75 – 78`: **Makumaku** (`75`), **Mikumiku** (`76`), **Mekumeku** (`77`), **Mokumoku** (`78`) (Flying Squirrels, 1 party slot each)
+* `79`: **Chuchara** (Baby Kraken, 1 party slot)
+* *(Note: **Abizboah**, **Feather**, and **Siegfried** are also 2-slot Listening Crystal monsters with `soubi_henkou = 0`.)*
 
 **Monster Rules**:
 1. **Party Size**: Large monsters consume **2 party slots**.
@@ -343,7 +341,7 @@ Restoring NPC bath sprites requires eliminating all engine traps, correctly rout
    * Completely eliminates the `System.IndexOutOfRangeException` in `CreateFuroEquipAnime`.
 3. **Gender Resolution Hook (`f_main.GetSeibetu`)**:
    * Harmony prefix on `EventOverlayClass.f_main$$GetSeibetu` using verified ground-truth GSD2 character IDs (`player_*.json`).
-   * Explicitly maps all canonical female characters (Nanami [18], Eilie [19], Rina [20], Nina [55], Tengaar [8], Millie [24], Meg [25], Karen [14], Kasumi [41/73], Valeria [12], Anita [39], Ayda [43], Sierra [42/45], Oulan [46], Tomo [57], Viki [4], Lo Wen [60], Wakaba [68], Hanna [23], Mikumiku [83], Rulodia [75], Apple [84/85], Teresa Wisemail [95/102], Barbara [96], Yuzu [98], Pilika [100/124], Emilia [102], Raura [104], Elza [172]) to `1` (Female).
+   * Explicitly maps all canonical female characters (Nanami [18], Eilie [19], Rina [20], Nina [55], Tengaar [8], Millie [24], Meg [41], Karen [25], Lorelai [14], Kasumi [73], Valeria [12], Anita [39], Ayda [43], Sierra [45], Oulan [46], Tomo [17], Yoshino [57], Viki [4], Lo Wen [60], Wakaba [68], Hanna [23], Mikumiku [76], Rulodia [74], Apple [85], Teresa Wisemail [101], Barbara [98], Yuzu [102], Pilika [123], Emilia [96], Raura [111], Elza [172]) to `1` (Female).
    * Strictly classifies all other characters (including **Bob [40]**, **Chaco [54]**, **Hoi [71]**, **Kiba [86/87]**, **Marlowe [91/120]**, **Richmond [86/93]**, **Tenkou [99]**, **Templeton [97/101]**, **Adlai [101/105]**, and **Alex [103]**) as `0` (Male).
    * **Root Cause of Tenkou in Women's Tub**: Character ID 99 was previously labeled as "Taki" and placed in female pools. 2D image cross-correlation of `hp_furo_19_atlas` slot 3 confirmed ID 99 is Tenkou (bearded man with gold headband). Reclassified ID 99 to `MaleCastleNPCs` and `PermanentCastleMales`, ensuring he routes strictly to the men's tub.
    * **Root Cause of Teresa in Men's Tub**: Character ID 95 in `hp_furo_18_atlas` slot 4 contains the dark green haired female sprite (Teresa Wisemail), which was previously miscataloged under `MaleCastleNPCs` as Alex, while ID 91 (bare-chested young man) was miscataloged under female pools as Teresa. Reclassified ID 95 and ID 102 to `FemaleCharaIds` and `FemaleCastleNPCs`, guaranteeing Teresa routes strictly to the women's tub.

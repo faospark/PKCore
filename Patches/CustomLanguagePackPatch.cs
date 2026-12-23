@@ -29,19 +29,34 @@ public static class CustomLanguagePackPatch
     {
         public string DisplayName { get; set; } = "";
         public string Code { get; set; } = "";
+        public string BaseLanguage { get; set; } = "en";
         public string Author { get; set; } = "";
         public string Version { get; set; } = "";
         public string FontFile { get; set; } = "";
         public string FontMode { get; set; } = "fallback"; // "fallback" or "replace"
     }
 
+    public sealed class PackInfo
+    {
+        public string FolderName { get; set; } = "";
+        public string DirectoryPath { get; set; } = "";
+        public PackManifest Manifest { get; set; }
+    }
+
     public static bool IsActive { get; private set; }
     public static string ActivePackFolder { get; private set; } = "";
     public static PackManifest ActiveManifest { get; private set; }
+    public static IReadOnlyList<PackInfo> AvailablePacks => _availablePacks;
+    public static int AvailablePackOptionCount => _availablePacks.Count + 1;
 
+    private static Harmony _harmony;
+    private static bool _hooksPatched;
+    private static bool _languageSubscribed;
+    private static bool _autoMatchEnabled;
     private static string _languagesRoot;
     private static string _activePackDir;
 
+    private static readonly List<PackInfo> _availablePacks = new();
     private static readonly Dictionary<uint, string> _gsd1Overrides = new();
     private static readonly Dictionary<uint, string> _gsd2Overrides = new();
     private static readonly Dictionary<uint, string> _addOverrides = new();
@@ -59,44 +74,307 @@ public static class CustomLanguagePackPatch
     {
         try
         {
+            _harmony = harmony;
             _languagesRoot = Path.Combine(BepInEx.Paths.GameRootPath, "PKCore", "Languages");
             Directory.CreateDirectory(_languagesRoot);
             EnsureModderReadme(_languagesRoot);
 
+            RefreshAvailablePacks();
+
+            if (!_languageSubscribed)
+            {
+                LanguageSelectionPatch.OnLanguageDetected += OnGameLanguageDetected;
+                _languageSubscribed = true;
+            }
+
             string requestedPack = Plugin.Config?.CustomLanguagePack?.Value?.Trim() ?? "";
-            if (string.IsNullOrEmpty(requestedPack) ||
-                string.Equals(requestedPack, "off", StringComparison.OrdinalIgnoreCase) ||
+            if (string.Equals(requestedPack, "off", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(requestedPack, "none", StringComparison.OrdinalIgnoreCase))
             {
+                _autoMatchEnabled = false;
                 IsActive = false;
+                if (_availablePacks.Count > 0)
+                    Plugin.Log.LogInfo($"[LanguagePack] Discovered {_availablePacks.Count} pack(s) in PKCore/Languages/ (disabled via config).");
                 return;
             }
 
-            string packDir = Path.Combine(_languagesRoot, requestedPack);
-            if (!Directory.Exists(packDir))
+            if (string.IsNullOrEmpty(requestedPack) ||
+                string.Equals(requestedPack, "auto", StringComparison.OrdinalIgnoreCase))
             {
-                Plugin.Log.LogWarning($"[LanguagePack] Configured pack '{requestedPack}' not found at: {packDir}");
+                _autoMatchEnabled = true;
                 IsActive = false;
+                if (_availablePacks.Count > 0)
+                {
+                    Plugin.Log.LogInfo($"[LanguagePack] Discovered {_availablePacks.Count} pack(s) in PKCore/Languages/ (auto-override by built-in language enabled).");
+                    if (!string.IsNullOrEmpty(LanguageSelectionPatch.ActiveLanguageCode) &&
+                        !string.Equals(LanguageSelectionPatch.ActiveLanguageCode, "unknown", StringComparison.OrdinalIgnoreCase))
+                    {
+                        ApplyAutoMatchForLanguage(LanguageSelectionPatch.ActiveLanguageCode);
+                    }
+                }
                 return;
             }
 
-            LoadPack(requestedPack, packDir);
-
-            if (IsActive)
-            {
-                harmony.PatchAll(typeof(CustomLanguagePackPatch));
-                Plugin.Log.LogInfo(
-                    $"[LanguagePack] Active: '{ActiveManifest.DisplayName}' ({ActiveManifest.Code}) | " +
-                    $"S1={_gsd1Overrides.Count:N0}, S2={_gsd2Overrides.Count:N0}, Shared={_addOverrides.Count:N0}, " +
-                    $"SettingsUI={_settingsUiOverrides.Count:N0}" +
-                    (!string.IsNullOrEmpty(_customFontPath) ? $", Font={Path.GetFileName(_customFontPath)} ({ActiveManifest.FontMode})" : ""));
-            }
+            _autoMatchEnabled = false;
+            SetActivePack(requestedPack, saveConfig: false);
         }
         catch (Exception ex)
         {
             Plugin.Log.LogError($"[LanguagePack] Initialization failed: {ex}");
             IsActive = false;
         }
+    }
+
+    public static void RefreshAvailablePacks()
+    {
+        _availablePacks.Clear();
+        if (string.IsNullOrEmpty(_languagesRoot) || !Directory.Exists(_languagesRoot))
+            return;
+
+        try
+        {
+            foreach (string dir in Directory.GetDirectories(_languagesRoot))
+            {
+                string folderName = Path.GetFileName(dir);
+                if (string.IsNullOrEmpty(folderName) ||
+                    folderName.Equals("dump", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var manifest = LoadManifest(dir, folderName);
+                bool hasContent =
+                    File.Exists(Path.Combine(dir, "text_gsd1.json")) ||
+                    File.Exists(Path.Combine(dir, "text_gsd2.json")) ||
+                    File.Exists(Path.Combine(dir, "text_add.json")) ||
+                    File.Exists(Path.Combine(dir, "settings_ui.json")) ||
+                    !string.IsNullOrEmpty(ResolveFontPath(dir, manifest));
+
+                if (!hasContent)
+                    continue;
+
+                _availablePacks.Add(new PackInfo
+                {
+                    FolderName = folderName,
+                    DirectoryPath = dir,
+                    Manifest = manifest
+                });
+            }
+
+            _availablePacks.Sort((a, b) =>
+                string.Compare(a.Manifest?.DisplayName ?? a.FolderName, b.Manifest?.DisplayName ?? b.FolderName, StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogWarning($"[LanguagePack] Error scanning packs folder: {ex.Message}");
+        }
+    }
+
+    public static int GetCurrentPackIndex()
+    {
+        if (!IsActive || string.IsNullOrEmpty(ActivePackFolder))
+            return 0;
+
+        for (int i = 0; i < _availablePacks.Count; i++)
+        {
+            if (string.Equals(_availablePacks[i].FolderName, ActivePackFolder, StringComparison.OrdinalIgnoreCase))
+                return i + 1;
+        }
+
+        return 0;
+    }
+
+    public static string GetPackDisplayName(int optionIndex)
+    {
+        if (optionIndex <= 0 || optionIndex > _availablePacks.Count)
+            return SettingsUiLocalization.Get("Off", "Off");
+
+        var pack = _availablePacks[optionIndex - 1];
+        return !string.IsNullOrWhiteSpace(pack.Manifest?.DisplayName)
+            ? pack.Manifest.DisplayName
+            : pack.FolderName;
+    }
+
+    public static void SetActivePackByIndex(int optionIndex)
+    {
+        if (optionIndex <= 0 || optionIndex > _availablePacks.Count)
+        {
+            SetActivePack("", saveConfig: true);
+            return;
+        }
+
+        SetActivePack(_availablePacks[optionIndex - 1].FolderName, saveConfig: true);
+    }
+
+    private static void OnGameLanguageDetected(string languageCode, string languageName)
+    {
+        if (!_autoMatchEnabled)
+            return;
+
+        ApplyAutoMatchForLanguage(languageCode);
+    }
+
+    private static void ApplyAutoMatchForLanguage(string languageCode)
+    {
+        if (_availablePacks.Count == 0 || string.IsNullOrWhiteSpace(languageCode))
+            return;
+
+        string targetLang = LanguageSelectionPatch.NormalizeLanguageTag(languageCode);
+        if (string.Equals(targetLang, "unknown", StringComparison.OrdinalIgnoreCase))
+            return;
+
+        PackInfo matched = null;
+        for (int i = 0; i < _availablePacks.Count; i++)
+        {
+            if (MatchesBuiltInLanguage(_availablePacks[i], targetLang))
+            {
+                matched = _availablePacks[i];
+                break;
+            }
+        }
+
+        if (matched != null)
+        {
+            if (IsActive && string.Equals(ActivePackFolder, matched.FolderName, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            Plugin.Log.LogInfo($"[LanguagePack] Auto-matched '{matched.FolderName}' for built-in language '{targetLang}'.");
+            SetActivePack(matched.FolderName, saveConfig: false, keepAutoMatch: true);
+        }
+        else if (IsActive)
+        {
+            SetActivePack("", saveConfig: false, keepAutoMatch: true);
+        }
+    }
+
+    private static bool MatchesBuiltInLanguage(PackInfo pack, string targetLang)
+    {
+        if (pack == null || string.IsNullOrWhiteSpace(targetLang))
+            return false;
+
+        if (TagPrefixMatches(pack.FolderName, targetLang))
+            return true;
+
+        if (!string.IsNullOrWhiteSpace(pack.Manifest?.Code) && TagPrefixMatches(pack.Manifest.Code, targetLang))
+            return true;
+
+        return false;
+    }
+
+    private static bool TagPrefixMatches(string rawTag, string targetLang)
+    {
+        if (string.IsNullOrWhiteSpace(rawTag))
+            return false;
+
+        string cleaned = rawTag.Trim().Replace('_', '-');
+        string direct = LanguageSelectionPatch.NormalizeLanguageTag(cleaned);
+        if (string.Equals(direct, targetLang, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        // Check multi-segment Chinese tags first (e.g., zh-TW-custom, zh-Hant-reworded, zh-CN-fan)
+        string lower = cleaned.ToLowerInvariant();
+        if (lower.StartsWith("zh-tw-") || lower.StartsWith("zh-hant-"))
+            return string.Equals(targetLang, "zh-TW", StringComparison.OrdinalIgnoreCase);
+        if (lower.StartsWith("zh-cn-") || lower.StartsWith("zh-hans-"))
+            return string.Equals(targetLang, "zh-CN", StringComparison.OrdinalIgnoreCase);
+
+        int dashIdx = cleaned.IndexOf('-');
+        if (dashIdx > 0)
+        {
+            string prefix = LanguageSelectionPatch.NormalizeLanguageTag(cleaned.Substring(0, dashIdx));
+            if (string.Equals(prefix, targetLang, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
+    }
+
+    public static void SetActivePack(string folderName, bool saveConfig = true, bool keepAutoMatch = false)
+    {
+        if (!keepAutoMatch)
+            _autoMatchEnabled = false;
+
+        string normalized = folderName?.Trim() ?? "";
+        if (string.IsNullOrEmpty(normalized) ||
+            string.Equals(normalized, "off", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(normalized, "none", StringComparison.OrdinalIgnoreCase))
+        {
+            _gsd1Overrides.Clear();
+            _gsd2Overrides.Clear();
+            _addOverrides.Clear();
+            _settingsUiOverrides.Clear();
+            _patchedTextSets.Clear();
+            _customFontPath = null;
+            _loadedTmpFont = null;
+            _loadedUnityFont = null;
+            _fontLoadAttempted = false;
+            _activePackDir = null;
+            ActivePackFolder = "";
+            ActiveManifest = null;
+            IsActive = false;
+
+            if (saveConfig && Plugin.Config?.CustomLanguagePack != null)
+            {
+                Plugin.Config.CustomLanguagePack.Value = "off";
+                try { Plugin.Config.CustomLanguagePack.ConfigFile.Save(); }
+                catch (Exception ex) { Plugin.Log.LogWarning($"[LanguagePack] Failed to save config: {ex.Message}"); }
+            }
+
+            Plugin.Log.LogInfo("[LanguagePack] Deactivated (using built-in game language).");
+            return;
+        }
+
+        if (string.IsNullOrEmpty(_languagesRoot))
+            return;
+
+        string packDir = Path.Combine(_languagesRoot, normalized);
+        if (!Directory.Exists(packDir))
+        {
+            Plugin.Log.LogWarning($"[LanguagePack] Configured pack '{normalized}' not found at: {packDir}");
+            IsActive = false;
+            return;
+        }
+
+        _loadedTmpFont = null;
+        _loadedUnityFont = null;
+        LoadPack(normalized, packDir);
+
+        if (IsActive)
+        {
+            if (!_hooksPatched && _harmony != null)
+            {
+                _harmony.PatchAll(typeof(CustomLanguagePackPatch));
+                _hooksPatched = true;
+            }
+
+            if (saveConfig && Plugin.Config?.CustomLanguagePack != null)
+            {
+                Plugin.Config.CustomLanguagePack.Value = normalized;
+                try { Plugin.Config.CustomLanguagePack.ConfigFile.Save(); }
+                catch (Exception ex) { Plugin.Log.LogWarning($"[LanguagePack] Failed to save config: {ex.Message}"); }
+            }
+
+            Plugin.Log.LogInfo(
+                $"[LanguagePack] Active: '{ActiveManifest.DisplayName}' ({ActiveManifest.Code}, base={ActiveManifest.BaseLanguage}) | " +
+                $"S1={_gsd1Overrides.Count:N0}, S2={_gsd2Overrides.Count:N0}, Shared={_addOverrides.Count:N0}, " +
+                $"SettingsUI={_settingsUiOverrides.Count:N0}" +
+                (!string.IsNullOrEmpty(_customFontPath) ? $", Font={Path.GetFileName(_customFontPath)} ({ActiveManifest.FontMode})" : ""));
+        }
+    }
+
+    public static TextMasterData.Lang ParseBaseLanguageEnum(string code)
+    {
+        string norm = LanguageSelectionPatch.NormalizeLanguageTag(code);
+        return norm.ToLowerInvariant() switch
+        {
+            "ja" => TextMasterData.Lang.Japanese,
+            "en" => TextMasterData.Lang.English,
+            "fr" => TextMasterData.Lang.French,
+            "it" => TextMasterData.Lang.Italian,
+            "de" => TextMasterData.Lang.German,
+            "es" => TextMasterData.Lang.Spanish,
+            "zh-tw" => TextMasterData.Lang.ChineseZhHant,
+            "zh-cn" => TextMasterData.Lang.ChineseZhHans,
+            _ => TextMasterData.Lang.English
+        };
     }
 
     private static void LoadPack(string folderName, string packDir)
@@ -141,6 +419,7 @@ public static class CustomLanguagePackPatch
         {
             DisplayName = folderName,
             Code = folderName,
+            BaseLanguage = "en",
             FontMode = "fallback"
         };
 
@@ -159,6 +438,8 @@ public static class CustomLanguagePackPatch
                 manifest.DisplayName = dn.Trim();
             if (TryGetStringProp(root, "code", out string code) && !string.IsNullOrWhiteSpace(code))
                 manifest.Code = code.Trim();
+            if (TryGetStringProp(root, "baseLanguage", out string baseLang) && !string.IsNullOrWhiteSpace(baseLang))
+                manifest.BaseLanguage = LanguageSelectionPatch.NormalizeLanguageTag(baseLang.Trim());
             if (TryGetStringProp(root, "author", out string author))
                 manifest.Author = author.Trim();
             if (TryGetStringProp(root, "version", out string version))
@@ -302,9 +583,44 @@ public static class CustomLanguagePackPatch
         }
     }
 
+    private static string GetCurrentLanguageCode()
+    {
+        try
+        {
+            return TextMasterData.CurrentLanguage switch
+            {
+                TextMasterData.Lang.Japanese => "ja",
+                TextMasterData.Lang.English => "en",
+                TextMasterData.Lang.French => "fr",
+                TextMasterData.Lang.Italian => "it",
+                TextMasterData.Lang.German => "de",
+                TextMasterData.Lang.Spanish => "es",
+                TextMasterData.Lang.ChineseZhHant => "zh-TW",
+                TextMasterData.Lang.ChineseZhHans => "zh-CN",
+                _ => "unknown"
+            };
+        }
+        catch
+        {
+            return "unknown";
+        }
+    }
+
+    private static bool ShouldApplyForCurrentLanguage()
+    {
+        if (!IsActive)
+            return false;
+
+        string targetBase = string.IsNullOrWhiteSpace(ActiveManifest?.BaseLanguage)
+            ? "en"
+            : ActiveManifest.BaseLanguage;
+
+        return string.Equals(GetCurrentLanguageCode(), targetBase, StringComparison.OrdinalIgnoreCase);
+    }
+
     public static bool TryGetSettingsUiText(string key, out string text)
     {
-        if (IsActive && !string.IsNullOrEmpty(key) && _settingsUiOverrides.TryGetValue(key, out text))
+        if (ShouldApplyForCurrentLanguage() && !string.IsNullOrEmpty(key) && _settingsUiOverrides.TryGetValue(key, out text))
             return true;
 
         text = null;
@@ -325,7 +641,7 @@ public static class CustomLanguagePackPatch
     [HarmonyPrefix]
     private static void GetSystemText_Prefix(string id)
     {
-        if (!IsActive || string.IsNullOrEmpty(id))
+        if (!ShouldApplyForCurrentLanguage() || string.IsNullOrEmpty(id))
             return;
 
         EnsureTextSetPatched(id, gsdHint: 0);
@@ -336,7 +652,7 @@ public static class CustomLanguagePackPatch
     [HarmonyPrefix]
     private static void GetSystemTextEx_Prefix(string id, int gsd)
     {
-        if (!IsActive || string.IsNullOrEmpty(id))
+        if (!ShouldApplyForCurrentLanguage() || string.IsNullOrEmpty(id))
             return;
 
         EnsureTextSetPatched(id, gsdHint: gsd);
@@ -410,7 +726,7 @@ public static class CustomLanguagePackPatch
     [HarmonyPostfix]
     private static void FontManager_CreateFont_Postfix(ref TMP_FontAsset __result)
     {
-        if (!IsActive || string.IsNullOrEmpty(_customFontPath) || __result == null)
+        if (!ShouldApplyForCurrentLanguage() || string.IsNullOrEmpty(_customFontPath) || __result == null)
             return;
 
         try

@@ -1,3 +1,4 @@
+extern alias GSD1;
 extern alias GSD2;
 
 using System;
@@ -10,26 +11,15 @@ using UnityEngine.SceneManagement;
 namespace PKCore.Patches;
 
 /// <summary>
-/// Smart After-Battle Healing Patch for Suikoden 2:
-/// Automatically consumes healing items (Medicine, Fried Tacos, Mega Medicine, Kindness Drops,
-/// Kindness Rain, Healing Wind, Sacrificial Jizo, Antitoxin) after battle to revive,
-/// cure poison, and heal injured party members.
+/// Smart After-Battle Healing Patch for Suikoden 1 &amp; 2:
+/// - Suikoden 1: Uses Medicine (+100 HP), Mega Medicine (+500 HP), and Antitoxin (cures Poison)
+///   from party members' personal inventories (no shared Party Bag in S1; consumes the injured
+///   character's own items first, then allies' inventories).
+/// - Suikoden 2: Automatically consumes healing items (Medicine, Fried Tacos, Mega Medicine,
+///   Kindness Drops, Kindness Rain, Healing Wind, Antitoxin) from the Party Bag first, then
+///   character personal inventories. Runs after SetDeadCharaHpOne so KO'd allies are revived
+///   to 1 HP by vanilla without consuming Sacrificial Jizos.
 /// Controlled entirely via the master toggle EnableSmartHealing.
-/// 
-/// Smart Features:
-/// 1. Prioritizes the most critically injured party members first (lowest HP percentage).
-/// 2. Evaluates party-wide wounds and HP deficits to choose best-fit recovery:
-///    - Uses Kindness Rain (300 HP all) / Healing Wind (999 HP all) for collective group damage.
-///    - Uses Medicine (100 HP) for smaller single wounds.
-///    - Uses Fried Tacos (250 HP + Toasty status) for medium single wounds or fallback.
-///    - Uses Mega Medicine (500 HP) for large wounds or as fallback when smaller items are depleted.
-///    - Uses Kindness Drops (999 HP) for critical single-target wounds or fallback.
-///    - Prevents leaving injured characters wounded when higher tier items exist.
-///    - Ignores trivial chip damage (< 10 HP).
-/// 3. Consumes items from the shared Party Bag first, then equipped Character personal inventories.
-/// 4. Compacts the Party Bag when items are fully consumed to maintain clean inventory.
-/// 5. Automatically uses Sacrificial Jizo to revive fallen members (0 HP) to 50% max HP.
-/// 6. Automatically uses Antitoxin to cure Poison on living members.
 /// </summary>
 public static class SmartHealingPatch
 {
@@ -40,6 +30,7 @@ public static class SmartHealingPatch
 
     public static bool IsLoaded { get; private set; }
     private static bool _hasHealedThisBattle = false;
+    private static bool _s1HasHealedThisBattle = false;
 
     public class ItemSourceRef
     {
@@ -117,8 +108,9 @@ public static class SmartHealingPatch
         try
         {
             if (Plugin.Config.DetailedLogs.Value)
-                Plugin.Log.LogInfo("[SmartHealingPatch] Initializing Smart Auto-Healing for Suikoden 2...");
+                Plugin.Log.LogInfo("[SmartHealingPatch] Initializing Smart Auto-Healing for Suikoden 1 & 2...");
             harmony.PatchAll(typeof(SmartHealingPatch));
+            harmony.PatchAll(typeof(S1SmartHealingHooks));
             SceneManager.sceneLoaded += (UnityEngine.Events.UnityAction<Scene, LoadSceneMode>)OnSceneLoaded;
             IsLoaded = true;
             if (Plugin.Config.DetailedLogs.Value)
@@ -133,11 +125,13 @@ public static class SmartHealingPatch
     private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
         _hasHealedThisBattle = false;
+        _s1HasHealedThisBattle = false;
     }
 
     public static void ResetBattleState()
     {
         _hasHealedThisBattle = false;
+        _s1HasHealedThisBattle = false;
     }
 
     /// <summary>
@@ -151,14 +145,14 @@ public static class SmartHealingPatch
     }
 
     /// <summary>
-    /// Trigger smart healing when battle player data is stored back to the party upon confirming exit.
-    /// This is the primary trigger that executes towards the end of battle when confirming exit.
+    /// Trigger smart healing right after vanilla SetDeadCharaHpOne revives KO'd allies to 1 HP.
+    /// This avoids wasting Sacrificial Jizos on post-battle KOs and lets normal healing items top them off.
     /// </summary>
-    [HarmonyPatch(typeof(GSD2::BattleManager), "StorePlayerData")]
+    [HarmonyPatch(typeof(GSD2::BattleManager), "SetDeadCharaHpOne")]
     [HarmonyPostfix]
-    public static void BattleManager_StorePlayerData_Postfix(GSD2::BattleManager __instance)
+    public static void BattleManager_SetDeadCharaHpOne_Postfix(GSD2::BattleManager __instance)
     {
-        TryPerformSmartHeal(__instance, "Battle Exit Confirm (StorePlayerData)");
+        TryPerformSmartHeal(__instance, "Battle End (SetDeadCharaHpOne)");
     }
 
     /// <summary>
@@ -274,13 +268,14 @@ public static class SmartHealingPatch
         var partyChaNo = partyData.party_cha_no;
         if (partyChaNo == null) return;
 
-        int totalRevivedCount = 0;
         int totalPoisonCuredCount = 0;
         int totalHealedCount = 0;
         int totalItemsUsed = 0;
         bool bagModified = false;
 
-        // Phase 1: Revive fallen / dead (0 HP / KO) party members using Sacrificial Jizo
+        // Note: In Suikoden 2, vanilla BattleManager.SetDeadCharaHpOne automatically revives KO'd allies
+        // to 1 HP after battle, so SmartHealing intentionally does NOT consume Sacrificial Jizos here.
+        // Phase 1: Cure Poison on living party members using Antitoxin
         for (int i = 0; i < partyChaNo.Length; i++)
         {
             int charaNo = partyChaNo[i];
@@ -293,49 +288,11 @@ public static class SmartHealingPatch
             ushort pamemHp = 0;
             try { GSD2::G2_SYS.G2_pamem_hp(0, 0, i, ref pamemHp); } catch { }
 
-            int curHp = (int)varia.now_hp;
-            if (pamemHp > 0) curHp = pamemHp;
-            if (bpc != null) curHp = Math.Max(0, (int)bpc.hp);
+            int curHp = Math.Max((int)varia.now_hp, (int)pamemHp);
+            if (bpc != null && curHp <= 0) curHp = Math.Max(0, (int)bpc.hp);
 
-            // Note: bit 0x08 in partyData.status[i] is Toasty (G2_hoka), NOT KO/Dead!
-            bool isDead = curHp <= 0 || (bpc != null && bpc.dead_flg != 0);
-
-            if (isDead)
-            {
-                string charaName = null;
-                try { charaName = GSD2::G2_SYS.G2_name_get(charaNo); } catch { }
-                if (string.IsNullOrEmpty(charaName)) charaName = $"Chara #{charaNo}";
-
-                int maxHp = Math.Max((int)varia.max_hp, bpc != null ? (int)bpc.max_hp : 0);
-                if (maxHp <= 0) maxHp = 100;
-
-                if (TryReviveWithJizoGSD2(partyData, i, charaNo, charaName, varia, bpc, maxHp, ref totalItemsUsed, out bool jizoBagModified))
-                {
-                    if (jizoBagModified) bagModified = true;
-                    totalRevivedCount++;
-                }
-            }
-        }
-
-        // Phase 2: Cure Poison on living party members (including any newly revived) using Antitoxin
-        for (int i = 0; i < partyChaNo.Length; i++)
-        {
-            int charaNo = partyChaNo[i];
-            if (charaNo <= 0) continue;
-
-            var varia = GSD2::G2_SYS.G2_varia_dat(charaNo);
-            if (varia == null) continue;
-
-            var bpc = FindBattlePlayerCharacter(battleManager, charaNo);
-            ushort pamemHp = 0;
-            try { GSD2::G2_SYS.G2_pamem_hp(0, 0, i, ref pamemHp); } catch { }
-
-            int curHp = (int)varia.now_hp;
-            if (pamemHp > 0) curHp = pamemHp;
-            if (bpc != null) curHp = Math.Max(0, (int)bpc.hp);
-
-            // Skip unrevived dead characters
-            if (curHp <= 0 || (bpc != null && bpc.dead_flg != 0))
+            // Skip dead characters
+            if (curHp <= 0)
                 continue;
 
             string charaName = null;
@@ -349,7 +306,7 @@ public static class SmartHealingPatch
             }
         }
 
-        // Phase 3: Gather living injured party members (including newly revived)
+        // Phase 2: Gather living injured party members (including those revived to 1 HP by SetDeadCharaHpOne)
         var injuredMembers = new List<InjuredMember>();
         const int minDeficit = 10;
 
@@ -365,14 +322,13 @@ public static class SmartHealingPatch
             ushort pamemHp = 0;
             try { GSD2::G2_SYS.G2_pamem_hp(0, 0, i, ref pamemHp); } catch { }
 
-            int curHp = (int)varia.now_hp;
-            if (pamemHp > 0) curHp = pamemHp;
-            if (bpc != null) curHp = Math.Max(0, (int)bpc.hp);
+            int curHp = Math.Max((int)varia.now_hp, (int)pamemHp);
+            if (bpc != null && curHp <= 0) curHp = Math.Max(0, (int)bpc.hp);
 
             int maxHp = Math.Max((int)varia.max_hp, bpc != null ? (int)bpc.max_hp : 0);
 
-            // Skip unrevived dead characters
-            if (curHp <= 0 || (bpc != null && bpc.dead_flg != 0))
+            // Skip dead characters
+            if (curHp <= 0)
                 continue;
 
             int missing = maxHp - curHp;
@@ -534,7 +490,7 @@ public static class SmartHealingPatch
                 Plugin.Log.LogInfo($"[SmartHealing] {injuredMembers.Count} member(s) damaged, but no healing items available in inventory.");
             }
         }
-        else if (totalRevivedCount == 0 && totalPoisonCuredCount == 0)
+        else if (totalPoisonCuredCount == 0)
         {
             // No-op when all living members are full HP
         }
@@ -545,9 +501,9 @@ public static class SmartHealingPatch
             CompactPartyBag(partyData.party_item);
         }
 
-        if (totalRevivedCount > 0 || totalPoisonCuredCount > 0 || totalHealedCount > 0)
+        if (totalPoisonCuredCount > 0 || totalHealedCount > 0)
         {
-            Plugin.Log.LogInfo($"[SmartHealing] Smart Auto-Heal complete ({sourceTrigger}): {totalRevivedCount} revived, {totalPoisonCuredCount} cured of poison, {totalHealedCount} member(s) healed, {totalItemsUsed} total item(s) consumed.");
+            Plugin.Log.LogInfo($"[SmartHealing] Smart Auto-Heal complete ({sourceTrigger}): {totalPoisonCuredCount} cured of poison, {totalHealedCount} member(s) healed, {totalItemsUsed} total item(s) consumed.");
         }
     }
 
@@ -924,137 +880,6 @@ public static class SmartHealingPatch
         return null;
     }
 
-    private static bool TryReviveWithJizoGSD2(
-        GSD2::PARTY_DATA partyData,
-        int slotIndex,
-        int charaNo,
-        string charaName,
-        GSD2::C_VARIA_DAT varia,
-        GSD2::BattlePlayerCharacter bpc,
-        int maxHp,
-        ref int totalItemsUsed,
-        out bool bagModified)
-    {
-        bagModified = false;
-        try
-        {
-            int jizouId = 30;
-            try { jizouId = GSD2::g2_data_h.I_JIZOU; } catch { }
-
-            GSD2::PARTY_ITEM jizouItem = null;
-            bool isBag = true;
-            string source = "Party Bag";
-
-            // 1. Search in Party Bag first
-            if (partyData.party_item != null)
-            {
-                for (int i = 0; i < partyData.party_item.Length; i++)
-                {
-                    var it = partyData.party_item[i];
-                    if (it != null && (it.item_no == jizouId || it.item_no == 30))
-                    {
-                        byte kind = GetItemKind(it);
-                        byte count = GetItemCount(it);
-                        if (kind == 0 && count > 0)
-                        {
-                            jizouItem = it;
-                            isBag = true;
-                            source = "Party Bag";
-                            break;
-                        }
-                    }
-                }
-            }
-
-            // 2. Search active party characters' personal inventories
-            if (jizouItem == null)
-            {
-                var partyChaNo = partyData.party_cha_no;
-                if (partyChaNo != null)
-                {
-                    for (int p = 0; p < partyChaNo.Length; p++)
-                    {
-                        int pCharaNo = partyChaNo[p];
-                        if (pCharaNo <= 0) continue;
-
-                        var pVaria = GSD2::G2_SYS.G2_varia_dat(pCharaNo);
-                        if (pVaria != null && pVaria.item_eqp != null)
-                        {
-                            for (int s = 0; s < pVaria.item_eqp.Length; s++)
-                            {
-                                var it = pVaria.item_eqp[s];
-                                if (it != null && (it.item_no == jizouId || it.item_no == 30))
-                                {
-                                    byte kind = GetItemKind(it);
-                                    byte count = GetItemCount(it);
-                                    if (kind == 0 && count > 0)
-                                    {
-                                        jizouItem = it;
-                                        isBag = false;
-                                        string pName = null;
-                                        try { pName = GSD2::G2_SYS.G2_name_get(pCharaNo); } catch { }
-                                        source = string.IsNullOrEmpty(pName) ? $"Chara #{pCharaNo}'s Inventory" : $"{pName}'s Inventory";
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-                        if (jizouItem != null) break;
-                    }
-                }
-            }
-
-            if (jizouItem != null)
-            {
-                bool emptied = ConsumeItemCharge(jizouItem);
-                totalItemsUsed++;
-                if (emptied && isBag) bagModified = true;
-
-                // Revive at 50% max HP (vanilla Sacrificial Jizo effect)
-                int reviveHp = Math.Max(1, maxHp / 2);
-                varia.now_hp = (ushort)reviveHp;
-
-                try
-                {
-                    ushort dummyHp = 0;
-                    GSD2::G2_SYS.G2_pamem_hp(2, reviveHp, slotIndex, ref dummyHp);
-                }
-                catch { }
-
-                if (partyData != null && partyData.status != null && slotIndex < partyData.status.Length)
-                {
-                    // Clear bad status bits (0x07) while preserving any non-bad flags
-                    partyData.status[slotIndex] = (byte)(partyData.status[slotIndex] & ~0x07);
-                }
-
-                if (bpc != null)
-                {
-                    bpc.dead_flg = 0;
-                    bpc.hp = (short)reviveHp;
-                    bpc.disp_hp = (short)reviveHp;
-                    bpc.status &= ~0x800000u;
-                    if (bpc.c_varia_dat != null)
-                        bpc.c_varia_dat.now_hp = (ushort)reviveHp;
-
-                    try
-                    {
-                        bpc.AllBadStatusClear();
-                    }
-                    catch { }
-                }
-
-                Plugin.Log.LogInfo($"[SmartHealing] Revived fallen member {charaName} with Sacrificial Jizo from {source} (Restored to {reviveHp}/{maxHp} HP).");
-                return true;
-            }
-        }
-        catch (Exception ex)
-        {
-            Plugin.Log.LogWarning($"[SmartHealing] Error attempting to revive {charaName} with Jizo: {ex.Message}");
-        }
-
-        return false;
-    }
-
     private static bool IsAntitoxinItem(GSD2::PARTY_ITEM item)
     {
         if (item == null || item.item_no == 0) return false;
@@ -1229,6 +1054,275 @@ public static class SmartHealingPatch
                 bag[i].item_no = 0;
                 bag[i].use_cnt = 0;
             }
+        }
+    }
+
+    // =========================================================================
+    // Suikoden 1 (GSD1) — Personal-Inventory Smart After-Battle Healing
+    // =========================================================================
+
+    private sealed class S1MemberInfo
+    {
+        public int Slot;
+        public int CharaId;
+        public string Name;
+        public GSD1::PLAYER_BASE PlayerBase;
+        public GSD1::PM_DATA PmData;
+    }
+
+    private sealed class S1ItemRef
+    {
+        public S1MemberInfo Owner;
+        public int SlotIndex;
+        public GSD1::PLAYER_ITEM Item;
+        public ushort ItemId;
+        public int HealAmount;
+        public string ItemName;
+    }
+
+    private static class S1SmartHealingHooks
+    {
+        [HarmonyPatch(typeof(GSD1::BattleBase), nameof(GSD1::BattleBase.BattleUpdateInit))]
+        [HarmonyPostfix]
+        public static void BattleUpdateInit_Postfix()
+        {
+            _s1HasHealedThisBattle = false;
+        }
+
+        [HarmonyPatch(typeof(GSD1::BattleBase), nameof(GSD1::BattleBase.battle_end))]
+        [HarmonyPostfix]
+        public static void BattleEnd_Postfix()
+        {
+            TryPerformSmartHealS1("Battle End (battle_end)");
+        }
+    }
+
+    private static bool ConsumeS1ItemCharge(GSD1::PLAYER_BASE ownerBase, int slotIndex, GSD1::PLAYER_ITEM item)
+    {
+        if (ownerBase == null || item == null)
+            return true;
+
+        // Per native GSD1 BattleBase.player_item_sub (0x1810dbd90):
+        // decrement item.data; if previous value was 1, call G_item_c.del_item_base to remove & compact.
+        if (item.data > 0)
+        {
+            byte prev = item.data;
+            item.data = (byte)(prev - 1);
+            if (prev == 1)
+            {
+                GSD1::G_item_c.del_item_base(ownerBase, slotIndex);
+                return true;
+            }
+            return false;
+        }
+
+        // Single-use item stored with data == 0
+        GSD1::G_item_c.del_item_base(ownerBase, slotIndex);
+        return true;
+    }
+
+    private static bool TryFindS1Item(List<S1MemberInfo> party, int preferredOwnerSlot, ushort targetItemId, out S1ItemRef found)
+    {
+        found = null;
+
+        // Pass 0: check the injured/poisoned character's own inventory first
+        // Pass 1: check remaining party members' inventories
+        for (int pass = 0; pass < 2; pass++)
+        {
+            foreach (var member in party)
+            {
+                bool isOwner = member.Slot == preferredOwnerSlot;
+                if ((pass == 0) != isOwner)
+                    continue;
+
+                var pb = member.PlayerBase;
+                if (pb?.item == null)
+                    continue;
+
+                int count = Math.Min((int)pb.item_kazu, pb.item.Length);
+                for (int s = 0; s < count; s++)
+                {
+                    var it = pb.item[s];
+                    if (it == null || it.item_id != targetItemId)
+                        continue;
+
+                    found = new S1ItemRef
+                    {
+                        Owner = member,
+                        SlotIndex = s,
+                        Item = it,
+                        ItemId = it.item_id,
+                        HealAmount = targetItemId == (ushort)GSD1::G1_item_h.TOKKOUYAKU ? 500
+                                   : targetItemId == (ushort)GSD1::G1_item_h.OKUSURI_1 ? 100 : 0,
+                        ItemName = targetItemId == (ushort)GSD1::G1_item_h.TOKKOUYAKU ? "Mega Medicine"
+                                 : targetItemId == (ushort)GSD1::G1_item_h.OKUSURI_1 ? "Medicine"
+                                 : targetItemId == (ushort)GSD1::G1_item_h.DOKUKESHI_1 ? "Antitoxin"
+                                 : $"Item #{targetItemId}"
+                    };
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool TryFindBestS1HealingItem(List<S1MemberInfo> party, int targetSlot, int deficit, out S1ItemRef found)
+    {
+        ushort medicineId = (ushort)GSD1::G1_item_h.OKUSURI_1;
+        ushort megaMedId = (ushort)GSD1::G1_item_h.TOKKOUYAKU;
+
+        // For large wounds (>= 400 HP), prefer Mega Medicine (+500), then Medicine (+100).
+        // For smaller wounds, prefer Medicine (+100), falling back to Mega Medicine (+500) only if no Medicine remains.
+        if (deficit >= 400)
+        {
+            if (TryFindS1Item(party, targetSlot, megaMedId, out found))
+                return true;
+            if (TryFindS1Item(party, targetSlot, medicineId, out found))
+                return true;
+        }
+        else
+        {
+            if (TryFindS1Item(party, targetSlot, medicineId, out found))
+                return true;
+            if (TryFindS1Item(party, targetSlot, megaMedId, out found))
+                return true;
+        }
+
+        found = null;
+        return false;
+    }
+
+    private static void TryPerformSmartHealS1(string sourceTrigger)
+    {
+        try
+        {
+            if (Plugin.Config == null || !Plugin.Config.EnableSmartHealing.Value)
+                return;
+
+            if (_s1HasHealedThisBattle)
+                return;
+            _s1HasHealedThisBattle = true;
+
+            var bw = GSD1::BattleBase.battle_work;
+            if (bw?.p_battle_data == null || bw.pm_data == null)
+                return;
+
+            var party = new List<S1MemberInfo>();
+            int maxSlot = Math.Min(bw.player_kazu, Math.Min(bw.p_battle_data.Length - 1, bw.pm_data.Length - 1));
+            // Per native GSD1 BattleBase.battle_end (0x180ffc070), active party slots are 1..player_kazu.
+            for (int i = 1; i <= maxSlot; i++)
+            {
+                var pData = bw.p_battle_data[i].player_data;
+                var pb = pData?.player_base;
+                if (pData == null || pb == null)
+                    continue;
+
+                string name = $"Chara #{pData.chara_id}";
+                try
+                {
+                    var resolved = GSD1::G1_string_id_h.G1_SID_MSG((int)pData.chara_name);
+                    if (!string.IsNullOrEmpty(resolved))
+                        name = resolved;
+                }
+                catch { }
+
+                party.Add(new S1MemberInfo
+                {
+                    Slot = i,
+                    CharaId = pData.chara_id,
+                    Name = name,
+                    PlayerBase = pb,
+                    PmData = bw.pm_data[i]
+                });
+            }
+
+            if (party.Count == 0)
+                return;
+
+            int totalPoisonCured = 0;
+            int totalHealed = 0;
+            int totalItemsUsed = 0;
+
+            ushort antitoxinId = (ushort)GSD1::G1_item_h.DOKUKESHI_1;
+
+            // Phase 1: Cure Poison on living party members (status bit 0x01 per G_cmd_c.field_dokukeshi_func)
+            foreach (var member in party)
+            {
+                var pb = member.PlayerBase;
+                if (pb.hp == 0 || (pb.status & 0x01) == 0)
+                    continue;
+
+                if (TryFindS1Item(party, member.Slot, antitoxinId, out var antitoxin))
+                {
+                    pb.status = (ushort)(pb.status & 0xFFFE);
+                    if (member.PmData != null)
+                        member.PmData.status = (ushort)(member.PmData.status & 0xFFFE);
+
+                    ConsumeS1ItemCharge(antitoxin.Owner.PlayerBase, antitoxin.SlotIndex, antitoxin.Item);
+                    totalPoisonCured++;
+                    totalItemsUsed++;
+
+                    Plugin.Log.LogInfo($"[SmartHealing:S1] {member.Name} cured of Poison using {antitoxin.ItemName} from {antitoxin.Owner.Name}'s inventory.");
+                }
+            }
+
+            // Phase 2: Heal living injured party members (missing >= 10 HP), lowest HP% first
+            const int minDeficit = 10;
+            var injured = new List<S1MemberInfo>();
+            foreach (var member in party)
+            {
+                var pb = member.PlayerBase;
+                if (pb.hp == 0 || pb.max_hp == 0)
+                    continue;
+
+                if (pb.max_hp - pb.hp >= minDeficit)
+                    injured.Add(member);
+            }
+
+            injured.Sort((a, b) =>
+                ((float)a.PlayerBase.hp / a.PlayerBase.max_hp)
+                    .CompareTo((float)b.PlayerBase.hp / b.PlayerBase.max_hp));
+
+            foreach (var member in injured)
+            {
+                var pb = member.PlayerBase;
+                bool memberHealed = false;
+
+                while (pb.hp < pb.max_hp)
+                {
+                    int deficit = pb.max_hp - pb.hp;
+                    if (deficit < minDeficit)
+                        break;
+
+                    if (!TryFindBestS1HealingItem(party, member.Slot, deficit, out var chosen))
+                        break;
+
+                    int newHp = Math.Min((int)pb.max_hp, pb.hp + chosen.HealAmount);
+                    int healed = newHp - pb.hp;
+                    pb.hp = (ushort)newHp;
+                    if (member.PmData != null)
+                        member.PmData.hp = (ushort)newHp;
+
+                    ConsumeS1ItemCharge(chosen.Owner.PlayerBase, chosen.SlotIndex, chosen.Item);
+                    totalItemsUsed++;
+                    memberHealed = true;
+
+                    Plugin.Log.LogInfo($"[SmartHealing:S1] {member.Name} healed +{healed} HP ({pb.hp}/{pb.max_hp}) using {chosen.ItemName} from {chosen.Owner.Name}'s inventory.");
+                }
+
+                if (memberHealed)
+                    totalHealed++;
+            }
+
+            if (totalPoisonCured > 0 || totalHealed > 0)
+            {
+                Plugin.Log.LogInfo($"[SmartHealing:S1] Complete ({sourceTrigger}): {totalPoisonCured} cured of poison, {totalHealed} member(s) healed, {totalItemsUsed} item(s) consumed.");
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogError($"[SmartHealing:S1] Error during smart heal ({sourceTrigger}): {ex}");
         }
     }
 }

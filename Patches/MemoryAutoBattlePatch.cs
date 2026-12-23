@@ -1,3 +1,4 @@
+extern alias GSD1;
 extern alias GSD2;
 
 using System;
@@ -8,12 +9,12 @@ using UnityEngine.SceneManagement;
 namespace PKCore.Patches;
 
 /// <summary>
-/// Memory Auto-Battle patch for Suikoden 2 (GSD2):
+/// Memory Auto-Battle patch for Suikoden 1 (GSD1) and Suikoden 2 (GSD2):
 /// 1. Remembers the last action chosen by the player per character (Attack, Defend, or Magic/Rune).
 /// 2. In Auto-Battle (Omakase), replays the remembered action instead of forcing basic Attack.
 /// 3. If MP for that spell level is depleted or the character cannot use magic (e.g. silenced),
 ///    falls back cleanly to basic Attack.
-/// 4. Optionally persists or clears across battles based on user config.
+/// 4. Persists across battles and clears when returning to Title / MainMenu.
 /// </summary>
 public static class MemoryAutoBattlePatch
 {
@@ -26,10 +27,20 @@ public static class MemoryAutoBattlePatch
         public sbyte Monsyo;  // Emblem / Rune slot (0..2)
     }
 
+    public struct S1RememberedAction
+    {
+        public sbyte Koudou;  // 0 = Attack, 1 = Defend, 2 = Magic/Rune
+        public sbyte Item;    // Spell level (1..4) for magic runes, 0 for command runes
+    }
+
     private static readonly Dictionary<int, RememberedAction> _rememberedActions = new();
     private static bool _isAutoBattle;
     private static bool _isReplayingOmakase;
     private static bool _turnRecorded;
+
+    private static readonly Dictionary<int, S1RememberedAction> _s1RememberedActions = new();
+    private static bool _s1IsAutoBattle;
+    private static bool _s1TurnRecorded;
 
     private static int GetCharacterId(GSD2::PM_DATA charData)
     {
@@ -95,8 +106,9 @@ public static class MemoryAutoBattlePatch
         try
         {
             if (Plugin.Config.DetailedLogs.Value)
-                Plugin.Log.LogInfo("[MemoryAutoBattlePatch] Initializing Memory Auto-Battle for Suikoden 2...");
+                Plugin.Log.LogInfo("[MemoryAutoBattlePatch] Initializing Memory Auto-Battle for Suikoden 1 & 2...");
             harmony.PatchAll(typeof(MemoryAutoBattlePatch));
+            harmony.PatchAll(typeof(S1MemoryAutoBattleHooks));
             SceneManager.sceneLoaded += (UnityEngine.Events.UnityAction<Scene, LoadSceneMode>)OnSceneLoaded;
             IsLoaded = true;
             if (Plugin.Config.DetailedLogs.Value)
@@ -112,10 +124,7 @@ public static class MemoryAutoBattlePatch
     {
         if (scene.name == "Title" || scene.name == "MainMenu")
         {
-            _rememberedActions.Clear();
-            _isAutoBattle = false;
-            _isReplayingOmakase = false;
-            _turnRecorded = false;
+            ResetMemory();
         }
     }
 
@@ -125,6 +134,10 @@ public static class MemoryAutoBattlePatch
         _isAutoBattle = false;
         _isReplayingOmakase = false;
         _turnRecorded = false;
+
+        _s1RememberedActions.Clear();
+        _s1IsAutoBattle = false;
+        _s1TurnRecorded = false;
     }
 
     /// <summary>
@@ -435,20 +448,24 @@ public static class MemoryAutoBattlePatch
                                 continue;
                             }
 
-                            // In GSD2 C_VARIA_DAT.mp[0..3], upper nibble ((mp >> 4) & 0x0F) is Current MP and lower nibble (mp & 0x0F) is Max MP
-                            if (action.Item >= 0 && action.Item < 4 && varia.mp != null && action.Item < varia.mp.Length)
+                            // In GSD2 C_VARIA_DAT.mp[0..3], upper nibble ((mp >> 4) & 0x0F) is Current MP and lower nibble (mp & 0x0F) is Max MP.
+                            // Per native BattlePlayerCharacter.PlayerCalcMagic (0x181B77E80), direct magic IDs (c_item >= 4) consume Lv4 MP (mp[3]).
+                            int mpSlot = (action.Item >= 0 && action.Item < 4) ? action.Item : 3;
+                            if (varia.mp != null && mpSlot < varia.mp.Length)
                             {
-                                int curMp = (varia.mp[action.Item] >> 4) & 0x0F;
+                                int curMp = (varia.mp[mpSlot] >> 4) & 0x0F;
                                 if (curMp <= 0)
                                 {
                                     if (Plugin.Config.DetailedLogs.Value)
-                                        Plugin.Log.LogInfo($"[MemoryAutoBattle] CharaId {charaId} (slot {charData.chara_no}) out of MP for spell level {action.Item + 1}, falling back.");
+                                        Plugin.Log.LogInfo($"[MemoryAutoBattle] CharaId {charaId} (slot {charData.chara_no}) out of MP for spell level {mpSlot + 1}, falling back.");
                                     continue;
                                 }
                             }
                         }
 
-                        // Resolve spell target flags so we guarantee a valid c_mokuhyo before calling SetUseMagicIDs
+                        // Resolve spell target flags so we guarantee a valid c_mokuhyo before calling SetUseMagicIDs.
+                        // Per native BattlePlayerCharacter.SpcDamageFunc (0x181B7BD60), magi.status[1] & 0x30:
+                        // 0x10 = Ally target, 0x20 = Enemy target, 0x30 = Self target.
                         byte magicNo = 0;
                         if (action.Item >= 0 && action.Item < 4 && emblData?.magic_no != null && action.Item < emblData.magic_no.Length)
                             magicNo = emblData.magic_no[action.Item];
@@ -457,9 +474,10 @@ public static class MemoryAutoBattlePatch
 
                         var magiData = magicNo > 0 ? GSD2::G2_SYS.G2_magi_data(magicNo) : null;
                         byte targetFlags = (magiData?.status != null && magiData.status.Length > 1) ? magiData.status[1] : (byte)0;
-                        bool isAllyTarget = (targetFlags & 0x30) == 0x10;
+                        int targetMode = targetFlags & 0x30;
+                        bool isFriendlyOrSelfTarget = (targetMode == 0x10 || targetMode == 0x30);
 
-                        if (isAllyTarget)
+                        if (isFriendlyOrSelfTarget)
                         {
                             bpc.c_mokuhyo = (sbyte)bpc.chara_no;
                         }
@@ -510,6 +528,329 @@ public static class MemoryAutoBattlePatch
         catch (Exception ex)
         {
             Plugin.Log.LogError($"[MemoryAutoBattle:omakase_window] Error: {ex}");
+        }
+    }
+
+    // =========================================================================
+    // Suikoden 1 (GSD1) — BattleBase Memory Auto-Battle
+    // =========================================================================
+
+    private static int GetS1CharacterId(GSD1::BATTLE_WORK bw, int slot)
+    {
+        if (bw?.p_battle_data == null || slot < 0 || slot >= bw.p_battle_data.Length)
+            return -1;
+
+        var playerData = bw.p_battle_data[slot].player_data;
+        if (playerData == null)
+            return -1;
+
+        return playerData.chara_id > 0 ? playerData.chara_id : -1;
+    }
+
+    private static int FindS1LivingEnemyTarget(GSD1::BATTLE_WORK bw)
+    {
+        if (bw?.pm_data == null)
+            return -1;
+
+        var winWork = GSD1::BattleBase.window_work;
+        if (winWork?.monster_window_data != null && bw.monster_kazu > 0)
+        {
+            int count = Math.Min(bw.monster_kazu, winWork.monster_window_data.Length);
+            for (int i = 0; i < count; i++)
+            {
+                int slot = winWork.monster_window_data[i];
+                if (slot >= 0 && slot < bw.pm_data.Length)
+                {
+                    var monster = bw.pm_data[slot];
+                    if (monster != null && monster.dead_flg == 0)
+                        return slot;
+                }
+            }
+        }
+
+        // Fallback: scan monster slots starting after player_kazu
+        int start = Math.Max(0, bw.player_kazu);
+        for (int i = start; i < bw.pm_data.Length; i++)
+        {
+            var monster = bw.pm_data[i];
+            if (monster != null && monster.dead_flg == 0)
+                return i;
+        }
+
+        return -1;
+    }
+
+    private static bool IsS1ValidLivingEnemySlot(GSD1::BATTLE_WORK bw, int slot)
+    {
+        if (bw?.pm_data == null || slot < 0 || slot >= bw.pm_data.Length)
+            return false;
+
+        var target = bw.pm_data[slot];
+        if (target == null || target.dead_flg != 0)
+            return false;
+
+        var winWork = GSD1::BattleBase.window_work;
+        if (winWork?.monster_window_data != null && bw.monster_kazu > 0)
+        {
+            int count = Math.Min(bw.monster_kazu, winWork.monster_window_data.Length);
+            for (int i = 0; i < count; i++)
+            {
+                if (winWork.monster_window_data[i] == slot)
+                    return true;
+            }
+        }
+
+        return slot >= bw.player_kazu;
+    }
+
+    private static class S1MemoryAutoBattleHooks
+    {
+        [HarmonyPatch(typeof(GSD1::BattleBase), nameof(GSD1::BattleBase.init_player_command))]
+        [HarmonyPrefix]
+        public static void InitPlayerCommand_Prefix()
+        {
+            _s1IsAutoBattle = false;
+            _s1TurnRecorded = false;
+        }
+
+        [HarmonyPatch(typeof(GSD1::BattleBase), nameof(GSD1::BattleBase.command_magic99))]
+        [HarmonyPrefix]
+        public static void CommandMagic99_Prefix()
+        {
+            try
+            {
+                if (Plugin.Config == null || !Plugin.Config.EnableMemoryAutoBattle.Value)
+                    return;
+
+                var bw = GSD1::BattleBase.battle_work;
+                var winWork = GSD1::BattleBase.window_work;
+                if (bw?.pm_data == null || winWork == null)
+                    return;
+
+                int slot = winWork.selected_player;
+                if (slot < 0 || slot >= bw.pm_data.Length)
+                    return;
+
+                var pm = bw.pm_data[slot];
+                int charaId = GetS1CharacterId(bw, slot);
+                if (pm != null && charaId > 0 && pm.c_koudou == 2)
+                {
+                    _s1RememberedActions[charaId] = new S1RememberedAction
+                    {
+                        Koudou = 2,
+                        Item = pm.c_item
+                    };
+
+                    if (Plugin.Config.DetailedLogs.Value)
+                        Plugin.Log.LogInfo($"[MemoryAutoBattle:S1] Remembered Magic/Rune for charaId {charaId} (slot {slot}): item={pm.c_item}");
+                }
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogError($"[MemoryAutoBattle:S1:command_magic99] Error: {ex}");
+            }
+        }
+
+        [HarmonyPatch(typeof(GSD1::BattleBase), nameof(GSD1::BattleBase.g1_battle_turn))]
+        [HarmonyPrefix]
+        public static void BattleTurn_Prefix()
+        {
+            try
+            {
+                if (_s1TurnRecorded)
+                    return;
+
+                _s1TurnRecorded = true;
+
+                if (Plugin.Config == null || !Plugin.Config.EnableMemoryAutoBattle.Value)
+                    return;
+
+                var bw = GSD1::BattleBase.battle_work;
+                if (bw?.pm_data == null || bw.p_battle_data == null)
+                    return;
+
+                // Do not overwrite manual memory with auto-battle commands.
+                if (bw.is_auto && _s1IsAutoBattle)
+                    return;
+
+                int count = Math.Min(bw.player_kazu, bw.p_battle_data.Length);
+                var winWork = GSD1::BattleBase.window_work;
+                for (int i = 0; i < count; i++)
+                {
+                    int slot = (winWork?.player_window_data != null && i < winWork.player_window_data.Length)
+                        ? winWork.player_window_data[i]
+                        : i;
+
+                    if (slot < 0 || slot >= bw.pm_data.Length)
+                        continue;
+
+                    var pm = bw.pm_data[slot];
+                    if (pm == null)
+                        continue;
+
+                    int charaId = GetS1CharacterId(bw, slot);
+                    if (charaId <= 0)
+                        continue;
+
+                    if (pm.c_koudou == 0)
+                    {
+                        _s1RememberedActions[charaId] = new S1RememberedAction { Koudou = 0, Item = 0 };
+                    }
+                    else if (pm.c_koudou == 1)
+                    {
+                        _s1RememberedActions[charaId] = new S1RememberedAction { Koudou = 1, Item = 0 };
+                    }
+                    else if (pm.c_koudou == 2)
+                    {
+                        _s1RememberedActions[charaId] = new S1RememberedAction { Koudou = 2, Item = pm.c_item };
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogError($"[MemoryAutoBattle:S1:g1_battle_turn] Error: {ex}");
+            }
+        }
+
+        [HarmonyPatch(typeof(GSD1::BattleBase), nameof(GSD1::BattleBase.omakase_window))]
+        [HarmonyPrefix]
+        public static void OmakaseWindow_Prefix()
+        {
+            _s1IsAutoBattle = true;
+        }
+
+        [HarmonyPatch(typeof(GSD1::BattleBase), nameof(GSD1::BattleBase.omakase_window))]
+        [HarmonyPostfix]
+        public static void OmakaseWindow_Postfix()
+        {
+            try
+            {
+                if (Plugin.Config == null || !Plugin.Config.EnableMemoryAutoBattle.Value)
+                    return;
+
+                var bw = GSD1::BattleBase.battle_work;
+                var winWork = GSD1::BattleBase.window_work;
+                if (bw?.pm_data == null || bw.p_battle_data == null || winWork?.player_window_data == null)
+                    return;
+
+                var monsyoTable = GSD1::G_monsyo_c_data.monsyo_data_table;
+                var magicTable = GSD1::BattleBase.magic_data_table;
+
+                int count = Math.Min(bw.player_kazu, winWork.player_window_data.Length);
+                for (int i = 0; i < count; i++)
+                {
+                    try
+                    {
+                        int slot = winWork.player_window_data[i];
+                        if (slot < 0 || slot >= bw.pm_data.Length || slot >= bw.p_battle_data.Length)
+                            continue;
+
+                        var pm = bw.pm_data[slot];
+                        if (pm == null || pm.dead_flg != 0)
+                            continue;
+
+                        // In GSD1 BattleBase.omakase_window, status bits 0x20 and 0x40 force Defend.
+                        if ((pm.status & 0x60) != 0)
+                            continue;
+
+                        int charaId = GetS1CharacterId(bw, slot);
+                        if (charaId <= 0)
+                            continue;
+
+                        if (!_s1RememberedActions.TryGetValue(charaId, out var action))
+                            continue;
+
+                        if (action.Koudou == 1)
+                        {
+                            pm.c_koudou = 1;
+                            pm.c_item = 0;
+                            pm.c_mokuhyo = 0;
+
+                            if (Plugin.Config.DetailedLogs.Value)
+                                Plugin.Log.LogInfo($"[MemoryAutoBattle:S1] Replaying Defend for charaId {charaId} (slot {slot})");
+                            continue;
+                        }
+
+                        if (action.Koudou != 2)
+                            continue;
+
+                        var playerBase = bw.p_battle_data[slot].player_data?.player_base;
+                        byte monsyoId = playerBase?.monsyo_data != null ? playerBase.monsyo_data.monsyo_id : (byte)0;
+                        if (monsyoId == 0 || monsyoTable == null || monsyoId >= monsyoTable.Length)
+                            continue;
+
+                        var monsyoData = monsyoTable[monsyoId];
+                        if (monsyoData?.magic == null)
+                            continue;
+
+                        byte magicNo;
+                        if (monsyoData.type == 0)
+                        {
+                            // Normal magic rune: spell levels are 1-indexed (1..4) in magic[] and magic_point[].
+                            int spellLv = action.Item;
+                            if (spellLv <= 0 || spellLv > monsyoData.mahou_kazu || spellLv >= monsyoData.magic.Length)
+                                continue;
+
+                            if (playerBase.magic_point == null || spellLv >= playerBase.magic_point.Length || playerBase.magic_point[spellLv] == 0)
+                            {
+                                if (Plugin.Config.DetailedLogs.Value)
+                                    Plugin.Log.LogInfo($"[MemoryAutoBattle:S1] CharaId {charaId} (slot {slot}) out of MP for spell level {spellLv}, falling back.");
+                                continue;
+                            }
+
+                            magicNo = monsyoData.magic[spellLv];
+                        }
+                        else if (monsyoData.type == 1)
+                        {
+                            // Command/special rune: no MP cost, entry is magic[0].
+                            if (monsyoData.magic.Length == 0)
+                                continue;
+
+                            magicNo = monsyoData.magic[0];
+                        }
+                        else
+                        {
+                            continue;
+                        }
+
+                        var magicData = (magicTable != null && magicNo < magicTable.Length) ? magicTable[magicNo] : null;
+                        if (magicData != null && (magicData.type & 2) != 0)
+                        {
+                            bool isEnemyTarget = (magicData.type & 1) != 0;
+                            if (isEnemyTarget)
+                            {
+                                if (!IsS1ValidLivingEnemySlot(bw, pm.c_mokuhyo))
+                                {
+                                    int enemySlot = FindS1LivingEnemyTarget(bw);
+                                    if (enemySlot < 0)
+                                        continue;
+
+                                    pm.c_mokuhyo = (sbyte)enemySlot;
+                                }
+                            }
+                            else
+                            {
+                                // Friendly / self target
+                                pm.c_mokuhyo = (sbyte)slot;
+                            }
+                        }
+
+                        pm.c_koudou = 2;
+                        pm.c_item = action.Item;
+
+                        if (Plugin.Config.DetailedLogs.Value)
+                            Plugin.Log.LogInfo($"[MemoryAutoBattle:S1] Replaying Magic/Rune for charaId {charaId} (slot {slot}): monsyo={monsyoId}, item={action.Item}, magicNo={magicNo}, target={pm.c_mokuhyo}");
+                    }
+                    catch (Exception charEx)
+                    {
+                        Plugin.Log.LogError($"[MemoryAutoBattle:S1:omakase_window] Error processing party index {i}: {charEx}");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogError($"[MemoryAutoBattle:S1:omakase_window] Error: {ex}");
+            }
         }
     }
 }

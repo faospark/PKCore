@@ -1,282 +1,213 @@
-# Suikoden II Castle Level 4 (`base_lv == 4`) Scripts: Debunking & Recovery Audit
+# Suikoden II Castle Level 4 Scripts Audit
 
-## Executive Summary
+## Summary
 
-This forensic report resolves the technical reality of all **62 verified occurrences** of **Opcode 33** (`[33, 0, 4]` and `[33, 1, 4]`) across the game assets of **Suikoden II HD Remaster** (`GSD2`). 
+This report documents all **62 scripts** in **Suikoden II HD Remaster (`GSD2`)** that check for **Castle Level 4** (`base_lv == 4` or `base_lv >= 4`, bytecode `[33, 0, 4]` and `[33, 1, 4]`).
 
-The main predicament in interpreting these scripts comes from **how castle level is indexed**:
-- In standard programming conventions, arrays are often 0-indexed, where index `0` represents the first level (`0` = Level 1, `1` = Level 2, `2` = Level 3, `3` = Level 4). Under a 0-indexed assumption, seeing a value of `4` in bytecode (`[33, 0, 4]`) makes it look like an impossible 5th tier or an abandoned level.
-- In the game engine's actual logic, castle progression values are **1-based** (`1` = Level 1, `2` = Level 2, `3` = Level 3, `4` = Level 4). When the player recruits 101+ Stars of Destiny, the game legitimately advances `base_lv` to **4** (The Grand Fortress). 
+### Why people thought these were cut content
+- **Castle level numbering:** In the game's code, headquarters progression starts at `0` (before you get North Window Castle) and goes up to `4` (the fully upgraded Grand Fortress at 101+ Stars of Destiny). Seeing `4` in the script files made it look like an unused "Level 5" when it is actually just **normal Castle Level 4**.
+- **NPC index offset (`+8`):** Earlier versions of this report read the raw spawn numbers directly as object list indices and falsely labeled **24 scripts** as "deleted ghost NPCs." In `GSD2`, NPC event indices are shifted by **`+8`** (`obj_index = ehuman_index - 8`). Once you subtract `8`, **every single one of those 24 scripts points to a real, working Castle Level 4 NPC.**
 
-Therefore, these 62 scripts are simply the game's **Castle Level 4 routines**. This audit determines which of them are active retail scripts, which are genuine recoverable content, and which are debunked staging or pruned dead code. 
+### Bottom line
+- Across all scanned map files in `Mobobehaviour/`:
+  - **22 scripts** check `base_lv == 4` (`[33, 0, 4]`).
+  - **40 scripts** check `base_lv >= 4` (`[33, 1, 4]`).
+  - **0 scripts** check for a Level 5 (`[33, 0, 5]` or `[33, 1, 5]`).
+- **No cut Level 4 story scenes or hidden dialogue were found.** Almost everything on this list is active retail content.
 
-Across all 4,733 map files in `Mobobehaviour/`:
-- **`[33, 0, 4]`** (`base_lv == 4`) occurs in **22 scripts**.
-- **`[33, 1, 4]`** (`base_lv >= 4`) occurs in **40 scripts** (after removing false-positive byte substrings).
-- **`[33, 0, 5]`** and **`[33, 1, 5]`** occur **0 times** anywhere in the compiled game data.
+### Breakdown at a Glance
 
-```
-                              ┌────────────────────────────────────────────────────────┐
-                              │ Total Verified Level 4 Scripts (base_lv == 4): 62      │
-                              └───────────────────────────┬────────────────────────────┘
-                                                          │
-         ┌────────────────────────┬───────────────────────┼────────────────────────┬────────────────────────┐
-         ▼                        ▼                       ▼                        ▼                        ▼
-┌──────────────────┐    ┌──────────────────┐    ┌──────────────────┐     ┌──────────────────┐     ┌──────────────────┐
-│  Retail Active   │    │ Debunked Staging │    │ Pruned Dead Code │     │  Tile Overlays   │     │   Recoverable    │
-│   (8 Scripts)    │    │   (4 Scripts)    │    │   (24 Scripts)   │     │   (12 Scripts)   │     │   (14 Scripts)   │
-│ Vanilla recruit  │    │ vk13 Sub 4 dev   │    │ Ghost spawns for │     │ Aesthetic tile   │     │ Cemetery scenes, │
-│ & story triggers │    │ test warps       │    │ deleted entities │     │ map updates      │     │ props, dialogue  │
-└──────────────────┘    └──────────────────┘    └──────────────────┘     └──────────────────┘     └──────────────────┘
-```
+| Category | Count | Plain-English Meaning |
+| :--- | :---: | :--- |
+| **Normal story & recruitment triggers** | 8 | Active outer-world events (Genshu, Pesmerga, Radat sluice gate, Mazus). |
+| **Extra Castle Level 4 NPCs** | 24 | Real background/ambient NPCs added when your castle hits Level 4 (previously mislabeled as dead code). |
+| **Visual tile updates** | 12 | Small fence, banner, wall, and monument tile swaps at Level 4. |
+| **Mainline cutscene container (`vk16`)** | 12 | Normal story cutscenes staged in an unplayable room (not hidden content). |
+| **Older layout remnants & warp** | 6 | Unused earlier doorway links / staging scripts in `vk13` (plus one active floor warp). |
+| **Total** | **62** | |
 
----
+### What Was Debunked (Old Claims vs. Reality)
 
-## 1. Technical Framework & Architectural Clarifications
-
-### 1.1 Headquarters Architecture: The 5 Internal Stages vs Guidebook Terminology
-There is no "missing" tier in the engine logic; rather, there is a divergence between **internal engine architecture (5 stages, 0-indexed)** and **public guidebook/player terminology (4 levels)**:
-
-Programmatically and internally, the game executes **5 discrete sequential HQ progression stages**:
-1. **Stage 0 (`base_lv == 0`)**: **Mobile / Field Headquarters**:
-   - The party's operational bases before taking North Window (Viktor's Mercenary Fort, Leona's Tavern, and the Muse City inn).
-   - Early recruitment is active: Tuta, Anita, Humphrey, Futch, etc.
-   - **Stage 0 concludes when North Window is liberated, Shu is recruited, the castle naming ceremony finishes, and Barbara opens the Vault.**
-2. **Stage 1 (`base_lv == 1`)**: **Castle Level 1 (Initial North Window Base)**:
-   - Begins the moment Barbara unlocks the vault (`vk02` Submap 1 `ev[0..1]` checks `[33, 0, 1]`).
-3. **Stage 2 (`base_lv == 2`)**: **Castle Level 2 (First Physical Expansion)**:
-   - Castle expansion unlocked upon completing the Two River City campaign / treaty mission.
-4. **Stage 3 (`base_lv == 3`)**: **Castle Level 3 (Second Physical Expansion)**:
-   - Castle expansion unlocked after liberating Greenhill City (~60 recruits).
-5. **Stage 4 (`base_lv == 4`)**: **Castle Level 4 / Stage 5 (The Grand Fortress)**:
-   - Unlocks upon recruiting 101+ Stars of Destiny.
-   - Late-game recruits like Pesmerga (`[33, 0, 4]`) and Genshu (`[33, 1, 4]`) explicitly require this stage.
-
-```
-┌────────────────────────┬───────────────────────────────────────────────┬────────────────────────────────┐
-│ Internal Engine Value  │ Sequential Base Experience                    │ Player / Guidebook Terminology │
-├────────────────────────┼───────────────────────────────────────────────┼────────────────────────────────┤
-│ base_lv == 0 (Stage 1) │ Mobile HQ (Fort, Muse hotel to Shu)           │ Pre-Castle / Mobile Base       │
-│ base_lv == 1 (Stage 2) │ Barbara Vault Accessible                      │ Castle Level 1                 │
-│ base_lv == 2 (Stage 3) │ First Physical Expansion (Post-Two River)     │ Castle Level 2                 │
-│ base_lv == 3 (Stage 4) │ Second Physical Expansion (Post-Greenhill)    │ Castle Level 3                 │
-│ base_lv == 4 (Stage 5) │ Grand Fortress (101+ recruits)                │ Castle Level 4                 │
-└────────────────────────┴───────────────────────────────────────────────┴────────────────────────────────┘
-```
-
-Programmatically, the engine has exactly **5 operational HQ stages** indexed `0` through `4`. When looking at bytecode containing `base_lv == 4` (`[33, 0, 4]`), you are directly inspecting the **5th headquarters stage**—which guidebooks and players refer to as "Castle Level 4". Neither perspective is incorrect; they are two sides of the same coin: **Stage 5 internally is Castle Level 4 externally**.
-
-### 1.2 Opcode 33 Specification: `GAME_WORK.base_lv` Comparator
-Opcode 33 evaluates `GAME_WORK.base_lv` (the current headquarters stage) against `param2` using comparison mode `param1`:
-
-$$\text{Format: } [33, \text{param1}, \text{param2}]$$
-
-- **`param1 == 0` (Strict Equality `==`)**: `return 0 if param2 != base_lv` (Succeeds only when `base_lv == param2`).
-- **`param1 == 1` (Greater Than or Equal `>=`)**: `return 0 if base_lv < param2` (Succeeds when `base_lv >= param2`).
-- **`param1 == 2` (Less Than or Equal `<=`)**: `return 0 if base_lv > param2` (Succeeds when `base_lv <= param2`).
-
-Under this specification:
-- `[33, 0, 4]`: Strictly requires Stage 5 / Castle Level 4 (`base_lv == 4`).
-- `[33, 1, 4]`: Requires Stage 5 / Castle Level 4 or higher (`base_lv >= 4`).
-- `[33, 2, 2]`: Requires Stage 3 / Castle Level 2 or lower (`base_lv <= 2`).
-
-Standard retail recruits like **Pesmerga** (`vd06` submap 18) and **Genshu** (`vc18` submap 0) use `[33, 0, 4]` and `[33, 1, 4]` because they legitimately require the 5th headquarters stage (Castle Level 4).
-
-### 1.3 Penthouse Architectural Analysis: Riou's Living Quarters & The Left Doorway
-- **Context**: On the top floor (Riou's bedroom suite / penthouse in `vk13`), completing the 108 Stars unlocks access to the leftmost doorway leading toward the 5th-floor penthouse / roof exterior.
-- **The Engine Reality of `ev[13]` in `vk13` Submap 4 (`[32, 3, 0, 50, 23]`)**:
-  - The script checks the western boundary doorway box (`(23..24, 135..148)`).
-  - Rather than being an ad-hoc cheat or test command, this is a **placeholder transition / architectural remnant** from early building layout revisions before the final exterior pathing was established.
-  - When the castle has not yet reached its final configuration, this trigger acts as a leftover exit link pointing toward `vk03` (the lower castle grounds/pasture courtyard at `(50, 23)`). 
-  - It reflects an early development state where the left wing transition exited directly down to the castle grounds before the dedicated 5F penthouse/observatory transitions were separated.
-
-### 1.4 Debunked: The Castle Observatory Telescope (Peeping System)
-- **The Misidentification**: The castle rooftop observatory telescope was assumed to be an abandoned or cut interactive feature.
-- **The Engine Reality**: The observatory telescope is fully implemented and functional in retail code (`peeping.cs`, `p_main.cs`, `p_sub.cs`). It triggers normal scenic viewing sequences across the Dunan landscape when inspected at the appropriate story milestones.
+| Old Claim | Verified Reality | Status |
+| :--- | :--- | :--- |
+| **`base_lv == 4` is a cut "Castle Level 5"** | `base_lv` is `0`-based (`0` = mobile HQ, `1–4` = Castle Levels 1–4). `4` is simply normal **Castle Level 4**. There are zero references to `5`. | **Debunked** |
+| **24 "Pruned Dead Code / Severed Ghost Spawns" that crash if triggered** | The old audit forgot the **`+8` NPC index offset** (`obj_index = script_id - 8`). Subtracting `8` shows all **24 of 24** point to real, in-bounds `otyp=1` NPCs with valid sprites. | **Debunked** |
+| **14 "Authentic Recoverable Content" scripts** | Every one of those entries is either normal retail story staging (`vk16`), invisible collision boxes superseded by `vk19` (`vk03`), active Castle Lv. 4 library NPCs/dialogue (`vk12`), or a normal floor warp (`vk13`). | **Debunked** |
+| **Castle Library `vk12` `ev[15]` & `ev[25]` are cut "Huan's Clinic / medical shelf & patient" scripts** | They are active retail **Castle Library** events gated by `base_lv >= 4` and `flag[112] & 0x40`. `ev[15]` spawns the extra counter NPC (`obj[30]`); `ev[25]` plays **`1011120046`** (*"There are some very fine books here."*). | **Debunked** |
+| **`vk13` Submap 3 `ev[9]` has hidden penthouse dialogue** | It is only a floor warp (`[12, 4, 42, 133]`) to `vk13` Submap 4 with no dialogue. | **Debunked** |
+| **`vk16` is a locked "Fallen Heroes Memorial Room" with cut scenes** | It is the standard unplayable cutscene staging room used for normal mainline scenes (Viktor & Flik epilogue departure, Shu & Kiba's war council, Apple & Shu's night card scene). | **Debunked** |
+| **`vk03` has a cut pasture/farm & secret wooden door** | Objects `38–40` are invisible collision boxes (`otyp=4`, `fpno=0`) and the stone-wall door is a dead backdrop. The real playable farm and Yuzu's dialogue live in **`vk19`**. | **Debunked** |
+| **Castle Observatory telescope is an abandoned feature** | Fully implemented and active in retail (`peeping.cs`, `p_main.cs`, `p_sub.cs`). | **Debunked** |
 
 ---
 
-## 2. Global Distribution of Level 4 Scripts (62 Scripts)
+## 1. How Castle Levels Work
 
-The 62 verified Level 4 scripts are distributed across 16 map zones:
+Internally the game tracks `GAME_WORK.base_lv` from `0` to `4`. Players and guides call `1` through `4` **Castle Levels 1–4**:
 
-| Geographic Area | Map File | Script Count | Operational Nature |
-|---|---|:---:|---|
-| **Coronet Town Docks** | `vc18.json` | 2 | Retail Active: Genshu recruitment dialogue checks |
-| **Radat Wharf & Sluice Gate** | `vd02.json` | 1 | Retail Active: Sluice gate / river bridge state at Level 4 |
-| **Cave of the Wind** | `vd06.json` | 4 | Retail Active: Pesmerga spawn, cutscene, talk, and step triggers |
-| **Tinto Mines** | `vg15.json` | 1 | Retail Active: Mazus mine enclave dialogue |
-| **Castle Shopping Area** | `vk02.json` | 9 | Pruned Dead Code: Ghost spawns for trimmed commercial shops (Objects 18–26) |
-| **Castle Dojo & Sparring Arena** | `vk03.json` | 7 | **Debunked / Dud**: Superseded by retail `vk19`. Objects 38–40 are invisible collision hitboxes, not graphics; stone wall door is a dead-end boundary |
-| **Castle Barracks & Team Quarters** | `vk04.json` | 2 | Pruned Dead Code: Ghost spawns for trimmed Objects 47, 48 |
-| **Castle Main Entrance & Tavern/Inn** | `vk08.json` | 1 | Pruned Dead Code: Ghost spawn for trimmed Object 32 |
-| **Concert Stage & Dance Hall** | `vk09.json` | 5 | Pruned Dead Code (3) & Tile Overlays (2): Perimeter banners |
-| **Castle Square** | `vk11.json` | 6 | Pruned Dead Code: Ghost spawns for trimmed courtyard objects (15, 35, 37, 39, 40) |
-| **Castle Library** | `vk12.json` | 3 | Recoverable (2) & Pruned Dead Code (1): Medicine shelf prop & patient check |
-| **4F VIP Area / Strategist's War Room** | `vk13.json` | 6 | Debunked Staging (4), Pruned Dead Code (1), Recoverable (1) |
-| **Castle Garden** | `vk14.json` | 3 | Pruned Dead Code (1) & Tile Overlays (2): Garden battlements |
-| **Mainline Cutscene Staging Container** | `vk16.json` | 12 | **Debunked: Mainline Cutscene Container**: Dedicated non-playable stage holding standard retail story cutscenes (Epilogue departure, Kiba war council, Shu & Apple cards). No cut/locked content. |
-| **Total** | **16 Maps** | **62** | **Full Game Coverage** |
+| Internal `base_lv` | What It Is in the Game | Common Name |
+| :---: | :--- | :--- |
+| `0` | Mercenary Fort, Muse Inn, Leona's Tavern (before liberating North Window) | Pre-Castle / Mobile HQ |
+| `1` | North Window Castle right after Barbara opens the vault | Castle Level 1 |
+| `2` | First expansion (after the Two River mission) | Castle Level 2 |
+| `3` | Second expansion (after liberating Greenhill, ~60 recruits) | Castle Level 3 |
+| `4` | Grand Fortress (101+ Stars of Destiny) | Castle Level 4 |
 
----
+### How scripts check the castle level (Opcode `33`)
+Format: `[33, mode, level]`
 
-## 3. The 5 Operational Reality Categories
+- `mode = 0`: true only when `base_lv == level`
+- `mode = 1`: true when `base_lv >= level`
+- `mode = 2`: true when `base_lv <= level`
 
-### Category 1: Retail Active Vanilla Mechanics (8 Scripts)
-These scripts function completely as intended in retail vanilla *Suikoden II*. They require no patching or restoration.
+Examples:
+- `[33, 0, 4]` → Castle Level 4 only
+- `[33, 1, 4]` → Castle Level 4 or higher
+- `[33, 2, 2]` → Castle Level 2 or lower
 
-| Map | Submap | Event | Trigger (`etyp`) | Condition Bytecode | Action (`eventCom`) | Vanilla Function |
-|---|:---:|:---:|:---:|---|---|---|
-| `vc18` | 0 | `ev[27]` | Action (1) | `[33, 1, 4, 4, 23, 8, 5, 8]` | Dialogue Sequence (258 B) | Genshu recruitment check: Castle Level 4 & Level 40 Riou (Coronet Town Docks) |
-| `vc18` | 0 | `ev[28]` | Action (1) | `[33, 1, 4, 3, 23, 8, 5, 8]` | Dialogue Sequence (255 B) | Genshu alternative dialogue at Castle Level 4 (Coronet Town Docks) |
-| `vd02` | 0 | `ev[56]` | MapInit (2) | `[33, 1, 4, 3, 29, 8, 4, 29, 128]` | `ECOverlayPset` (19 B) | Radat Wharf / Sluice Gate visual bridge state at Castle Level 4 |
-| `vd06` | 18 | `ev[10]` | MapInit (2) | `[4, 151, 64, 33, 0, 4, 24, 13, 2]` | `ECOverlayPset` (17 B) | Pesmerga chamber spawn trigger at Castle Level 4 (Cave of the Wind) |
-| `vd06` | 18 | `ev[11]` | Action (1) | `[33, 0, 4, 24, 13, 2, 4, 146, 32, 1...]` | Cutscene Sequence (235 B) | Pesmerga introductory walk-in cutscene at Castle Level 4 |
-| `vd06` | 18 | `ev[12]` | Action (1) | `[33, 0, 4, 24, 13, 2, 3, 146, 32, 5, 10]` | Dialogue Sequence (199 B) | Pesmerga recruitment dialogue at Castle Level 4 |
-| `vd06` | 18 | `ev[13]` | StepOn (128) | `[33, 0, 4, 24, 13, 2, 6, 1]` | `ECMapChenge` (12 B) | Pesmerga chamber boundary trigger at Castle Level 4 |
-| `vg15` | 2 | `ev[46]` | Action (1) | `[4, 151, 64, 3, 208, 4, 4, 208, 8, 33, 1, 4, 5, 8]` | Dialogue Sequence (350 B) | Tinto Mines Mazus enclave dialogue at Castle Level 4 |
+**Conclusion — Debunked:** `base_lv == 4` is not a cut Castle Level 5; it is simply normal Castle Level 4.
+
+### How object/NPC IDs work (`+8` offset)
+When a script turns on an NPC (`ECODispOn`, `[0, id]`) or checks which NPC you talked to (`[5, id]`), the game reserves slots `0–7` for party/system actors. Map objects start at `8`:
+
+> **`eventobj` array index = script ID minus 8**
+
+For example, in the Castle Library (`vk12` Submap 0), `ev[15]` runs `[0, 38]`. That does **not** mean `obj[38]` — it means `obj[30]` (`38 - 8`), which is the extra librarian standing behind the counter at Castle Level 4.
+
+**Conclusion — Debunked (prior index bug):** Subtracting `8` accounts for all 24 scripts previously thought to reference missing objects.
 
 ---
 
-### Category 2: Penthouse Architecture Remnants & Staging Scripts (4 Scripts)
-These scripts reside in `vk13` Submap 4. They represent architectural remnants of earlier building connections and staging scripts for night sequences.
+## 2. Where the 62 Scripts Are Located
 
-| Map | Submap | Event | Trigger (`etyp`) | Precondition | Commands | Reality & Analysis |
-|---|:---:|:---:|:---:|---|---|---|
-| `vk13` | 4 | `ev[12]` | StepOn (128) | `CastleTier == 4 AND Box(28..46, 133..146)` | `[31, 0, 10, 15]` | Local Layer Transition: Connects locally to `vk13` Submap 0 `(10, 15)` |
-| `vk13` | 4 | `ev[13]` | Action (1) | `CastleTier == 4 AND Box(23..24, 135..148)` | `[32, 3, 0, 50, 23]` | Architectural Remnant: Left doorway transition to `vk03` (castle grounds/pasture at `50, 23`). Placeholder connection from earlier castle layout iterations before 5F penthouse exterior was finalized |
-| `vk13` | 4 | `ev[15]` | MapInit (2) | `FlagIsSet(126, bit 0x40) AND CastleTier == 4` | `[0, 18]` | Cloned daytime guard script. Target `obj[18]` omitted from staging layer (max index is 11) |
-| `vk13` | 4 | `ev[16]` | MapInit (2) | `FlagIsSet(126, bit 0x40) AND CastleTier == 4` | `[0, 19]` | Cloned daytime guard script. Target `obj[19]` omitted from staging layer (max index is 11) |
-
----
-
-### Category 3: Pruned Dead Code / Severed Ghost Spawns (24 Scripts)
-During final polishing of Castle Level 4, Konami trimmed extra decorative NPCs and furniture objects from the end of `eventobj` arrays to reduce RAM footprint on complex submaps. The map initialization scripts calling `ECODispOn` (`[0, target_obj, 255, 254]`) were left behind in `eventdat`, pointing to deleted memory slots.
-
-> [!WARNING]
-> Forcing these scripts to execute causes immediate native out-of-bounds null references (`il2cpp_array_bounds_check_failed` at `0x18213A2EB`). They cannot be restored without authoring and injecting new custom `EVENT_OBJ` definitions into the map data.
-
-| Map | Submap | Event | Target Object Index | Array Length in Retail | Status |
-|---|:---:|:---:|:---:|:---:|---|
-| `vk02` | 1 | `ev[36]` | `obj[20]` | 20 objects (`obj[0..19]`) | Severed Ghost Spawn |
-| `vk02` | 7 | `ev[19]` | `obj[20]` | 14 objects (`obj[0..13]`) | Severed Ghost Spawn |
-| `vk02` | 8 | `ev[6]` | `obj[19]` | 13 objects (`obj[0..12]`) | Severed Ghost Spawn |
-| `vk02` | 9 | `ev[32]` | `obj[25]` | 19 objects (`obj[0..18]`) | Severed Ghost Spawn |
-| `vk02` | 9 | `ev[33]` | `obj[26]` | 19 objects (`obj[0..18]`) | Severed Ghost Spawn |
-| `vk02` | 10 | `ev[13]` | `obj[26]` | 19 objects (`obj[0..18]`) | Severed Ghost Spawn |
-| `vk02` | 11 | `ev[22]` | `obj[18]` | 18 objects (`obj[0..17]`) | Severed Ghost Spawn |
-| `vk02` | 11 | `ev[25]` | `obj[21]` | 18 objects (`obj[0..17]`) | Severed Ghost Spawn |
-| `vk02` | 11 | `ev[29]` | `obj[25]` | 18 objects (`obj[0..17]`) | Severed Ghost Spawn |
-| `vk04` | 0 | `ev[22]` | `obj[47]` | 41 objects (`obj[0..40]`) | Severed Ghost Spawn |
-| `vk04` | 0 | `ev[23]` | `obj[48]` | 41 objects (`obj[0..40]`) | Severed Ghost Spawn |
-| `vk08` | 0 | `ev[42]` | `obj[32]` | 25 objects (`obj[0..24]`) | Severed Ghost Spawn |
-| `vk09` | 0 | `ev[63]` | `obj[37]` | 36 objects (`obj[0..35]`) | Severed Ghost Spawn |
-| `vk09` | 0 | `ev[65]` | `obj[38]` | 36 objects (`obj[0..35]`) | Severed Ghost Spawn |
-| `vk09` | 0 | `ev[67]` | `obj[40]` | 36 objects (`obj[0..35]`) | Severed Ghost Spawn |
-| `vk11` | 0 | `ev[29]` | `obj[37]` | 34 objects (`obj[0..33]`) | Severed Ghost Spawn |
-| `vk11` | 0 | `ev[31]` | `obj[39]` | 34 objects (`obj[0..33]`) | Severed Ghost Spawn |
-| `vk11` | 0 | `ev[32]` | `obj[40]` | 34 objects (`obj[0..33]`) | Severed Ghost Spawn |
-| `vk11` | 1 | `ev[5]` | `obj[15]` | 8 objects (`obj[0..7]`) | Severed Ghost Spawn |
-| `vk11` | 2 | `ev[26]` | `obj[35]` | 31 objects (`obj[0..30]`) | Severed Ghost Spawn |
-| `vk11` | 2 | `ev[28]` | `obj[37]` | 31 objects (`obj[0..30]`) | Severed Ghost Spawn |
-| `vk12` | 0 | `ev[18]` | `obj[41]` | 40 objects (`obj[0..39]`) | Severed Ghost Spawn |
-| `vk13` | 2 | `ev[37]` | `obj[23]` | 16 objects (`obj[0..15]`) | Severed Ghost Spawn |
-| `vk14` | 0 | `ev[67]` | `obj[49]` | 45 objects (`obj[0..44]`) | Severed Ghost Spawn |
+| Area | Map File | Scripts | What They Are |
+| :--- | :--- | :---: | :--- |
+| **Coronet Town Docks** | `vc18.json` | 2 | Active: Genshu recruitment checks |
+| **Radat Sluice Gate** | `vd02.json` | 1 | Active: Sluice gate/bridge visual state |
+| **Cave of the Wind** | `vd06.json` | 4 | Active: Pesmerga spawn, cutscene, recruitment, exit trigger |
+| **Tinto Mines** | `vg15.json` | 1 | Active: Mazus enclave dialogue |
+| **Castle Shopping Area** | `vk02.json` | 9 | Active: Extra Level 4 NPCs |
+| **Old Castle Dojo / Pasture Draft** | `vk03.json` | 7 | Superseded: Invisible boxes & fence tiles (active farm is in `vk19`) |
+| **Castle Barracks & Quarters** | `vk04.json` | 2 | Active: Extra Level 4 NPCs |
+| **Castle Entrance / Tavern** | `vk08.json` | 1 | Active: Extra Level 4 NPC |
+| **Concert Stage / Dance Hall** | `vk09.json` | 5 | Active: 3 extra Level 4 NPCs + 2 banner tile updates |
+| **Castle Square** | `vk11.json` | 6 | Active: Extra Level 4 NPCs |
+| **Castle Library** | `vk12.json` | 3 | Active: 2 extra Level 4 NPCs (including the counter NPC with `1011120046`) |
+| **4F VIP Area / War Room / Penthouse** | `vk13.json` | 6 | Mixed: 1 extra NPC, 1 floor warp, 4 older layout/staging remnants |
+| **Castle Garden** | `vk14.json` | 3 | Active: 1 extra Level 4 NPC + 2 wall tile updates |
+| **Cutscene Stage Room** | `vk16.json` | 12 | Active: Normal mainline story cutscenes |
+| **Total** | **14 Maps** | **62** | |
 
 ---
 
-### Category 4: Cosmetic Background Tile Overlays (12 Scripts)
-These scripts utilize Opcode 46 (`ECOverlayPset`) to dynamically update background and foreground tile layers when the castle reaches Level 4. They operate purely on tile coordinates and do not depend on physical `EVENT_OBJ` entities.
+## 3. Detailed Breakdown by Category
 
-| Map | Submap | Event | Command | Visual Function |
-|---|:---:|:---:|---|---|
-| `vk03` | 0 | `ev[110]` | `[46, 0, 41, 0, 45, 47]` | Pasture grazing enclosure fence tile update #1 |
-| `vk03` | 0 | `ev[111]` | `[46, 0, 42, 0, 46, 47]` | Pasture grazing enclosure fence tile update #2 |
-| `vk03` | 0 | `ev[112]` | `[46, 0, 43, 0, 47, 47]` | Pasture grazing enclosure fence tile update #3 |
-| `vk03` | 0 | `ev[113]` | `[46, 0, 44, 0, 48, 47]` | Pasture grazing enclosure fence tile update #4 |
-| `vk09` | 0 | `ev[62]` | `[46, 0, 37, 47]` | Courtyard entrance perimeter decorative banner update #1 |
-| `vk09` | 0 | `ev[64]` | `[46, 0, 38, 47]` | Courtyard entrance perimeter decorative banner update #2 |
-| `vk14` | 0 | `ev[65]` | `[46, 0, 45, 0, 46, 47]` | Watchtower parapet wall fortification tiles #1 |
-| `vk14` | 0 | `ev[66]` | `[46, 0, 47, 0, 48, 47]` | Watchtower parapet wall fortification tiles #2 |
-| `vk16` | 0 | `ev[1]` | `[46, 2, 9, 34, 20, 3...]` | Graveyard stone monument layout initialization |
-| `vk16` | 0 | `ev[6]` | `[46, 2, 14, 35, 19, 3...]` | Graveyard hero monument tile upgrade #1 |
-| `vk16` | 0 | `ev[10]` | `[46, 2, 14, 35, 19, 3...]` | Graveyard hero monument tile upgrade #2 |
-| `vk16` | 0 | `ev[13]` | `[46, 2, 14, 34, 20, 3...]` | Graveyard hero monument tile upgrade #3 |
+### A. Normal Story & Recruitment Triggers (8 Scripts — Active)
+Standard retail events that work as intended and need no changes.
 
----
+| Map | Submap | Event | Trigger | What It Does |
+| :--- | :---: | :---: | :--- | :--- |
+| `vc18` | 0 | `ev[27]` | Interact | Genshu recruitment check (Castle Level 4 & Riou Lv. 40+) |
+| `vc18` | 0 | `ev[28]` | Interact | Genshu alternate dialogue at Castle Level 4 |
+| `vd02` | 0 | `ev[56]` | On map load | Updates Radat sluice gate/bridge state |
+| `vd06` | 18 | `ev[10]` | On map load | Spawns Pesmerga in the Cave of the Wind |
+| `vd06` | 18 | `ev[11]` | Interact | Pesmerga intro cutscene |
+| `vd06` | 18 | `ev[12]` | Interact | Pesmerga recruitment dialogue |
+| `vd06` | 18 | `ev[13]` | Step-on | Chamber boundary / exit trigger |
+| `vg15` | 2 | `ev[46]` | Interact | Mazus enclave dialogue in Tinto Mines |
 
-### Category 5: Authentic Recoverable Content (14 Scripts)
-These are genuine, fully implemented scenes, dialogues, and physical objects that exist intact in the retail binary and can be safely restored or triggered.
-
-```mermaid
-flowchart TD
-    subgraph Cemetery ["VK16: Fallen Heroes Memorial (7 Cutscenes)"]
-        C1["ev[2]: Viktor and Flik Memorial Visit"]
-        C2["ev[5]: Camera Panning Setup"]
-        C3["ev[7]: Nanami, Freed Y and Tsai Assembly"]
-        C4["ev[8]: Walking Step-On Boundary"]
-        C5["ev[9]: Apple and Hoi Cutscene Dialogue"]
-        C6["ev[11]: Hero Mourning Dialogue Sequence"]
-        C7["ev[14]: Final Alliance Salute and Fades"]
-    end
-
-    subgraph Pasture ["VK03: Yuzu's Animal Sanctuary (3 Props)"]
-        P1["Obj[38] at (66, 20): Grazing Pen Fence A"]
-        P2["Obj[39] at (68, 20): Grazing Pen Fence B"]
-        P3["Obj[40] at (70, 20): Grazing Pen Fence C"]
-    end
-
-    subgraph Infirmary ["VK12: Huan's Clinic (2 Scripts)"]
-        I1["Obj[38] at (53, 117): Medicine Cabinet Prop"]
-        I2["ev[25]: Patient Obj[36] Medical Exam Dialogue"]
-    end
-
-    subgraph Penthouse ["VK13: Riou's Bedroom (2 Scripts)"]
-        H1["Submap 3 ev[9]: Pre-elevator Dialogue Check"]
-        H2["ev[3]: Event Camera Choreography Setup"]
-    end
-```
-
-#### 1. The Fallen Heroes Memorial Sequence (`vk16` Castle Cemetery — 7 Cutscenes) [Debunked: Mainline Retail Story Container]
-Originally hypothesized as an unreleased "memorial room" holding dormant or locked-out cut content. Forensic string and opcode analysis confirmed that `vk16` is simply the dedicated non-playable cutscene staging container for **mainline retail story cutscenes**:
-- **Physical Entities Exist**: In `vk16` Submap 0, Objects 1 through 9 exist at origin `(0, 0)` with their correct sprite patterns (`fpno 18` Nanami, `fpno 3` Viktor, `fpno 2` Flik, `fpno 52` Tsai, `fpno 35` Freed Y, `fpno 19` Eilie, `fpno 54` Chaco, `fpno 21` Bolgan, `fpno 20` Rina).
-- **Forensic Verification & Dialogue Grounding**:
-  - All 1,076 text entries routed through `vk16` in `text_gsd2_tbl` are standard, fully implemented retail scenes:
-    - **Epilogue Departure Cutscene**: Viktor and Flik confront Riou when he prepares to leave the castle after the war ends (*"Leave it, Flik. He needs to do this... But I just want ya to remember one thing, [Hero]. You've always got a home to come back to here."*).
-    - **War Council Strategy**: Shu and General Kiba plan the decoy offensive east of Muse before Kiba marches to his death (*"General Kiba... I have a great favor to ask of you... All I ask in return is that you take care of my son, Klaus."*).
-    - **Apple & Shu Optional Scene**: Apple visits Shu's study at night before the Matilda offensive and draws one of the three war cards (*"Fire... Nothing else."*).
-  - **Conclusion**: There is **no hidden or locked-out dialogue** in `vk16`. The scripts are standard mainline narrative sequences loaded into a headless stage container. Reclassifying `vk16` as **Debunked / Vanilla Staging Container**.
-
-#### 2. Pasture & Farm Props (`vk03` Submap 0 — 7 Scripts) [Debunked / Dud]
-- `ev[107]`, `ev[108]`, `ev[109]` toggle visibility (`disp = 1`) for Objects 38, 39, and 40.
-- **In-Game Verification**:
-  - Objects 38, 39, and 40 possess `otyp: 4` (invisible collision barrier) with `fpno: 0` (no visual sprite).
-  - Activating them does **not** draw visible fence graphics; it only creates an invisible collision wall.
-  - In retail *Suikoden II*, Konami abandoned `vk03` and built the active farm in **`vk19`**, where the open gate is drawn directly into the background tilemap.
-  - The stone wall wooden door at the bottom of the farm is a dead visual backdrop with an inaccessible collision boundary. Restoring it as a playable doorway leads to dead-end coordinate mismatches. Verified as a **dud / debunked cut feature**.
-- **Dialogue & Inspection Reality**:
-  - `vk03` contains 12 `sce_msg` groups. Inspection indices in `vk03` map to Combat Dojo and sparring practice lines (e.g. *Practice Shields*, *Sword on Display*, *Practice Weapons*), confirming `vk03` was originally mapped to the training grounds dojo structure before pasture coordinates were decoupled.
-  - Retail farm dialogue resides in **`vk19`**, where Yuzu and garden/pasture NPCs have 555 dedicated dialogue strings (`1011190001`–`1011190555`), confirming that no actual animal dialogue or pasture lore was lost.
-
-#### 3. Medical Prop & Examination Dialogue (`vk12` Submap 0 — 2 Scripts)
-- `ev[15]`: Sets `disp = 1` for Object 38, which physically exists at `(53, 117)` with `fpno 65167` (a medical supply shelf).
-- `ev[25]`: An interactive talk script (`etyp = 1`) triggering dialogue sequence `[56, 38, 0, 3, 4, 1, 0, 9...]` when inspecting bed patient Object 36.
+**Conclusion — Confirmed Active (not cut content):** All 8 scripts are normal retail gameplay events.
 
 ---
 
-## 4. Summary & Restoration Matrix
+### B. Extra Castle Level 4 NPCs (24 Scripts — Active)
+All 24 spawn real, in-bounds NPCs (`otyp=1`, valid sprite `fpno`) when your castle reaches **Level 4** (`base_lv >= 4`). Most also check `event_flag[112] & 0x40`, the standard castle expansion/unlock flag.
 
-| Facility / Map | Total Level 4 Scripts | Debunked / Dead Code | Actionable / Recoverable | Restoration Strategy |
-|---|:---:|:---:|:---:|---|
-| **Outer World (`vc18`, `vd02`, `vd06`, `vg15`)** | 8 | 0 | 0 | **Leave Untouched**: Already 100% active in retail (Coronet Docks, Radat Wharf, Cave of the Wind, Tinto Mines) |
-| **Castle Shopping Area (`vk02`)** | 9 | 9 (Pruned) | 0 | **Do Not Restore**: Objects deleted from array; causes crashes |
-| **Castle Dojo & Sparring Arena (`vk03`)** | 7 | 7 (Dud) | 0 | **Debunked**: Objects 38–40 are invisible collision hitboxes (otyp: 4, fpno: 0); superseded by retail `vk19`; stone wall door is a dead-end |
-| **Castle Barracks & Quarters (`vk04`)** | 2 | 2 (Pruned) | 0 | **Do Not Restore**: Objects 47, 48 deleted |
-| **Castle Entrance & Tavern/Inn (`vk08`)** | 1 | 1 (Pruned) | 0 | **Do Not Restore**: Object 32 deleted |
-| **Concert Stage & Dance Hall (`vk09`)** | 5 | 3 (Pruned) | 2 (Tile Overlays) | **Partially Safe**: Overlays safe; skip ghost objects 37, 38, 40 |
-| **Castle Square (`vk11`)** | 6 | 6 (Pruned) | 0 | **Do Not Restore**: Objects 15, 35, 37, 39, 40 deleted |
-| **Castle Library (`vk12`)** | 3 | 1 (Pruned) | 2 (1 Prop, 1 Dialogue) | **Safe to Restore**: Object 38 and dialogue `ev[25]` intact |
-| **4F VIP Area / Strategist's War Room (`vk13`)** | 6 | 5 (4 Remnants/Staging, 1 Pruned) | 1 (Sub 3 `ev[9]`) | **Architectural Remnants**: Left doorway transition and staging layers |
-| **Castle Garden (`vk14`)** | 3 | 1 (Pruned) | 2 (Tile Overlays) | **Partially Safe**: Overlays safe; skip ghost object 49 |
-| **Mainline Story Cutscene Staging (`vk16`)** | 12 | 12 (Mainline Staging) | 0 | **Debunked**: Dedicated staging container for standard retail story cutscenes (Epilogue departure, Kiba war council, Shu & Apple cards); no cut or hidden dialogue exists |
-| **Total** | **62** | **48** | **5** | **Strict Boundary Enforcement** |
+| Map | Submap | Event | Script ID → Real Object | Tile `(x, y)` | Sprite ID (`fpno`) | Extra Flag |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| `vk02` | 1 | `ev[36]` | `20` → `obj[12]` (of 20) | `(45, 100)` | `65073` | `flag[112] & 0x40` |
+| `vk02` | 7 | `ev[19]` | `20` → `obj[12]` (of 14) | `(32, 25)` | `65043` | `flag[112] & 0x40` |
+| `vk02` | 8 | `ev[6]` | `19` → `obj[11]` (of 13) | `(86, 32)` | `65043` | `flag[112] & 0x40` |
+| `vk02` | 9 | `ev[32]` | `25` → `obj[17]` (of 19) | `(31, 33)` | `65105` | `flag[112] & 0x40` |
+| `vk02` | 9 | `ev[33]` | `26` → `obj[18]` (of 19) | `(49, 93)` | `65037` | `flag[112] & 0x40` |
+| `vk02` | 10 | `ev[13]` | `26` → `obj[18]` (of 19) | `(97, 45)` | `65161` | `flag[112] & 0x40` |
+| `vk02` | 11 | `ev[22]` | `18` → `obj[10]` (of 18) | `(28, 56)` | `65213` | `flag[112] & 0x40` |
+| `vk02` | 11 | `ev[25]` | `21` → `obj[13]` (of 18) | `(40, 55)` | `64929` | `flag[112] & 0x40` |
+| `vk02` | 11 | `ev[29]` | `25` → `obj[17]` (of 18) | `(45, 59)` | `64548` | `flag[112] & 0x40` |
+| `vk04` | 0 | `ev[22]` | `47` → `obj[39]` (of 41) | `(25, 65)` | `65105` | `flag[112] & 0x40` |
+| `vk04` | 0 | `ev[23]` | `48` → `obj[40]` (of 41) | `(74, 39)` | `65153` | `flag[112] & 0x40` |
+| `vk08` | 0 | `ev[42]` | `32` → `obj[24]` (of 25) | `(58, 45)` | `65163` | `!flag[144] & 0x04`, `flag[112] & 0x40` |
+| `vk09` | 0 | `ev[63]` | `37` → `obj[29]` (of 36) | `(29, 68)` | `65181` | `flag[112] & 0x40`, op `34(27,8)` |
+| `vk09` | 0 | `ev[65]` | `38` → `obj[30]` (of 36) | `(27, 67)` | `65038` | `flag[112] & 0x40`, op `34(27,8)` |
+| `vk09` | 0 | `ev[67]` | `40` → `obj[32]` (of 36) | `(48, 76)` | `64557` | `flag[112] & 0x40` |
+| `vk11` | 0 | `ev[29]` | `37` → `obj[29]` (of 34) | `(8, 41)` | `65208` | `flag[112] & 0x40` |
+| `vk11` | 0 | `ev[31]` | `39` → `obj[31]` (of 34) | `(35, 28)` | `64961` | *(none)* |
+| `vk11` | 0 | `ev[32]` | `40` → `obj[32]` (of 34) | `(43, 109)` | `65011` | *(none)* |
+| `vk11` | 1 | `ev[5]` | `15` → `obj[7]` (of 8) | `(17, 26)` | `65047` | `flag[112] & 0x40` |
+| `vk11` | 2 | `ev[26]` | `35` → `obj[27]` (of 31) | `(8, 41)` | `65208` | `flag[112] & 0x40` |
+| `vk11` | 2 | `ev[28]` | `37` → `obj[29]` (of 31) | `(35, 28)` | `64961` | *(none)* |
+| `vk12` | 0 | `ev[18]` | `41` → `obj[33]` (of 40) | `(82, 110)` | `65035` | `flag[112] & 0x40` |
+| `vk13` | 2 | `ev[37]` | `23` → `obj[15]` (of 16) | `(28, 88)` | `65009` | *(none)* |
+| `vk14` | 0 | `ev[67]` | `49` → `obj[41]` (of 45) | `(44, 103)` | `65218` | `flag[112] & 0x40` |
+
+**Conclusion — Debunked (not dead code / not ghost spawns):** All 24 scripts are active Castle Level 4 background/ambient NPC spawns once the `+8` `ehuman` offset is applied.
+
+---
+
+### C. Visual Tile Updates (12 Scripts — Active)
+Small background/foreground tile changes (`ECOverlayPset`, opcode `46`) that run purely on map tiles:
+
+- **`vk03` Submap 0 (`ev[110–113]`):** 4 pasture fence tile updates (superseded visually by the active farm in `vk19`).
+- **`vk09` Submap 0 (`ev[62]`, `ev[64]`):** 2 courtyard entrance banner updates.
+- **`vk14` Submap 0 (`ev[65]`, `ev[66]`):** 2 garden/watchtower wall fortification updates.
+- **`vk16` Submap 0 (`ev[1]`, `ev[6]`, `ev[10]`, `ev[13]`):** 4 monument tile layouts inside the cutscene stage room.
+
+**Conclusion — Confirmed Active / Superseded:** Purely visual tile updates at Castle Level 4 (`vk03` pasture fence tiles were visually replaced by `vk19`). No hidden rooms or dialogue.
+
+---
+
+### D. Items Previously Misidentified as "Hidden Content"
+
+- **Castle Library (`vk12` Submap 0, `ev[15]` & `ev[25]`):** Active retail library events.
+  - `ev[15]` (`[0, 38]`) spawns the extra woman behind the library counter (`obj[30]` at `(73, 132)`) once `base_lv >= 4` and `flag[112] & 0x40`.
+  - `ev[25]` (`[5, 36]`) is her talk trigger across the counter (`obj[28]` at `(71, 129)`), playing **`1011120046`**: *"There are some very fine books here."*
+- **Penthouse Floor Warp (`vk13` Submap 3, `ev[9]`):** Just a transition (`[12, 4, 42, 133]`) to `vk13` Submap 4 `(42, 133)` at Level 4. No dialogue.
+- **Penthouse Remnants & Night Staging (`vk13` Submap 4, `ev[12]`, `ev[13]`, `ev[15]`, `ev[16]`):**
+  - `ev[12]`: Local transition back to `vk13` Submap 0 `(10, 15)`.
+  - `ev[13]`: Older doorway link pointing to `vk03` `(50, 23)` from an earlier castle layout draft.
+  - `ev[15]`, `ev[16]`: Copied guard spawn scripts (`[0, 18]` → `obj[10]`, `[0, 19]` → `obj[11]`) gated by `flag[126] & 0x40` and `base_lv == 4`.
+- **Cutscene Stage Room (`vk16`):** Not a secret memorial room — it is simply the unplayable stage used for normal story cutscenes (epilogue departure with Viktor & Flik, Shu & Kiba's war council, Apple & Shu's night card scene).
+- **Old Pasture Props (`vk03` Submap 0, `ev[107–109]`):** Objects `38–40` are invisible collision boxes (`otyp=4`, `fpno=0`). The actual playable farm is in **`vk19`**, with all of Yuzu's dialogue intact (`1011190001–1011190555`).
+- **Observatory Telescope:** Not cut — fully implemented in `peeping.cs`, `p_main.cs`, and `p_sub.cs`.
+
+**Conclusion — Debunked:** Every item in this section is either normal active retail content (`vk12`, `vk13` Sub 3 warp, `vk16`, Observatory telescope) or an outdated/invisible draft superseded elsewhere (`vk03` farm → `vk19`, `vk13` Sub 4 layout link). No cut or hidden dialogue was found.
+
+---
+
+## 4. Optional Restoration Ideas (Ambient NPCs)
+
+- **Kobold & human construction workers:** During earlier castle expansion stages, Kobold and human construction worker NPCs appear around the castle grounds and interiors, then disappear completely once the castle finishes leveling up.
+- **How to restore them:** Even though they aren't "cut Level 4 content," they could optionally be brought back to populate Castle Level 4 areas (for example, by replacing the 3-byte `[33, mode, level]` check with NOP padding `[0, 0, 0]` in `MACHICON.EventInit`, preserving exact byte length, or placing them via custom object insertion) if you want the Grand Fortress to feel livelier.
+
+### Disappearing Stage-Gated Ambient NPCs (`base_lv <= 3` or `== 1, 2, 3`)
+
+| Map | Submap | Event | Real Object | Tile `(x, y)` | Sprite `fpno` | Condition (Why They Vanish) | Notes / Dialogue |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- | :--- |
+| `vk01` | 0 | `ev[25]` | `obj[52]` (`eh=60`) | `(39, 120)` | `65009` | `base_lv <= 3`, `flag[112] & 0x40` | Says `*grrr*` (`1011010455` / `1011010656`). |
+| `vk07` | 3 | `ev[13]`, `ev[14]` | `obj[49]`, `obj[50]` | `(40, 35)`, `(48, 35)` | `65105` | `base_lv == 1`, `flag[112] & 0x40`, `flag[126] & 0x40` | Pair of castle guards/soldiers; gone after Level 1. |
+| `vk13` | 0 | `ev[126]`, `ev[127]` | `obj[35]`, `obj[36]` | `(45, 29)`, `(51, 29)` | `65105` | `base_lv == 2`, `flag[126] & 0x10` | Pair of guards/soldiers; gone after Level 2. |
+| `vk13` | 7 | `ev[61]`, `ev[62]` | `obj[18]`, `obj[19]` | `(49, 93)`, `(59, 93)` | `65105` | `base_lv == 3`, `flag[126] & 0x40` | Pair of guards/soldiers; gone after Level 3. |
+| `vk35` | 3, 4 | `ev[2]`, `ev[3]` | `obj[33]`, `obj[34]` | `(40, 35)`, `(48, 35)` | `65105` | `base_lv == 1`, `flag[126] & 0x10` | Same guard pair in the `vk35` variant map. |
+
+### Adding NPC Sprites via `PKCore` Custom Objects (`S2CustomObjectInsertionPatch`)
+
+Custom or returning ambient NPCs (such as Kobold or human construction workers) can also be placed into Castle Level 4 (`vk*`) maps through `PKCore/Config/S2CustomObjectTexture.json` ([S2CustomObjectInsertionPatch.cs](../Patches/S2CustomObjectInsertionPatch.cs)):
+
+1. **Static PNG sprite (Layer 2 + optional Layer 1 interaction):**
+   - Place an exported PNG sprite (e.g. from `D:\Modding\suikodum`) in `PKCore`'s custom objects texture folder and add a JSON entry for the target map ID and position.
+   - Optional `HasCollision`, `IsInteractable`, and `DialogText` automatically inject an invisible native `otyp=4` interact zone and dialogue trigger (`eventCom: [24, ehumanIdx, bank, slot]`).
+   - Supports any custom/edited PNG, though it is static without animation support.
+2. **Native game sprite (Layer 1, `FaceNo` / `fpno`):**
+   - Set `FaceNo` to an existing game sprite ID (e.g. `65105` castle guard/worker, `65009` kobold/beast, `65074` librarian, `65035`), with `ObjectType = 1`, `NativeX`, `NativeY`, optional `WalkType`/`Speed`, and optional `DialogText`.
+   - Injects a real animated native NPC directly into `MACHIDAT.eventobj` with built-in depth, lighting, and collision.
+   - Requires no external PNG files, though limited to sprites already in the game's assets.

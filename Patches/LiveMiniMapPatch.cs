@@ -33,6 +33,7 @@ public static class LiveMiniMapPatch
 
     // S1 live village reference & free-roam frame stamp (from Village_c.NewPlayerMove/OldPlayerMove)
     private static GSD1::Village_c _currentS1Village;
+    internal static GSD1::Village_c CurrentS1Village => _currentS1Village;
     private static int _lastS1FreeRoamFrame = -999;
 
     // Smooth movement-based heading
@@ -202,8 +203,11 @@ public static class LiveMiniMapPatch
             // Exact S2 Square-button minimap guards (from MACHICON.MachiMain @ 0x1818C0EF8-0x1818C0FFA):
             // - machist & 2: town input/menu lock
             // - econ.syust & 0x8000 / 0x1000: cutscene & dialogue/event lock
-            // - econ.mstep < 2 / ewflg != 0: map init or event wait
-            if (econ.mstep < 2 || econ.ewflg != 0)
+            // - econ.mstep < 2: map init
+            // Note: Do NOT gate on econ.ewflg; ambient/parallel etyp=128 animation events
+            // (e.g. Wakaba & L.C. Chan sparring in vk03_00) repeatedly toggle ewflg during free roam,
+            // causing the live minimap to fade in and out.
+            if (econ.mstep < 2)
                 return false;
             if ((machicon.machist & 2) != 0)
                 return false;

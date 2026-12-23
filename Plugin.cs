@@ -88,6 +88,7 @@ public class Plugin : BasePlugin
         Patches.LiveMiniMapPatch.Update();
         Patches.StatsMenuUnitePatch.Update();
         Patches.LanguageTextDumpPatch.Update();
+        Patches.WarDebugBootMenuPatch.Update();
         AssetLoader.Update();
     }
 
@@ -235,6 +236,7 @@ public class Plugin : BasePlugin
 
         // Community Custom Language Pack loader (PKCore/Languages/<pack>/)
         CustomLanguagePackPatch.Initialize(harmony);
+        harmony.PatchAll(typeof(LauncherVirtualLanguagePatch));
 
         // One-shot full language text dumper (Diagnostics)
         if (Config.DumpAllLanguageTexts.Value)
@@ -264,8 +266,8 @@ public class Plugin : BasePlugin
             AnimatedTexturePatch.Initialize();
         }
 
-        // Disable CustomPostEffect for colored intro/flashbacks (always patched so in-game Settings toggle takes effect live)
-        Log.LogInfo("Patching ColoredIntroAndFlashbacksPatch...");
+        // Native Colored Intro (event_flag[2] |= 0x80 on va04/va13) & Colored Flashbacks (CustomPostEffect bypass)
+        Log.LogInfo("Patching ColoredIntro & ColoredFlashbacks...");
         DisableCustomPostEffectPatch.Initialize(harmony);
 
         // Disable Color Grading / LUT patch (always patched so in-game Settings toggle takes effect live)
@@ -603,6 +605,8 @@ public class Plugin : BasePlugin
 
         Log.LogInfo($"Patching LiveMiniMapPatch (enabled: {Config.EnableLiveMiniMap.Value})...");
         Patches.LiveMiniMapPatch.Initialize(harmony);
+
+        harmony.PatchAll(typeof(Patches.WarDebugBootMenuPatch));
 
         Log.LogInfo("Patches applied!");
 

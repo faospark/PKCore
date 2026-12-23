@@ -30,7 +30,7 @@ In **Suikoden II**, every combat-capable character usable in regular 6-person pa
 
 ## 📋 Master Playable Combat Roster (70 Battle Characters Total)
 
-### 🔴 Short Range (S) — Front Row Only (34 Characters)
+### 🔴 Short Range (S) — Front Row Only (35 Characters)
 
 | # | Character | Weapon / Combat Style | Notes / Recruit Details |
 | :-: | :--- | :--- | :--- |
@@ -68,10 +68,11 @@ In **Suikoden II**, every combat-capable character usable in regular 6-person pa
 | 32 | **Vincent de Boule** | L'Epee (Rapier) | Flamboyant nobleman swordsman |
 | 33 | **Wakaba** | Martial Arts | Monk apprentice |
 | 34 | **Zamza** | Fire Knuckles | Fire magic brawler |
+| 35 | **Chuchara** | Kraken Tentacles | Small Kraken monster (Baby; overridden to `M` by PKCore default) |
 
 ---
 
-### 🟡 Medium Range (M) — Front or Back Row (16 Characters)
+### 🟡 Medium Range (M) — Front or Back Row (15 Characters)
 
 | # | Character | Weapon / Combat Style | Notes / Recruit Details |
 | :-: | :--- | :--- | :--- |
@@ -81,16 +82,15 @@ In **Suikoden II**, every combat-capable character usable in regular 6-person pa
 | 4 | **Abizboah** | Kraken Tentacles | Large monster (Consumes 2 party slots) |
 | 5 | **Amada** | Oar | Fisherman / Radat navigator |
 | 6 | **Chaco** | Dagger & Flying Kicks | Winghorde thief (Flies across rows) |
-| 7 | **Chuchura** | Kraken Tentacles | Small Kraken monster (Baby) |
-| 8 | **Futch** | Dragon Cavalry Spear | Former dragon knight |
-| 9 | **Hoi (Hwai-Po)** | Quarterstaff | Hero impersonator |
-| 10 | **Karen** | Dance & Castanets / Claws | Castle dancer |
-| 11 | **Nanami** | Flower Rod / Nunchaku | Hero's adoptive sister |
-| 12 | **Nina** | Acrobat Whip | Greenhill Academy student |
-| 13 | **Rulodia** | Kraken Tentacles | Kraken mother (Consumes 2 party slots) |
-| 14 | **Sid** | Wing Sickles | Winghorde rogue |
-| 15 | **Tai Ho** | Trident Spear | Fisherman & boatman |
-| 16 | **Yoshino Yamamoto** | Naginata (Polearm) | Freed's wife |
+| 7 | **Futch** | Dragon Cavalry Spear | Former dragon knight |
+| 8 | **Hoi (Hwai-Po)** | Quarterstaff | Hero impersonator |
+| 9 | **Karen** | Dance & Castanets / Claws | Castle dancer |
+| 10 | **Nanami** | Flower Rod / Nunchaku | Hero's adoptive sister |
+| 11 | **Nina** | Acrobat Whip | Greenhill Academy student |
+| 12 | **Rulodia** | Kraken Tentacles | Kraken mother (Consumes 2 party slots) |
+| 13 | **Sid** | Wing Sickles | Winghorde rogue |
+| 14 | **Tai Ho** | Trident Spear | Fisherman & boatman |
+| 15 | **Yoshino Yamamoto** | Naginata (Polearm) | Freed's wife |
 
 ---
 

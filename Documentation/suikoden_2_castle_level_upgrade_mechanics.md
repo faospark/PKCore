@@ -79,13 +79,12 @@ do {
 
 #### Census Logic Breakdown:
 1. **Recruitment Check**: Calls `G2_SYS.G2_cha_flag(2, chara_id)` to check if character ID `iVar7` has joined the army (`joined == 1`).
-2. **Monster Exemption**: Evaluates `10 < iVar7 - 0x4aU`.
-   - `0x4A` is character ID **74**; range `74..84` covers monster recruits:
-     - `74`: **Abizboah** (Giant Kraken)
-     - `75`: **Rulodia** (Female Kraken)
-     - `76`: **Chuchara** (Baby Kraken)
-     - `77..84`: Other monsters / Listening Crystal variants.
-   - Monster variants are explicitly excluded from the Star Census count.
+2. **Non-Star & Bonus Recruit Exemption**: Evaluates `10 < iVar7 - 0x4aU` (unsigned wraparound excluding IDs `74..84` / `0x4A..0x54`):
+   - `74`: **Rulodia** (Female Kraken)
+   - `75–78`: **Makumaku** (`75`), **Mikumiku** (`76`), **Mekumeku** (`77`), **Mokumoku** (`78`) (Extra Flying Squirrels)
+   - `79`: **Chuchara** (Baby Kraken)
+   - `80–84`: Story/guest/transfer/unused slots (e.g., **Jowy** `80`, **Tir McDohl** `82`, zeroed **Bonaparte** `84`).
+   - All of these non-108-Star recruits are explicitly excluded from the Star Census count.
 3. **Placeholder Exemption**: Evaluates `iVar7 != 0x7a` (`ID != 122`), skipping internal temporary character slot 122.
 4. **Result**: `bVar8` stores the exact count of canonical human Stars of Destiny recruited.
 

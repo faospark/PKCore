@@ -181,13 +181,15 @@ The **Symbol Indexer** and **REA** complement each other directly to form a unif
 
 ## Rebuilding the Index
 
-If decompiled source files or `symbols.txt` are updated, re-run `indexer.py`:
+If decompiled source files or `symbols.txt` are updated, rebuild `symbols.db` with the native Rust CLI (`suikotool.exe`):
 
 ```cmd
-python tools\symbol_indexer\indexer.py
+tools\index_symbols.bat
 ```
 
-Indexing takes ~11 seconds total to parse all 2,282 files, index 189k native symbols, build FTS5 tables, and commit SQLite indexes.
+*(or `tools\suikotool.exe index`)*
+
+Indexing takes ~12 seconds total to parse all decompiled C# files, index 189k+ native symbols, maps, entities, and IL2CPP metadata, and commit SQLite FTS5 indexes.
 
 ---
 
@@ -195,10 +197,12 @@ Indexing takes ~11 seconds total to parse all 2,282 files, index 189k native sym
 
 ```text
 tools/
-├── sym.bat                               # Windows CMD/PowerShell convenience wrapper
+├── sym.bat                               # Windows CMD/PowerShell wrapper (suikotool sym)
+├── index_symbols.bat                     # Index rebuilder wrapper (suikotool index)
+├── suikotool.exe                         # Unified native Rust CLI (sym/disasm/scan/mobo/meta/save/index)
 └── symbol_indexer/
-    ├── indexer.py                        # Stream parser, schema builder & index generator
-    ├── sym.py                            # Fast CLI query engine with FTS & SQLite MMAP
     └── symbols.db                        # SQLite database (indexed B-Trees + FTS5)
 ```
+
+> **Deep Binary Decompilation**: Pair `sym.bat` with **Zword** ([zword_reverse_engineering_guide.md](zword_reverse_engineering_guide.md)) or REA for native C pseudocode and caller analysis on `GameAssembly.dll`.
 

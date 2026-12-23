@@ -46,6 +46,7 @@ namespace PKCore.Patches
         /// </summary>
         public static void ResetCache()
         {
+            Cleanup();
             portraitCache.Clear();
             pendingLoadIds.Clear();
             pendingTargetImages.Clear();
@@ -53,7 +54,6 @@ namespace PKCore.Patches
             _asyncInFlight = false;
             _asyncInFlightTimer = 0f;
             missingPortraitCache.Clear();
-            slotPortraitContainers.Clear();
             gcRoots.Clear();
             _s1FaceLoader = null;
         }
@@ -84,7 +84,7 @@ namespace PKCore.Patches
             _asyncInFlight = false;
             _asyncInFlightTimer = 0f;
             missingPortraitCache.Clear();
-            slotPortraitContainers.Clear();
+            Cleanup();
             _s1FaceLoader = null;
         }
 
@@ -224,8 +224,10 @@ namespace PKCore.Patches
                     if (container.layer != slot.gameObject.layer)
                     {
                         container.layer = slot.gameObject.layer;
-                        foreach (Transform child in container.transform)
+                        int childCount = container.transform.childCount;
+                        for (int i = 0; i < childCount; i++)
                         {
+                            Transform child = container.transform.GetChild(i);
                             if (child != null) child.gameObject.layer = container.layer;
                         }
                     }
@@ -606,9 +608,11 @@ namespace PKCore.Patches
                 {
                     if (slotPortraitContainers.TryGetValue(slotInstance, out GameObject oldContainer) && oldContainer != null)
                     {
+                        oldContainer.SetActive(false);
                         UnityEngine.Object.Destroy(oldContainer);
                         slotPortraitContainers.Remove(slotInstance);
                     }
+                    DestroyDuplicateContainers(slotUI, null);
                     return;
                 }
 
@@ -941,15 +945,32 @@ namespace PKCore.Patches
                 // Update Stars of Destiny, Castle Level, and Potch vertically stacked beside the area thumbnail
                 UpdateSlotStatsText(slotInstance, slotUI, txtLvRect, txtNameRect, diffRect, slotNo, useGsd1);
 
-                GameObject container;
-                RectTransform containerRect;
+                GameObject container = null;
+                RectTransform containerRect = null;
                 if (slotPortraitContainers.TryGetValue(slotInstance, out GameObject existingContainer) && existingContainer != null)
                 {
                     container = existingContainer;
                     containerRect = container.GetComponent<RectTransform>();
+                }
+                else if (slotUI != null)
+                {
+                    Transform orphaned = slotUI.transform.Find("PartyPortraits");
+                    if (orphaned != null)
+                    {
+                        container = orphaned.gameObject;
+                        containerRect = container.GetComponent<RectTransform>();
+                        slotPortraitContainers[slotInstance] = container;
+                    }
+                }
+
+                if (container != null)
+                {
+                    DestroyDuplicateContainers(slotUI, container);
                     for (int i = container.transform.childCount - 1; i >= 0; i--)
                     {
-                        UnityEngine.Object.Destroy(container.transform.GetChild(i).gameObject);
+                        var child = container.transform.GetChild(i).gameObject;
+                        child.SetActive(false);
+                        UnityEngine.Object.Destroy(child);
                     }
                 }
                 else
@@ -1695,6 +1716,21 @@ namespace PKCore.Patches
             return sprite;
         }
 
+        private static void DestroyDuplicateContainers(GameObject slotUI, GameObject keepContainer)
+        {
+            if (slotUI == null || slotUI.transform == null) return;
+            for (int i = slotUI.transform.childCount - 1; i >= 0; i--)
+            {
+                Transform child = slotUI.transform.GetChild(i);
+                if (child == null) continue;
+                if (child.gameObject.name == "PartyPortraits" && child.gameObject != keepContainer)
+                {
+                    child.gameObject.SetActive(false);
+                    UnityEngine.Object.Destroy(child.gameObject);
+                }
+            }
+        }
+
         /// <summary>
         /// Cleanup containers on menu close
         /// </summary>
@@ -1703,7 +1739,10 @@ namespace PKCore.Patches
             foreach (var container in slotPortraitContainers.Values)
             {
                 if (container != null)
+                {
+                    container.SetActive(false);
                     UnityEngine.Object.Destroy(container);
+                }
             }
             slotPortraitContainers.Clear();
         }

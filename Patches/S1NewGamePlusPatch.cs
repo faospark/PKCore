@@ -39,6 +39,7 @@ public static class S1NewGamePlusPatch
     private static string _savedYesButtonText;
     private static string _savedNoButtonText;
     private static bool _isPickingNgPlusSlot;
+    private static bool _ngPlusPickerOpened;
     private static bool _inConfirmDecide;
     private static bool _pendingNewGamePlus;
     private static bool _suppressDlcForNgPlus;
@@ -216,6 +217,7 @@ public static class S1NewGamePlusPatch
                 _savedYesButtonText = null;
                 _savedNoButtonText = null;
                 _isPickingNgPlusSlot = false;
+                _ngPlusPickerOpened = false;
                 _inConfirmDecide = false;
                 _pendingNewGamePlus = false;
                 _suppressDlcForNgPlus = false;
@@ -403,26 +405,54 @@ public static class S1NewGamePlusPatch
 
             if (currentState == (int)GSD1::TitleChapter.State.MenuInit)
             {
+                bool restoreMenu = _isPickingNgPlusSlot || _showingNgPlusIntroModal;
                 _ngPlusFocused = false;
                 _showingNgPlusIntroModal = false;
                 _ngPlusIntroChoice = 0;
                 _ngPlusIntroOpenFrame = -1;
                 _isPickingNgPlusSlot = false;
+                _ngPlusPickerOpened = false;
                 _inConfirmDecide = false;
                 _pendingNewGamePlus = false;
                 _suppressDlcForNgPlus = false;
                 _selectedSlot = -1;
                 _ngPlusMenuItem.InactiveLoop();
+                if (restoreMenu)
+                {
+                    __instance.titlePanel?.ChangeMenuFadeActive(true);
+                    Plugin.Log.LogInfo("[S1NewGamePlus] Returned to MenuInit after NG+ save selection; restored Title Screen menu.");
+                }
+                return true;
+            }
+
+            if (currentState == (int)GSD1::TitleChapter.State.Continue)
+            {
+                if (_isPickingNgPlusSlot)
+                    _ngPlusPickerOpened = true;
                 return true;
             }
 
             if (currentState != (int)GSD1::TitleChapter.State.MenuSelect)
                 return true;
 
+            var panel = __instance.titlePanel;
+
+            if (_isPickingNgPlusSlot && _ngPlusPickerOpened)
+            {
+                _isPickingNgPlusSlot = false;
+                _ngPlusPickerOpened = false;
+                _inConfirmDecide = false;
+                _pendingNewGamePlus = false;
+                _suppressDlcForNgPlus = false;
+                _selectedSlot = -1;
+                RestoreTitleMenuAfterNgPlus(panel);
+                Plugin.Log.LogInfo("[S1NewGamePlus] Cancelled NG+ save selection; restored Title Screen menu.");
+                __result = -1;
+                return false;
+            }
+
             if (__instance.isSelect)
                 return true;
-
-            var panel = __instance.titlePanel;
 
             if (_showingNgPlusIntroModal)
             {
@@ -466,6 +496,7 @@ public static class S1NewGamePlusPatch
                     _pendingNewGamePlus = true;
                     _suppressDlcForNgPlus = true;
                     _isPickingNgPlusSlot = true;
+                    _ngPlusPickerOpened = false;
                     _selectedSlot = -1;
                     __instance.currentMenu = (int)TitlePanel.MenuType.Continue;
                     Plugin.Log.LogInfo("[S1NewGamePlus] Handing off Decide from NG+ intro modal to TitleMain as Continue for slot picker.");
@@ -597,17 +628,23 @@ public static class S1NewGamePlusPatch
             }
 
             if (restoreTitleMenu)
-            {
-                panel.ChangeMenuFadeActive(true);
-                panel.MenuNewgameItem?.InactiveLoop();
-                panel.MenuContinueItem?.InactiveLoop();
-                panel.MenuInstItem?.InactiveLoop();
-                panel.MenuQuitItem?.InactiveLoop();
-                panel.MenuExitItem?.InactiveLoop();
-                _ngPlusFocused = true;
-                _ngPlusMenuItem?.ActiveAnimation();
-            }
+                RestoreTitleMenuAfterNgPlus(panel);
         }
+    }
+
+    private static void RestoreTitleMenuAfterNgPlus(TitlePanel panel)
+    {
+        if (panel == null)
+            return;
+
+        panel.ChangeMenuFadeActive(true);
+        panel.MenuNewgameItem?.InactiveLoop();
+        panel.MenuContinueItem?.InactiveLoop();
+        panel.MenuInstItem?.InactiveLoop();
+        panel.MenuQuitItem?.InactiveLoop();
+        panel.MenuExitItem?.InactiveLoop();
+        _ngPlusFocused = true;
+        _ngPlusMenuItem?.ActiveAnimation();
     }
 
     private static void TriggerNewGamePlusSlotPicker(GSD1::TitleChapter chapter)
@@ -619,6 +656,7 @@ public static class S1NewGamePlusPatch
         _pendingNewGamePlus = true;
         _suppressDlcForNgPlus = true;
         _isPickingNgPlusSlot = true;
+        _ngPlusPickerOpened = true;
         _selectedSlot = -1;
 
         chapter?.titlePanel?.ChangeMenuFadeActive(false);
@@ -751,6 +789,7 @@ public static class S1NewGamePlusPatch
     {
         _selectedSlot = slot;
         _isPickingNgPlusSlot = false;
+        _ngPlusPickerOpened = false;
 
         Plugin.Log.LogInfo($"[S1NewGamePlus] Selected save slot {slot} for New Game+.");
 

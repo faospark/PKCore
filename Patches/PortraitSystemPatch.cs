@@ -317,7 +317,8 @@ public class PortraitSystemPatch
         PreloadPortraits();
 
         // Load dialog overrides
-        LoadDialogOverrides();
+        if (Plugin.Config.EnableDialogOverrides.Value)
+            LoadDialogOverrides();
 
         // if (Plugin.Config.DetailedLogs.Value)
         //     Plugin.Log.LogInfo("NPC Portrait System Ready!");

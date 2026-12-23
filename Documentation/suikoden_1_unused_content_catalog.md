@@ -127,13 +127,35 @@ The HD Remaster ships with several inactive debug classes and stripped debug stu
 | **`DebugWindow`** & **`DebugWindowCallback`** | `Suisource/GSD1/GSD1/DebugWindow.cs`<br>`Suisource/GSD1/GSD1/DebugWindowCallback.cs` | Full in-game debug dialog & menu window (`CreateDebugWindow`, `GetDebugWindow`, `SetCallback`, `SetSelectMode`, `DevideText`, `SetText`, `UpdateSelectText`). |
 | **`DebugBadStatusSetting`** | `Suisource/GSD1/GSD1/DebugBadStatusSetting.cs` | Battle status-ailment test injector supporting `BadStatusKind`: `Dead`, `Baikin`, `Piyo`, `Silence`, `Baketsu`, `Unbalance`, and `Baloon`. |
 | **`PostProcessEffectManager.DebugDisplayCurveData`** | `Suisource/GSD1/GSD1/PostProcessEffectManager.cs` | Debug curve visualization helper (`VA 0x1810F35E0`). |
+| **`WarDebugBootMenu`** | `GameAssembly.dll` (`Start` `VA 0x1813760A0`, `Update` `VA 0x1813760F0`, `OnGUI` `VA 0x181375DB0`, `.ctor` `VA 0x181376270`) | Complete Unity `OnGUI` developer War Battle launcher (0 direct callers). Renders a 9-battle menu with HD/Classic live toggling (`"上下キーで項目を選び、左右キーでHD,Classic切り替え"`, `"【HD】"`, `"【Classic】"`). Writes the selected war battle ID to `GlobalWork.Instance + 0x18 + 0x88` and calls `GlobalWork.ChangeHDMode`. |
+| **`BattleChapter.BattleDirectDebug`** & **`BattleDirect.SetMember`** | `GameAssembly.dll` (`VA 0x1811CA0D0`, `VA 0x1811CB910`) | Direct-boot battle test helpers (0 direct callers). Sets up a `PLAYER_DATA` for direct battle entry (`999`/`0x3E7` stats, test `PLAYER_ITEM` ID `8` / `0x1A`, rune/spell bytes set to `1`). |
+| **`SaveDataManager.LoadGameWorkDebug`** | `GameAssembly.dll` (`VA 0x181325CE0`) | Debug UTF-8 JSON save loader (0 direct callers) that calls `SystemSave.Decode`, deserializes `GAME_WORK_1`, and runs legacy save migrations (`UpdateSaveData4To5`, plus inline v5→v6, v6→v7, and v7→v8 upgrade loops). |
+| **`HDMapEditorWork`**, **`HDMapEditorDebugMenu`** & **`ChapterManager.IsHDMapEditor`** | `GameAssembly.dll` (`SetParam` `VA 0x1811D2DA0`, `get_IsHDMapEditor` `VA 0x18055EFF0`, `.ctor` `VA 0x1803BE830`) | Unreferenced HD Remaster map-editor parameter container (`_is_auto`, `_is_field`, `_area_no`, `_vil_no`, `_map_no`, `_is_collision_off`, `_is_event_off`, `_posx`, `_posy`, `_is_disp_collision`). |
+| **`DebugMenuEventHistoryPanel`** | `GameAssembly.dll` (`VA 0x182245970`–`0x182249D40`, 31 methods) | Full Remaster debug event-history tracker UI supporting both S1 and S2 (`UpdateGS1`, `UpdateGS2`, `EventLog_Insert`, `CreateEventPoint`, `ReleaseEventPoint`, etc.; 0 direct callers to `EventLog_Insert`). |
+
+#### `WarDebugBootMenu` Hardcoded 9-Battle List (`WarDebugBootMenu$$.ctor`, `VA 0x181376270`)
+
+| Index | StringLiteral | Address | Japanese Label | English Translation |
+| :--- | :--- | :--- | :--- | :--- |
+| `0` | `StringLiteral_6491` | `0x183821838` | `パンヌ・ヤクタ城 攻防戦` | Battle of Pannu Yakuta Castle |
+| `1` | `StringLiteral_6195` | `0x18381FAB0` | `ガランの城塞 攻略` | Capture of Garan's Fortress |
+| `2` | `StringLiteral_6315` | `0x1838206B0` | `スカーレティシア城 攻防戦１` | Battle of Scarleticia Castle 1 |
+| `3` | `StringLiteral_6323` | `0x183820770` | `スカーレティシア城 攻防戦２` | Battle of Scarleticia Castle 2 |
+| `4` | `StringLiteral_6387` | `0x183820DD0` | `テオとの戦い１` | Battle Against Teo 1 |
+| `5` | `StringLiteral_6395` | `0x183820EA8` | `テオとの戦い２` | Battle Against Teo 2 |
+| `6` | `StringLiteral_6787` | `0x1838235A8` | `北の関所 攻略` | Capture of the Northern Checkpoint |
+| `7` | `StringLiteral_7331` | `0x183826BD0` | `水上砦シャサラザード攻防戦` | Battle of Floating Fortress Shasarazade |
+| `8` | `StringLiteral_7035` | `0x183824E68` | `最後の戦い` | The Final Battle |
 
 ### Stripped Release Debug Stubs
 
-The following debug methods remain in `GSD1` metadata but were compiled out in the retail IL2CPP build — both point to the same shared empty `ret 0` stub at **`VA 0x1803B2D60`**:
+The following debug methods remain in `GSD1` metadata but were compiled out in the retail IL2CPP build:
 
-* `W_cexist_c.DebugCharacterExist()` (`Suisource/GSD1/GSD1/W_cexist_c.cs`)
-* `BattleBase.Debug_b_action(int action_no, int bc, int step)` (`Suisource/GSD1/GSD1/BattleBase.cs`)
+* `W_cexist_c.DebugCharacterExist()` (`Suisource/GSD1/GSD1/W_cexist_c.cs`) — shared empty `ret 0` stub at **`VA 0x1803B2D60`**.
+* `BattleBase.Debug_b_action(int action_no, int bc, int step)` (`Suisource/GSD1/GSD1/BattleBase.cs`) — shared empty `ret 0` stub at **`VA 0x1803B2D60`**.
+* `D_stone_c.demo_debug_disp()` (`VA 0x1812BB120`) — only calls `il2cpp_runtime_class_init`.
+* `D_wall_c.demo_debug_disp()` (`VA 0x1812BEB30`) — only calls `il2cpp_runtime_class_init` and returns a static pointer.
+* `TurugaiFunc_c.PrintEffectDebug()` (`VA 0x1812EB9F0`) — empty 4-iteration loop (logging body compiled out).
 
 ---
 
