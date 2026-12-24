@@ -92,20 +92,13 @@ public static class S2RuneAffinityPanelPatch
             _activeMenu = __instance;
             StatsMenuUnitePatch.HideWindow();
 
-            if (windowType == UIMainEmblemMenu.WindowType.NONE)
-            {
-                HidePanel();
-            }
-            else
-            {
-                bool isNew = _panelObj == null;
-                EnsurePanel(__instance);
-                PositionPanel(__instance);
-                TryResolveSprites();
-                RefreshPanel(_lastPartyIndex);
-                if (isNew || (_panelObj != null && !_panelObj.activeSelf))
-                    ShowPanel();
-            }
+            bool isNew = _panelObj == null;
+            EnsurePanel(__instance);
+            PositionPanel(__instance);
+            TryResolveSprites();
+            RefreshPanel(_lastPartyIndex);
+            if (isNew || (_panelObj != null && (!_panelObj.activeSelf || (_animRunning && !_animOpening))))
+                ShowPanel();
         }
         catch (Exception ex)
         {
@@ -125,24 +118,16 @@ public static class S2RuneAffinityPanelPatch
     [HarmonyPostfix]
     public static void Closed_Postfix(UIMainEmblemMenu __instance)
     {
-        if (!GameDetection.IsGSD2())
-            return;
-
-        HidePanel();
-        if (_activeMenu == __instance)
-            _activeMenu = null;
+        // Visibility is driven strictly by m_partyList active state in Update()
+        // so switching rune/command views never closes the panel.
     }
 
     [HarmonyPatch(typeof(UIMainEmblemMenu), nameof(UIMainEmblemMenu.CloseAll))]
     [HarmonyPostfix]
     public static void CloseAll_Postfix(UIMainEmblemMenu __instance)
     {
-        if (!GameDetection.IsGSD2())
-            return;
-
-        HidePanel();
-        if (_activeMenu == __instance)
-            _activeMenu = null;
+        // Visibility is driven strictly by m_partyList active state in Update()
+        // so switching rune/command views never closes the panel.
     }
 
     [HarmonyPatch(typeof(UIMainEmblemMenu), nameof(UIMainEmblemMenu.SetPartyListSelectCursor))]
@@ -181,26 +166,56 @@ public static class S2RuneAffinityPanelPatch
 
     public static void Update()
     {
-        if (!_animRunning || _panelObj == null)
-            return;
+        try
+        {
+            // Tie visibility strictly to whether the Runes party list window is active on screen.
+            // This keeps Rune Affinities visible through every rune/spell/command sub-view and
+            // closes it only when actually leaving the Runes tab.
+            if (_panelObj != null && _activeMenu != null)
+            {
+                bool runesTabActive = _activeMenu.m_partyList != null && _activeMenu.m_partyList.gameObject.activeInHierarchy;
+                if (!runesTabActive && _panelObj.activeSelf && (!_animRunning || _animOpening))
+                {
+                    HidePanel();
+                }
+                else if (runesTabActive && (!_panelObj.activeSelf || (_animRunning && !_animOpening)))
+                {
+                    ShowPanel();
+                }
+            }
 
-        _animElapsed += Time.unscaledDeltaTime;
-        float t = Mathf.Clamp01(_animElapsed / AnimDuration);
-        // OutQuad easing: 1 - (1 - t)^2
-        float eased = 1f - (1f - t) * (1f - t);
+            if (!_animRunning)
+                return;
 
-        float alpha = _animOpening ? eased : (1f - eased);
-        float scale = Mathf.Lerp(AnimMinScale, 1f, alpha);
+            if (_panelObj == null)
+            {
+                _animRunning = false;
+                return;
+            }
 
-        _panelObj.transform.localScale = new Vector3(scale, scale, 1f);
-        if (_panelCanvasGroup != null)
-            _panelCanvasGroup.alpha = alpha;
+            _animElapsed += Time.unscaledDeltaTime;
+            float t = Mathf.Clamp01(_animElapsed / AnimDuration);
+            // OutQuad easing: 1 - (1 - t)^2
+            float eased = 1f - (1f - t) * (1f - t);
 
-        if (t >= 1f)
+            float alpha = _animOpening ? eased : (1f - eased);
+            float scale = Mathf.Lerp(AnimMinScale, 1f, alpha);
+
+            _panelObj.transform.localScale = new Vector3(scale, scale, 1f);
+            if (_panelCanvasGroup != null)
+                _panelCanvasGroup.alpha = alpha;
+
+            if (t >= 1f)
+            {
+                _animRunning = false;
+                if (!_animOpening)
+                    _panelObj.SetActive(false);
+            }
+        }
+        catch (Exception ex)
         {
             _animRunning = false;
-            if (!_animOpening)
-                _panelObj.SetActive(false);
+            Plugin.Log.LogWarning($"[S2RuneAffinityPanel] Update error: {ex.Message}");
         }
     }
 
@@ -297,15 +312,32 @@ public static class S2RuneAffinityPanelPatch
         clone.SetActive(false);
         clone.name = PanelObjectName;
 
-        // Sample native font & size BEFORE stripping children
+        // Sample native font & size from an active TMP child (preferring m_emblemList, falling back to m_partyList)
+        // so we never accidentally grab an inactive placeholder using a default font.
         TMP_FontAsset sharedFont = null;
         Material sharedMat = null;
+        Color nativeColor = new Color(0.90f, 0.83f, 0.53f, 1f);
         float nativeFontSize = 36f;
-        var sourceTmp = emblemList.GetComponentInChildren<TextMeshProUGUI>(true);
+        TextMeshProUGUI sourceTmp = null;
+
+        var emblemTmps = emblemList.GetComponentsInChildren<TextMeshProUGUI>(false);
+        if (emblemTmps != null && emblemTmps.Length > 0)
+            sourceTmp = emblemTmps[0];
+        else if (menu.m_partyList != null)
+        {
+            var partyTmps = menu.m_partyList.GetComponentsInChildren<TextMeshProUGUI>(false);
+            if (partyTmps != null && partyTmps.Length > 0)
+                sourceTmp = partyTmps[0];
+        }
+
+        if (sourceTmp == null)
+            sourceTmp = emblemList.GetComponentInChildren<TextMeshProUGUI>(true);
+
         if (sourceTmp != null)
         {
             sharedFont = sourceTmp.font;
             sharedMat = sourceTmp.fontSharedMaterial;
+            nativeColor = sourceTmp.color;
             if (sourceTmp.fontSize >= 24f)
                 nativeFontSize = sourceTmp.fontSize;
         }
@@ -409,9 +441,9 @@ public static class S2RuneAffinityPanelPatch
         titleRect.offsetMax = new Vector2(-36f, -14f);
 
         _titleText = titleGo.AddComponent<TextMeshProUGUI>();
-        ApplyFont(_titleText, sharedFont, sharedMat, nativeFontSize * 0.9f);
+        ApplyFont(_titleText, sharedFont, sharedMat, nativeFontSize);
         _titleText.text = "Rune Affinities";
-        _titleText.color = new Color(0.90f, 0.83f, 0.53f, 1f);
+        _titleText.color = nativeColor;
         _titleText.alignment = TextAlignmentOptions.MidlineLeft;
         _titleText.raycastTarget = false;
 
@@ -507,6 +539,7 @@ public static class S2RuneAffinityPanelPatch
         if (emblemRect == null || panelRect == null)
             return;
 
+        // Always keep Rune Affinities stationary directly below m_emblemList.
         panelRect.localScale = Vector3.one;
         panelRect.anchorMin = emblemRect.anchorMin;
         panelRect.anchorMax = emblemRect.anchorMax;
@@ -520,6 +553,41 @@ public static class S2RuneAffinityPanelPatch
         panelRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, panelWidth);
         panelRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, panelHeight);
         panelRect.anchoredPosition = new Vector2(emblemRect.anchoredPosition.x, bottomY - gap);
+
+        // Move the spell list (m_magicList) to the right directly below m_emblemSummary
+        // so it sits underneath the rune description and never overlaps Rune Affinities.
+        if (menu.m_magicList != null && menu.m_emblemSummary != null)
+        {
+            var magicRect = menu.m_magicList.GetComponent<RectTransform>();
+            var summaryRect = menu.m_emblemSummary.GetComponent<RectTransform>();
+            if (magicRect != null && summaryRect != null)
+            {
+                magicRect.anchorMin = summaryRect.anchorMin;
+                magicRect.anchorMax = summaryRect.anchorMax;
+                magicRect.pivot = new Vector2(summaryRect.pivot.x, 1f);
+
+                float summaryBottomY = summaryRect.anchoredPosition.y - (summaryRect.rect.height * summaryRect.pivot.y);
+                magicRect.anchoredPosition = new Vector2(summaryRect.anchoredPosition.x, summaryBottomY - gap);
+
+                // Also keep m_magicSummary (spell description) stacked cleanly below m_magicList
+                if (menu.m_magicSummary != null)
+                {
+                    var magicSummaryRect = menu.m_magicSummary.GetComponent<RectTransform>();
+                    if (magicSummaryRect != null)
+                    {
+                        magicSummaryRect.anchorMin = summaryRect.anchorMin;
+                        magicSummaryRect.anchorMax = summaryRect.anchorMax;
+                        magicSummaryRect.pivot = new Vector2(summaryRect.pivot.x, 1f);
+
+                        float magicListHeight = magicRect.rect.height > 10f ? magicRect.rect.height : magicRect.sizeDelta.y;
+                        magicSummaryRect.anchoredPosition = new Vector2(
+                            summaryRect.anchoredPosition.x,
+                            summaryBottomY - gap - magicListHeight - gap
+                        );
+                    }
+                }
+            }
+        }
     }
 
     private static void RefreshPanel(int partyIndex)
@@ -618,10 +686,8 @@ public static class S2RuneAffinityPanelPatch
 
     private static GSD2::C_KOTEI_DAT GetCharacterKoteiData(byte charaId)
     {
-        var koteiArr = GSD2::OldSrcBase.game_work?.chara_data?.c_kotei_dat;
-        if (koteiArr == null || charaId >= koteiArr.Length)
-            return null;
-
-        return koteiArr[charaId];
+        // Route through G2_SYS.G2_kotei_dat so Harmony patches (e.g. S2BrightShieldEnhancementPatch)
+        // are reflected identically to battle calculations.
+        return GSD2::G2_SYS.G2_kotei_dat(charaId);
     }
 }
