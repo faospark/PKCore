@@ -69,14 +69,16 @@ Create a new folder under `<GameRoot>\PKCore\Languages\` named with a standard B
 {
   "displayName": "Português (Brasil)",
   "code": "pt-BR",
+  "baseLanguage": "en",
   "author": "YourName",
   "version": "1.0",
   "fontFile": "font.ttf",
   "fontMode": "fallback"
 }
 ```
-- `displayName`: Friendly name shown in logs.
-- `code`: Language code (e.g. `pt-BR`, `id`, `th`).
+- `displayName`: Friendly name shown in the in-game Settings menu and logs.
+- `code`: Language code (e.g. `pt-BR`, `id`, `th`, or a prefixed retranslation tag like `en-reworded` / `zh-TW-custom` for automatic matching).
+- `baseLanguage`: Optional built-in fallback language code (default `"en"`). Documents the base language your pack is built on so untranslated strings fall back cleanly without modifying your save-file language byte.
 - `fontFile`: Optional filename of a `.ttf` or `.otf` inside your pack folder. (If omitted, PKCore will still auto-detect `font.ttf` or `font.otf` if present.)
 - `fontMode`:
   - `"fallback"` *(default, recommended)*: Keeps the game's original font styling and pulls only missing glyphs from your `.ttf`/`.otf`.
@@ -116,6 +118,7 @@ If you also want PKCore's injected Settings rows translated, add a flat `setting
 {
   "Launcher": "Inicializador",
   "Launcher.Default": "Padrão",
+  "Launcher.Beta": "Beta",
   "Launcher.PSP": "PSP",
   "SpriteMode": "Modo de Sprites",
   "SpriteMode.Smooth": "Suave",
@@ -134,16 +137,24 @@ If you also want PKCore's injected Settings rows translated, add a flat `setting
 
 ## Step 5: Activate & Test Your Pack
 
+Players have **two** easy ways to activate an installed pack inside `PKCore\Languages\` (while keeping the game's vanilla launcher Language Select screen 100% untouched):
+
+### Option A: In-Game Settings Menu (Recommended)
+1. Whenever at least one valid pack exists in `PKCore\Languages\`, a **Language Pack** row automatically appears in the in-game **Settings** menu.
+2. Select your pack (or **Off**) and save — changes take effect when switching languages or restarting.
+
+### Option B: Config File (`faospark.pkcore.cfg`)
 1. Open `<GameRoot>\BepInEx\config\faospark.pkcore.cfg`.
-2. Under `[02 User Interface]`, set `CustomLanguagePack` to your folder name:
+2. Under `[02 User Interface]`, set `CustomLanguagePack`:
    ```ini
    CustomLanguagePack = pt-BR
    ```
-   *(Leave blank `""` to disable custom language packs and use the built-in launcher language.)*
-3. Launch the game (with the built-in launcher language set to your chosen base language, typically **English**).
-4. Check `<GameRoot>\BepInEx\LogOutput.log` for confirmation:
+   - Set to **`auto`** (or leave blank `""`) to automatically match a pack whose folder name or `manifest.json` `code` matches the active built-in language (including prefixed tags like `en-custom`, `zh-TW-reworded`, or `zh-Hant-*`).
+   - Set to **`off`** (or **`none`**) to disable custom language packs completely.
+   - Set to an exact folder name (e.g. `pt-BR`) to force-load that pack.
+3. Launch the game and check `<GameRoot>\BepInEx\LogOutput.log` for confirmation:
    ```text
-   [LanguagePack] Active: 'Português (Brasil)' (pt-BR) | S1=..., S2=..., Shared=...
+   [LanguagePack] Active: 'Português (Brasil)' (pt-BR, base=en) | S1=..., S2=..., Shared=..., SettingsUI=...
    [LanguagePack] Applied ... overrides to TextSet 'add_message'
    ```
 
@@ -162,7 +173,7 @@ To share your translation with players on Nexus Mods or Discord:
      settings_ui.json   (optional)
      font.ttf           (optional — check font license!)
    ```
-2. Tell players to extract it into their `Suikoden I and II HD Remaster` game folder (where `PKCore` is installed) and set `CustomLanguagePack = <your-code>` in `BepInEx\config\faospark.pkcore.cfg`.
+2. Tell players to extract it into their `Suikoden I and II HD Remaster` game folder (where `PKCore` is installed), then pick the pack from the in-game **Settings → Language Pack** row, or by setting `CustomLanguagePack = <your-code>` in `BepInEx\config\faospark.pkcore.cfg`.
 
 ---
 

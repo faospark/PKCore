@@ -18,10 +18,11 @@ Reference inventory of all [ModConfiguration.cs](../ModConfiguration.cs) options
 | **Controls** | **Button Prompts** | `ControllerPromptType` | S1 & S2 (hidden if external `PKButtonPrompts` is installed) |
 | **Visuals** | **Color Grading (LUT)** | `DisableLUT` | S1 & S2 |
 | **Visuals** | **Save Point Color** | `SavePointColor` | S1 & S2 |
+| **Visuals** | **Save Point Glow** | `SavePointGlow` | S1 & S2 (`Off` / `Vanilla` / `Enhanced`) |
 | **World Map** | **World Map Clouds** | `DisableWorldMapClouds` | S1 & S2 |
 | **World Map** | **World Map Sunrays** | `DisableWorldMapSunrays` | S1 & S2 |
 | **World Map** | **Live Minimap** | `EnableLiveMiniMap` | S1 & S2 |
-| **UI & Menus** | **Launcher** | `PSPLauncher` / `LoadLauncherUITextures` | `Default` / `Beta` / `PSP` |
+| **UI & Menus** | **Launcher** | `PSPLauncher` / `BetaLauncher` | `Default` / `Beta` / `PSP` |
 | **UI & Menus** | **Classic Window Set** | `ClassicDefaultWindow` | S1 & S2 |
 | **UI & Menus** | **Enhanced Save Window** | `EnhancedSaveWindow` | S1 & S2 |
 | **UI & Menus** | **Minimal UI** | `MinimalUI` | S1 & S2 |
@@ -39,7 +40,9 @@ Reference inventory of all [ModConfiguration.cs](../ModConfiguration.cs) options
 | **Suikoden I** | **Apple Party Switch** | `EnableS1ApplePartySwitch` | S1 only |
 | **Suikoden I** | **Extra Event Viewer** | `EnableS1ExtraEventViewer` | S1 only |
 | **Suikoden I** | **Additional Event Effects** | `EnableS1AdditionalEventEffects` | S1 only (`S1VaadBanishEffectPatch` + `S1NightMontageBgmPatch`) |
-| **Suikoden II** | **Colored Intro & Flashbacks** | `ColoredIntroAndFlashbacks` | S2 only |
+| **Suikoden II** | **Colored Intro** | `ColoredIntro` | S2 only |
+| **Suikoden II** | **Colored Flashbacks** | `ColoredFlashbacks` | S2 only |
+| **Suikoden II** | **Large Encounters** | `S2LargeEncounterMode` | S2 only (`Normal` / `Increased` / `Highest`) |
 | **Suikoden II** | **Cooking Helper** | `ShowCookOffScoreHelper` | S2 only |
 | **Suikoden II** | **Loop Cook-Off Matches** | `LoopCookOffMatches` | S2 only |
 | **Suikoden II** | **Cook-Off Cooldown** | `ReduceCookOffCooldown` | S2 only (`Off` / `Instant` / `Menu Board`) |
@@ -66,8 +69,7 @@ Reference inventory of all [ModConfiguration.cs](../ModConfiguration.cs) options
 ### A. UI, Visuals & Audio
 | Config Key | Default | Scope | Reassessment Notes |
 | :--- | :--- | :--- | :--- |
-| `DisablePortraitDialogMask` | `true` | S1 & S2 | Good UI toggle candidate; currently filters `Face_Mask_01` at startup in `Plugin.cs`. |
-| `DisableSavePointGlow` | `false` | S1 & S2 | Easy visual toggle candidate under Visuals. |
+| `DisablePortraitDialogMask` | `false` | S1 & S2 | Good UI toggle candidate; currently filters `Face_Mask_01` at startup in `Plugin.cs`. |
 | `EnablePortraitSystem` | `true` | S1 & S2 | Custom NPC portraits (`NPCPortraits/`); easy toggle candidate if players want vanilla NPC portraits. |
 | `EnhancedGallery` | `true` | Launcher | Launcher gallery visuals; best kept in config or Settings 2. |
 | `BetterLauncherBGM` | `true` | Launcher | Launcher audio; best kept in config or Settings 2. |

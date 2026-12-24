@@ -52,6 +52,7 @@ public static class S2BrightShieldEnhancementPatch
         harmony.PatchAll(typeof(NormalMagicDamageFuncPatch));
         harmony.PatchAll(typeof(PlayerCalcMagicDamagePatch));
         harmony.PatchAll(typeof(ReactionDataSetCharaPatch));
+        harmony.PatchAll(typeof(BrightShieldDescriptionPatch));
     }
 
     private static void ShowClayGuardianPopup(GSD2::BATTLE_WORK bw, int charaNo)
@@ -351,6 +352,129 @@ public static class S2BrightShieldEnhancementPatch
             catch (Exception ex)
             {
                 Plugin.Log.LogError($"[S2BrightShield] Error in ReactionDataSetChara Postfix: {ex.Message}");
+            }
+        }
+    }
+
+    private static string GetLocalizedBrightShieldDescription(int textId, TextMasterData.Lang lang)
+    {
+        return textId switch
+        {
+            // Lv1 Great Blessing — Rune/Status menu (multi-line)
+            1372 => lang switch
+            {
+                TextMasterData.Lang.Japanese => "味方全体 ＨＰ７０回復・防御力上昇∠マイナス状態変化も回復",
+                TextMasterData.Lang.French => "Soigne 70 PV et DÉF+ sur tous alliés∠Retire tous les statuts -",
+                TextMasterData.Lang.German => "Heilt 70 LP & ABW+ bei Verbündeten∠Entfernt jeden negativen Status",
+                TextMasterData.Lang.Spanish => "Cura 70 PV y DEF+ (todos ALI)∠Y quita estados negativos",
+                TextMasterData.Lang.Italian => "Ripristina 70 PV e DIF+ agli alleati∠Cura tutte le alterazioni di stato",
+                TextMasterData.Lang.ChineseZhHant => "為全盟友恢復70 HP並提升防禦∠移除所有狀態減值",
+                TextMasterData.Lang.ChineseZhHans => "为全体盟友恢复70 HP并提升防御∠解除所有减益状态",
+                _ => "Heals 70 HP for all allies∠+DEF Up & Cures All - Status",
+            },
+            // Lv2 Shining Light — Rune/Status menu (multi-line)
+            1373 => lang switch
+            {
+                TextMasterData.Lang.Japanese => "敵全体 ２６０＋宿星数×２ダメージ",
+                TextMasterData.Lang.French => "260 DÉG (+2/Étoile) sur tous ennemis",
+                TextMasterData.Lang.German => "260 Schaden (+2/Stern) gg. Feinde",
+                TextMasterData.Lang.Spanish => "260 daño (+2/Estrella) (todos ENE)",
+                TextMasterData.Lang.Italian => "260 danni (+2/Stella) a tutti i nemici",
+                TextMasterData.Lang.ChineseZhHant => "對全敵人造成260+宿星×2傷害",
+                TextMasterData.Lang.ChineseZhHans => "对全体敌人造成260+宿星×2伤害",
+                _ => "260 DMG (+2/Star) to all Es",
+            },
+            // Lv3 Battle Oath — Rune/Status menu (multi-line)
+            1374 => lang switch
+            {
+                TextMasterData.Lang.Japanese => "味方全体 ＨＰ３００回復∠怒り・覚醒になる（５０％）∠マイナス状態変化も回復",
+                TextMasterData.Lang.French => "Soigne 300 PV sur tous les alliés.∠Berserker/Éveil (50 %)∠Retire tous les statuts -",
+                TextMasterData.Lang.German => "Heilt 300 LP bei allen Verbündeten∠Raserei/Erwachen (50 %)∠Entfernt jeden negativen Status",
+                TextMasterData.Lang.Spanish => "Cura 300 PV (todos ALI)∠Berserker/Despertar (50%)∠Y quita estados negativos",
+                TextMasterData.Lang.Italian => "Ripristina 300 PV a tutti gli alleati∠Berserk/Risveglio (50%)∠Cura tutte le alterazioni di stato",
+                TextMasterData.Lang.ChineseZhHant => "為全盟友恢復300 HP∠狂暴/覺醒 (50%)∠移除所有狀態減值",
+                TextMasterData.Lang.ChineseZhHans => "为全体盟友恢复300 HP∠狂暴/觉醒（50%）∠解除所有减益状态",
+                _ => "Heals 300 HP for all allies.∠Anger/Awakened (50%) & Cure -",
+            },
+            // Lv1 Great Blessing — Battle menu (single-line)
+            1932 => lang switch
+            {
+                TextMasterData.Lang.Japanese => "味方全体にＨＰ７０回復・防御力上昇",
+                TextMasterData.Lang.French => "Soigne 70 PV et DÉF+ sur tous les alliés",
+                TextMasterData.Lang.German => "Heilt 70 LP & ABW+ bei allen Verbündeten",
+                TextMasterData.Lang.Spanish => "Cura 70 PV y DEF+ a todos aliados",
+                TextMasterData.Lang.Italian => "Ripristina 70 PV e DIF+ a tutti gli alleati",
+                TextMasterData.Lang.ChineseZhHant => "為全盟友恢復70 HP並提升防禦",
+                TextMasterData.Lang.ChineseZhHans => "为全体盟友恢复70 HP并提升防御",
+                _ => "Heals 70 HP & DEF Up for all allies",
+            },
+            // Lv2 Shining Light — Battle menu (single-line)
+            1934 => lang switch
+            {
+                TextMasterData.Lang.Japanese => "敵全体に２６０＋宿星数×２ダメージ",
+                TextMasterData.Lang.French => "260 DÉG (+2 par Étoile) sur tous les ennemis",
+                TextMasterData.Lang.German => "260 Schaden (+2 pro Stern) gg. alle Feinde",
+                TextMasterData.Lang.Spanish => "260 de daño (+2 por Estrella) a todos enemigos",
+                TextMasterData.Lang.Italian => "Infligge 260 danni (+2 per Stella) a tutti i nemici",
+                TextMasterData.Lang.ChineseZhHant => "對全敵人造成260+宿星×2傷害",
+                TextMasterData.Lang.ChineseZhHans => "对全体敌人造成260+宿星×2伤害",
+                _ => "260 DMG (+2 per Star) to all enemies",
+            },
+            _ => null,
+        };
+    }
+
+    private static void TryApplyBrightShieldDescription(string tableId, int index, int gsdHint, ref string result)
+    {
+        if (Plugin.Config == null || !Plugin.Config.EnhanceBrightShieldRune.Value)
+            return;
+
+        if (index != 1372 && index != 1373 && index != 1374 && index != 1932 && index != 1934)
+            return;
+
+        if (string.IsNullOrEmpty(tableId) ||
+            tableId.Equals("add_message", StringComparison.OrdinalIgnoreCase) ||
+            tableId.StartsWith("text_add", StringComparison.OrdinalIgnoreCase))
+            return;
+
+        bool isGsd2 = gsdHint == 2 ||
+                      (gsdHint == 0 && (tableId.IndexOf("gsd2", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                        GameDetection.GetCurrentGame() == "GSD2"));
+        if (!isGsd2)
+            return;
+
+        string localized = GetLocalizedBrightShieldDescription(index, TextMasterData.CurrentLanguage);
+        if (!string.IsNullOrEmpty(localized))
+            result = localized;
+    }
+
+    private static class BrightShieldDescriptionPatch
+    {
+        [HarmonyPatch(typeof(TextMasterData), nameof(TextMasterData.GetSystemText))]
+        [HarmonyPostfix]
+        public static void GetSystemText_Postfix(string id, int index, ref string __result)
+        {
+            try
+            {
+                TryApplyBrightShieldDescription(id, index, gsdHint: 0, ref __result);
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogError($"[S2BrightShield] Error in GetSystemText Postfix: {ex.Message}");
+            }
+        }
+
+        [HarmonyPatch(typeof(TextMasterData), nameof(TextMasterData.GetSystemTextEx))]
+        [HarmonyPostfix]
+        public static void GetSystemTextEx_Postfix(string id, int index, int gsd, ref string __result)
+        {
+            try
+            {
+                TryApplyBrightShieldDescription(id, index, gsdHint: gsd, ref __result);
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogError($"[S2BrightShield] Error in GetSystemTextEx Postfix: {ex.Message}");
             }
         }
     }

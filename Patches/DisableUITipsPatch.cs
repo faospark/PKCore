@@ -245,6 +245,20 @@ public static class DisableUITipsPatch
             return false;
         }
 
+        if (__instance != null && __instance.gameObject != null && !__instance.gameObject.activeSelf)
+        {
+            bool prevProcessing = _isProcessing;
+            try
+            {
+                _isProcessing = true;
+                __instance.gameObject.SetActive(true);
+            }
+            finally
+            {
+                _isProcessing = prevProcessing;
+            }
+        }
+
         return true;
     }
 

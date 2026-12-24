@@ -44,6 +44,7 @@ public static class CustomLanguagePackPatch
     }
 
     public static bool IsActive { get; private set; }
+    internal static bool HasGsd2Override(uint id) => IsActive && _gsd2Overrides.ContainsKey(id);
     public static string ActivePackFolder { get; private set; } = "";
     public static PackManifest ActiveManifest { get; private set; }
     public static IReadOnlyList<PackInfo> AvailablePacks => _availablePacks;

@@ -124,6 +124,72 @@ public class InGameSettingsUiPatch
                 Plugin.Log.LogInfo($"[SavePointGlow] Switched to: {mode}");
             }
         },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_CRTFilterItem",
+            TitleKey = "CRTFilter",
+            TitleFallback = "CRT Filter",
+            DescriptionKey = "CRTFilter.Description",
+            DescriptionFallback = "Procedural CRT overlay filter (scanlines, subtle RGB aperture grille, and corner vignette).",
+            GetCurrentIndex = () => (int)Plugin.Config.CRTFilter.Value,
+            GetOptionCount = () => 4,
+            GetDisplayName = idx => idx switch
+            {
+                1 => SettingsUiLocalization.Get("CRTFilter.Subtle", "Subtle"),
+                2 => SettingsUiLocalization.Get("CRTFilter.Classic", "Classic"),
+                3 => SettingsUiLocalization.Get("CRTFilter.Heavy", "Heavy"),
+                _ => SettingsUiLocalization.Get("Off", "Off")
+            },
+            ApplyByIndex = idx =>
+            {
+                var mode = idx switch
+                {
+                    1 => CRTFilterMode.Subtle,
+                    2 => CRTFilterMode.Classic,
+                    3 => CRTFilterMode.Heavy,
+                    _ => CRTFilterMode.Off
+                };
+                Plugin.Config.CRTFilter.Value = mode;
+                try
+                {
+                    Plugin.Config.CRTFilter.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[CRTFilter] Failed to save config: {ex.Message}");
+                }
+                CRTEffectPatch.RefreshLive();
+                Plugin.Log.LogInfo($"[CRTFilter] Switched to: {mode}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_ProjectKyaroColorsItem",
+            TitleKey = "ProjectKyaroColors",
+            TitleFallback = "Project Kyaro Colors",
+            DescriptionKey = "ProjectKyaroColors.Description",
+            DescriptionFallback = "Applies the Project Kyaro Colors profile (S-curve contrast + subtle desaturation) without overriding area LUTs.",
+            GetCurrentIndex = () => Plugin.Config.ProjectKyaroColors.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.ProjectKyaroColors.Value = enabled;
+                try
+                {
+                    Plugin.Config.ProjectKyaroColors.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[ProjectKyaroColors] Failed to save config: {ex.Message}");
+                }
+                ProjectKyaroColorsPatch.RefreshLive();
+                Plugin.Log.LogInfo($"[ProjectKyaroColors] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
 
         // --- UI & Menus ---
         new CustomRowDefinition
@@ -1151,16 +1217,16 @@ public class InGameSettingsUiPatch
         {
             ObjectName = "PKCore_S2LargeEncounterModeItem",
             TitleKey = "S2LargeEncounterMode",
-            TitleFallback = "5-6 Enemy Encounters",
+            TitleFallback = "Large Encounters",
             DescriptionKey = "S2LargeEncounterMode.Description",
-            DescriptionFallback = "Adjusts Suikoden 2 random encounters when 5-6 enemy formations exist in the area: Normal, Increased (75%), or Guaranteed.",
+            DescriptionFallback = "Adjusts Suikoden 2 random encounter sizes: Normal, Increased (75% for 5-6 enemies), or Highest (largest available in the area).",
             IsVisible = () => GameDetection.IsGSD2(),
             GetCurrentIndex = () => (int)Plugin.Config.S2LargeEncounterMode.Value,
             GetOptionCount = () => 3,
             GetDisplayName = idx => idx switch
             {
                 1 => SettingsUiLocalization.Get("S2LargeEncounterMode.Increased", "Increased"),
-                2 => SettingsUiLocalization.Get("S2LargeEncounterMode.Guaranteed", "Guaranteed"),
+                2 => SettingsUiLocalization.Get("S2LargeEncounterMode.Highest", "Highest"),
                 _ => SettingsUiLocalization.Get("S2LargeEncounterMode.Normal", "Normal")
             },
             ApplyByIndex = idx =>
@@ -1168,7 +1234,7 @@ public class InGameSettingsUiPatch
                 var mode = idx switch
                 {
                     1 => S2LargeEncounterMode.Increased,
-                    2 => S2LargeEncounterMode.Guaranteed,
+                    2 => S2LargeEncounterMode.Highest,
                     _ => S2LargeEncounterMode.Normal
                 };
                 Plugin.Config.S2LargeEncounterMode.Value = mode;

@@ -139,6 +139,34 @@ public static class PortraitVariants
     }
 
     /// <summary>
+    /// Hot-reload all portrait JSON configs (mappings, variants, aliases, speaker names)
+    /// without re-scanning texture directories.
+    /// </summary>
+    public static void ReloadJsonConfigs()
+    {
+        if (!isInitialized)
+            return;
+
+        portraitMappings.Clear();
+        portraitVariants.Clear();
+        gsd1PortraitMappings.Clear();
+        gsd2PortraitMappings.Clear();
+        gsd1PortraitVariants.Clear();
+        gsd2PortraitVariants.Clear();
+        gsd1NameAliases.Clear();
+        gsd2NameAliases.Clear();
+        sharedNameAliases.Clear();
+        s1SpeakerNames.Clear();
+        s2SpeakerNames.Clear();
+
+        LoadPortraitMappings();
+        LoadPortraitVariants();
+        LoadNameAliases();
+        LoadSpeakerNames();
+        LoadPortraitFilesFromMods();
+    }
+
+    /// <summary>
     /// Load character name → portrait filename mappings
     /// </summary>
     private static void LoadPortraitMappings()

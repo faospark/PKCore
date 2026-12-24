@@ -22,11 +22,19 @@ public enum SavePointGlowMode
     Enhanced
 }
 
+public enum CRTFilterMode
+{
+    Off,
+    Subtle,
+    Classic,
+    Heavy
+}
+
 public enum S2LargeEncounterMode
 {
     Normal,
     Increased,
-    Guaranteed
+    Highest
 }
 
 public sealed class ModConfiguration
@@ -109,6 +117,7 @@ public sealed class ModConfiguration
     public ConfigEntry<bool> EnableS1AdditionalEventEffects { get; private set; }
     public ConfigEntry<bool> EnableS2CustomObjectInsertion { get; private set; }
     public ConfigEntry<bool> EnableNewGamePlus { get; private set; }
+    public ConfigEntry<bool> EnableKyaroDebugRunes { get; private set; }
 
     // Battle HUD, QoL & Balance (reabsorbed from PKBattlePatch)
     public ConfigEntry<bool> ShowBattleMaxHP { get; private set; }
@@ -128,11 +137,11 @@ public sealed class ModConfiguration
     public ConfigEntry<bool> EnableCharacterRangeOverrides { get; private set; }
     public ConfigEntry<string> S2CharacterRangeOverrides { get; private set; }
     public ConfigEntry<bool> EnhanceBrightShieldRune { get; private set; }
+    public ConfigEntry<bool> EnhanceAlertRune { get; private set; }
     public ConfigEntry<bool> EnableMedicineRuneDragonIncense { get; private set; }
     public ConfigEntry<bool> EnhanceLowTierStatGrowth { get; private set; }
     public ConfigEntry<bool> EnhanceFemaleCombatants { get; private set; }
     public ConfigEntry<bool> UnlockHeroRuneSpells { get; private set; }
-    public ConfigEntry<bool> EnableKyaroDebugRunes { get; private set; }
 
     // Suikoden 2 War Battle Replay Sidequest (Archived in forlater/WarBattleReplay)
     // public ConfigEntry<bool> EnableWarReplaySidequest { get; private set; }
@@ -143,6 +152,8 @@ public sealed class ModConfiguration
     public ConfigEntry<bool> DisableWorldMapClouds { get; private set; }
     public ConfigEntry<bool> DisableWorldMapSunrays { get; private set; }
     public ConfigEntry<bool> DisableLUT { get; private set; }
+    public ConfigEntry<CRTFilterMode> CRTFilter { get; private set; }
+    public ConfigEntry<bool> ProjectKyaroColors { get; private set; }
 
     // Suikoden 1 UI Settings
     public ConfigEntry<bool> S1ScaledDownWorldMap { get; private set; }
@@ -353,7 +364,28 @@ public sealed class ModConfiguration
             false,
             "Disable Unity Post-Processing Color Grading (LUT / tone-mapping) in Suikoden 1 and 2 for raw, ungraded colors. Set to false to keep the original LUT."
         );
+
+        CRTFilter = _config.Bind(
+            "03 General",
+            "CRTFilter",
+            CRTFilterMode.Off,
+            "Procedural CRT overlay filter (scanlines, subtle RGB aperture grille, and corner vignette). Options: Off, Subtle, Classic, Heavy."
+        );
+
+        ProjectKyaroColors = _config.Bind(
+            "03 General",
+            "ProjectKyaroColors",
+            false,
+            "Applies the Project Kyaro Colors profile (S-curve contrast 0.650 + saturation -18.3) via Unity Post-Processing without overriding the game's per-area LUTs."
+        );
         
+        EnablePortraitSystem = _config.Bind(
+            "03 General",
+            "EnablePortraitSystem",
+            true,
+            "Enable custom NPC portrait injection. Place PNG files in PKCore/Textures/NPCPortraits/ named after the NPC (e.g., Ace.png, Yuri.png). Use GSD1/ or GSD2/ subfolders for game-specific portraits. Case-insensitive. Supports both Suikoden I and II."
+        );
+
         BetterLauncherBGM = _config.Bind(
             "03 General",
             "BetterLauncherBGM",
@@ -405,13 +437,6 @@ public sealed class ModConfiguration
         );
 
         // Game Specific
-        EnablePortraitSystem = _config.Bind(
-            "05 Game : Suikoden 2",
-            "EnablePortraitSystem",
-            true,
-            "Enable custom NPC portrait injection. Place PNG files in PKCore/Textures/NPCPortraits/ named after the NPC (e.g., Ace.png, Yuri.png). Use GSD1/ or GSD2/ subfolders for game-specific portraits. Case-insensitive. Supports both Suikoden I and II."
-        );
-
         MercFortFence = _config.Bind(
             "05 Game : Suikoden 2",
             "MercFortFence",
@@ -635,7 +660,7 @@ public sealed class ModConfiguration
             "06 Battle & Combat",
             "S2LargeEncounterMode",
             PKCore.S2LargeEncounterMode.Normal,
-            "Controls 5-6 enemy random encounter formations in Suikoden 2 when the area has them: Normal (vanilla), Increased (75% chance for 5-6 enemy formations), or Guaranteed (always 5-6 enemy formations when available). Scripted/boss battles are untouched. Also toggleable live in Suikoden 2 Settings."
+            "Controls random encounter formation size in Suikoden 2: Normal (vanilla), Increased (75% chance for 5-6 enemy formations when available), or Highest (always picks the largest enemy formation available in the area). Scripted/boss battles are untouched. Also toggleable live in Suikoden 2 Settings."
         );
 
         EnableBattlePositionAdjustments = _config.Bind(
@@ -715,6 +740,13 @@ public sealed class ModConfiguration
             "Enhances the Suikoden 2 Bright Shield Rune: promotes Riou's Bright Shield affinity to Rank A (+40%), Great Blessing also applies Clay Guardian (1.5x DEF), Shining Light doubles base damage and adds 2x your current recruit count, and Battle Oath also has a 50% chance to apply Awakened (Magic Boost) alongside Anger."
         );
 
+        EnhanceAlertRune = _config.Bind(
+            "06 Battle & Combat",
+            "EnhanceAlertRune",
+            true,
+            "Makes the Suikoden 2 Alert Rune work like the Fury Rune: grants permanent Awakened (Magic Boost) from Turn 1 for the entire battle. When both Fury Rune and Alert Rune are equipped, both Berserk and Awakened remain active simultaneously with a purple aura glow."
+        );
+
         EnableMedicineRuneDragonIncense = _config.Bind(
             "06 Battle & Combat",
             "EnableMedicineRuneDragonIncense",
@@ -791,14 +823,14 @@ public sealed class ModConfiguration
         );
 
         ShowMouseCursor = _config.Bind(
-            "Utilty",
+            "Utility",
             "ShowMouseCursor",
             false,
             "Show mouse cursor when hovering over the game window. Useful for debugging with Unity Explorer or accessing overlays."
         );
 
         EnableBorderlessWindow = _config.Bind(
-            "Utilty",
+            "Utility",
             "EnableBorderlessWindow",
             false,
             "Enable borderless floating window mode. Strips title bars and borders while remaining in windowed mode, allowing arbitrary or lower resolutions in compact borderless windows."

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using HarmonyLib;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -14,13 +15,22 @@ namespace PKCore.Patches;
 public static class PSPGalleryEnhanced
 {
     private const string Gallery01BgObjectName = "PSPGallery01Bg";
+    private const string SubmenuHeaderObjectName = "PSPGallerySubmenuHeader";
 
     private static bool _initialized = false;
     private static readonly Dictionary<string, Sprite> _spriteCache = new();
     private static readonly HashSet<string> _missingTextures = new();
 
+    private static string _lastSelectedGalleryLabel;
+    private static TMP_FontAsset _cachedNativeFont;
+    private static Material _cachedNativeFontMaterial;
+    private static GameObject _cachedWindowBgTemplate;
+    private static GameObject _cachedWindowFrameTemplate;
+
     private static readonly Color GalleryBgTint = new(0.1f, 0.345f, 0.922f, 1f);
     private static readonly Color FooterBgTint = new(0f, 0f, 0f, 0.7f);
+    private static readonly Color HeaderFallbackBgColor = new(0.05f, 0.08f, 0.16f, 0.88f);
+    private static readonly Color HeaderTextColor = new(0.98f, 0.96f, 0.90f, 1f);
 
     private static bool IsEnabled => Plugin.Config?.EnhancedGallery?.Value == true;
 
@@ -44,6 +54,7 @@ public static class PSPGalleryEnhanced
     {
         if (!IsEnabled || __instance == null) return;
         ApplyGalleryChrome(__instance.transform);
+        CacheGalleryTopSelection(__instance);
     }
 
     [HarmonyPatch(typeof(UIGalleryTop01), nameof(UIGalleryTop01.SetSelect))]
@@ -52,6 +63,7 @@ public static class PSPGalleryEnhanced
     {
         if (!IsEnabled || __instance == null) return;
         ApplyGalleryChrome(__instance.transform);
+        CacheGalleryTopSelection(__instance);
 
         Transform galleryParent = __instance.transform.parent;
         if (galleryParent == null) return;
@@ -74,6 +86,7 @@ public static class PSPGalleryEnhanced
         if (!IsEnabled || __instance == null) return;
         ApplyGalleryChrome(__instance.transform);
         ApplySoundGalleryBg(__instance.transform);
+        ApplySubmenuHeader(__instance.transform, ResolveSubmenuLabel("Sounds"), 54f);
     }
 
     [HarmonyPatch(typeof(UISoundList01), nameof(UISoundList01.OnEnable))]
@@ -83,6 +96,7 @@ public static class PSPGalleryEnhanced
         if (!IsEnabled || __instance == null) return;
         ApplyGalleryChrome(__instance.transform);
         ApplySoundGalleryBg(__instance.transform);
+        ApplySubmenuHeader(__instance.transform, ResolveSubmenuLabel("Sounds"), 54f);
     }
 
     // ── UIGallery01 hooks (Movies / Events Gallery) ───────────────────────
@@ -94,6 +108,7 @@ public static class PSPGalleryEnhanced
         if (!IsEnabled || __instance == null) return;
         ApplyGalleryChrome(__instance.transform);
         ApplyGallery01Bg(__instance.transform, _state);
+        ApplySubmenuHeader(__instance.transform, ResolveGallery01Label(_state), 12f);
     }
 
     [HarmonyPatch(typeof(UIGallery01), nameof(UIGallery01.OnEnable))]
@@ -103,6 +118,7 @@ public static class PSPGalleryEnhanced
         if (!IsEnabled || __instance == null) return;
         ApplyGalleryChrome(__instance.transform);
         ApplyGallery01Bg(__instance.transform, __instance.State);
+        ApplySubmenuHeader(__instance.transform, ResolveGallery01Label(__instance.State), 12f);
     }
 
     // ── UIGallery02 hooks (Endings / Staffroll Gallery) ───────────────────
@@ -114,6 +130,7 @@ public static class PSPGalleryEnhanced
         if (!IsEnabled || __instance == null) return;
         ApplyGalleryChrome(__instance.transform);
         TryReplaceGallery02ImgPicSprite(__instance);
+        ApplySubmenuHeader(__instance.transform, ResolveGallery02Label(__instance.category), 0f);
     }
 
     [HarmonyPatch(typeof(UIGallery02), nameof(UIGallery02.OnEnable))]
@@ -123,6 +140,7 @@ public static class PSPGalleryEnhanced
         if (!IsEnabled || __instance == null) return;
         ApplyGalleryChrome(__instance.transform);
         TryReplaceGallery02ImgPicSprite(__instance);
+        ApplySubmenuHeader(__instance.transform, ResolveGallery02Label(__instance.category), 0f);
     }
 
     [HarmonyPatch(typeof(UIGallery02), nameof(UIGallery02.SetSelect))]
@@ -336,8 +354,246 @@ public static class PSPGalleryEnhanced
         Transform child = parent.Find(childName);
         if (child == null) return;
 
-        var tmp = child.GetComponent<TMPro.TextMeshProUGUI>();
+        var tmp = child.GetComponent<TextMeshProUGUI>();
         if (tmp != null) tmp.color = Color.white;
+    }
+
+    // ── Submenu Header Plaque (Native TMP + Native Window Chrome) ─────────
+
+    private static void CacheGalleryTopSelection(UIGalleryTop01 top)
+    {
+        if (top == null || top.text == null || top.text.Length == 0)
+            return;
+
+        for (int i = 0; i < top.text.Length; i++)
+        {
+            var entry = top.text[i];
+            if (entry != null && entry.font != null)
+            {
+                _cachedNativeFont = entry.font;
+                _cachedNativeFontMaterial = entry.fontSharedMaterial;
+                break;
+            }
+        }
+
+        int idx = top.Select;
+        if (idx >= 0 && idx < top.text.Length && top.text[idx] != null)
+        {
+            string label = top.text[idx].text?.Trim();
+            if (!string.IsNullOrEmpty(label))
+                _lastSelectedGalleryLabel = label;
+        }
+    }
+
+    private static string ResolveSubmenuLabel(string fallback)
+    {
+        return !string.IsNullOrEmpty(_lastSelectedGalleryLabel) ? _lastSelectedGalleryLabel : fallback;
+    }
+
+    private static string ResolveGallery01Label(GSDTitleSelect.State state)
+    {
+        string fallback = state switch
+        {
+            GSDTitleSelect.State.GalleryMovie => "Movies",
+            GSDTitleSelect.State.GalleryEvent => "Events",
+            _ => "Gallery"
+        };
+        return ResolveSubmenuLabel(fallback);
+    }
+
+    private static string ResolveGallery02Label(int category)
+    {
+        string fallback = category switch
+        {
+            0 => "Endings",
+            1 => "Staff Roll",
+            _ => "Gallery"
+        };
+        return ResolveSubmenuLabel(fallback);
+    }
+
+    private static void CacheWindowTemplatesFrom(Transform submenuRoot)
+    {
+        if (_cachedWindowBgTemplate != null && _cachedWindowFrameTemplate != null)
+            return;
+
+        TryCacheTemplatesFromWindow(submenuRoot.Find("Window01"));
+
+        if ((_cachedWindowBgTemplate == null || _cachedWindowFrameTemplate == null) && submenuRoot.parent != null)
+        {
+            TryCacheTemplatesFromWindow(submenuRoot.parent.Find("UI_SoundList_01(Clone)/Window01"));
+            TryCacheTemplatesFromWindow(submenuRoot.parent.Find("UI_Gallery_01(Clone)/Window01"));
+        }
+    }
+
+    private static void TryCacheTemplatesFromWindow(Transform window)
+    {
+        if (window == null) return;
+
+        if (_cachedWindowBgTemplate == null)
+        {
+            Transform bg = window.Find("Img_bg") ?? window.Find("Img_Bg");
+            if (bg != null)
+                _cachedWindowBgTemplate = bg.gameObject;
+        }
+
+        if (_cachedWindowFrameTemplate == null)
+        {
+            Transform frame = window.Find("Img_Flame") ?? window.Find("Img_flame");
+            if (frame != null)
+                _cachedWindowFrameTemplate = frame.gameObject;
+        }
+    }
+
+    private static void StretchCloneToParent(GameObject clone, Transform parent, int uiLayer, string name)
+    {
+        clone.name = name;
+        clone.layer = uiLayer;
+        clone.SetActive(true);
+        clone.transform.SetParent(parent, false);
+        clone.transform.localScale = Vector3.one;
+
+        RectTransform rt = clone.GetComponent<RectTransform>();
+        if (rt != null)
+        {
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+            rt.anchoredPosition = Vector2.zero;
+        }
+
+        Image img = clone.GetComponent<Image>();
+        if (img != null)
+            img.raycastTarget = false;
+    }
+
+    private static TextMeshProUGUI FindNativeTmpSource(Transform submenuRoot)
+    {
+        var existingTmp = submenuRoot.GetComponentInChildren<TextMeshProUGUI>(true);
+        if (existingTmp != null && existingTmp.font != null)
+        {
+            if (_cachedNativeFont == null)
+            {
+                _cachedNativeFont = existingTmp.font;
+                _cachedNativeFontMaterial = existingTmp.fontSharedMaterial;
+            }
+            return existingTmp;
+        }
+        return null;
+    }
+
+    private static void ApplySubmenuHeader(Transform submenuRoot, string titleText, float bgOffsetY)
+    {
+        if (submenuRoot == null || string.IsNullOrEmpty(titleText))
+            return;
+
+        CacheWindowTemplatesFrom(submenuRoot);
+        var nativeTmpSource = FindNativeTmpSource(submenuRoot);
+
+        // Parent to Window01 when present so we share its exact Canvas and coordinate space
+        Transform targetParent = submenuRoot.Find("Window01") ?? submenuRoot;
+        int uiLayer = targetParent.gameObject.layer;
+
+        Transform existing = targetParent.Find(SubmenuHeaderObjectName);
+        if (existing != null)
+        {
+            existing.SetAsLastSibling();
+            var existingLabel = existing.Find("Header_Text")?.GetComponent<TextMeshProUGUI>();
+            if (existingLabel != null)
+            {
+                ApplyNativeFont(existingLabel, nativeTmpSource);
+                existingLabel.text = titleText;
+            }
+            return;
+        }
+
+        // Root plaque aligned to top-left above Window01 in 1920x1080 center-anchored space
+        GameObject headerGO = new GameObject(SubmenuHeaderObjectName);
+        headerGO.layer = uiLayer;
+        headerGO.transform.SetParent(targetParent, false);
+        headerGO.transform.SetAsLastSibling();
+
+        // Align left edge pixel-perfectly with Window01's Img_Flame when present
+        float leftX = -836f;
+        Transform windowFlame = targetParent.Find("Img_Flame") ?? targetParent.Find("Img_flame");
+        if (windowFlame != null)
+        {
+            RectTransform flameRt = windowFlame.GetComponent<RectTransform>();
+            if (flameRt != null && flameRt.rect.width > 0f)
+                leftX = flameRt.anchoredPosition.x + flameRt.rect.xMin * flameRt.localScale.x;
+        }
+
+        RectTransform headerRt = headerGO.AddComponent<RectTransform>();
+        headerRt.anchorMin = new Vector2(0.5f, 0.5f);
+        headerRt.anchorMax = new Vector2(0.5f, 0.5f);
+        headerRt.pivot = new Vector2(0f, 1f);
+        headerRt.anchoredPosition = new Vector2(leftX, 540f + bgOffsetY - 44f);
+        headerRt.sizeDelta = new Vector2(540f, 76f);
+
+        // Native background cloned directly from Window01/Img_bg
+        if (_cachedWindowBgTemplate != null)
+        {
+            GameObject bgClone = UnityEngine.Object.Instantiate(_cachedWindowBgTemplate);
+            StretchCloneToParent(bgClone, headerGO.transform, uiLayer, "Header_Bg");
+        }
+        else
+        {
+            GameObject bgGO = new GameObject("Header_Bg");
+            bgGO.layer = uiLayer;
+            bgGO.transform.SetParent(headerGO.transform, false);
+            RectTransform bgRt = bgGO.AddComponent<RectTransform>();
+            bgRt.anchorMin = Vector2.zero;
+            bgRt.anchorMax = Vector2.one;
+            bgRt.offsetMin = Vector2.zero;
+            bgRt.offsetMax = Vector2.zero;
+
+            Image bgImg = bgGO.AddComponent<Image>();
+            bgImg.color = HeaderFallbackBgColor;
+            bgImg.raycastTarget = false;
+        }
+
+        // Native border cloned directly from Window01/Img_Flame
+        if (_cachedWindowFrameTemplate != null)
+        {
+            GameObject frameClone = UnityEngine.Object.Instantiate(_cachedWindowFrameTemplate);
+            StretchCloneToParent(frameClone, headerGO.transform, uiLayer, "Header_Frame");
+        }
+
+        // Native TextMeshProUGUI label
+        GameObject textGO = new GameObject("Header_Text");
+        textGO.layer = uiLayer;
+        textGO.transform.SetParent(headerGO.transform, false);
+        RectTransform textRt = textGO.AddComponent<RectTransform>();
+        textRt.anchorMin = Vector2.zero;
+        textRt.anchorMax = Vector2.one;
+        textRt.offsetMin = new Vector2(28f, 6f);
+        textRt.offsetMax = new Vector2(-24f, -6f);
+
+        TextMeshProUGUI tmp = textGO.AddComponent<TextMeshProUGUI>();
+        ApplyNativeFont(tmp, nativeTmpSource);
+        tmp.text = titleText;
+        tmp.fontSize = 36f;
+        tmp.color = HeaderTextColor;
+        tmp.alignment = TextAlignmentOptions.MidlineLeft;
+        tmp.enableWordWrapping = false;
+        tmp.overflowMode = TextOverflowModes.Overflow;
+        tmp.raycastTarget = false;
+
+        if (Plugin.Config.DetailedLogs.Value)
+            Plugin.Log.LogInfo($"[PSPGalleryEnhanced] Created submenu header '{titleText}' under {submenuRoot.name}/{targetParent.name} (bgClone={_cachedWindowBgTemplate != null}, frameClone={_cachedWindowFrameTemplate != null})");
+    }
+
+    private static void ApplyNativeFont(TextMeshProUGUI target, TextMeshProUGUI source)
+    {
+        TMP_FontAsset font = _cachedNativeFont ?? source?.font;
+        Material mat = _cachedNativeFontMaterial ?? source?.fontSharedMaterial;
+
+        if (font != null)
+            target.font = font;
+        if (mat != null)
+            target.fontSharedMaterial = mat;
     }
 
     private static Sprite GetOrLoadSprite(string textureName)

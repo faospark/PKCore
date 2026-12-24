@@ -45,6 +45,90 @@ public class PortraitSystemPatch
 
     private static bool _dialogOverridesLoaded = false;
 
+    // --- Zero-overhead JSON Hot-Reload (OS FileSystemWatcher + lazy main-thread reload) ---
+    private static FileSystemWatcher _configJsonWatcher;
+    private static FileSystemWatcher _modsJsonWatcher;
+    private static volatile bool _jsonReloadPending = false;
+    private static long _lastJsonChangeTicks = 0;
+    private static readonly long HotReloadDebounceTicks = TimeSpan.TicksPerMillisecond * 200;
+
+    private static void EnsureJsonWatchers(string configDir, string modsDir)
+    {
+        if (_configJsonWatcher == null && Directory.Exists(configDir))
+        {
+            try
+            {
+                _configJsonWatcher = new FileSystemWatcher(configDir, "*.json")
+                {
+                    IncludeSubdirectories = false,
+                    NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size
+                };
+                _configJsonWatcher.Changed += OnJsonFileChanged;
+                _configJsonWatcher.Created += OnJsonFileChanged;
+                _configJsonWatcher.Deleted += OnJsonFileChanged;
+                _configJsonWatcher.Renamed += OnJsonFileRenamed;
+                _configJsonWatcher.EnableRaisingEvents = true;
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning($"[HotReload] Could not watch {configDir}: {ex.Message}");
+            }
+        }
+
+        if (_modsJsonWatcher == null && Directory.Exists(modsDir))
+        {
+            try
+            {
+                _modsJsonWatcher = new FileSystemWatcher(modsDir, "*.json")
+                {
+                    IncludeSubdirectories = true,
+                    NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size
+                };
+                _modsJsonWatcher.Changed += OnJsonFileChanged;
+                _modsJsonWatcher.Created += OnJsonFileChanged;
+                _modsJsonWatcher.Deleted += OnJsonFileChanged;
+                _modsJsonWatcher.Renamed += OnJsonFileRenamed;
+                _modsJsonWatcher.EnableRaisingEvents = true;
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning($"[HotReload] Could not watch {modsDir}: {ex.Message}");
+            }
+        }
+    }
+
+    private static void OnJsonFileChanged(object sender, FileSystemEventArgs e)
+    {
+        System.Threading.Interlocked.Exchange(ref _lastJsonChangeTicks, DateTime.UtcNow.Ticks);
+        _jsonReloadPending = true;
+    }
+
+    private static void OnJsonFileRenamed(object sender, RenamedEventArgs e)
+    {
+        System.Threading.Interlocked.Exchange(ref _lastJsonChangeTicks, DateTime.UtcNow.Ticks);
+        _jsonReloadPending = true;
+    }
+
+    private static void CheckHotReload()
+    {
+        if (!_jsonReloadPending) return;
+
+        long lastTicks = System.Threading.Interlocked.Read(ref _lastJsonChangeTicks);
+        if (DateTime.UtcNow.Ticks - lastTicks < HotReloadDebounceTicks) return;
+
+        _jsonReloadPending = false;
+        try
+        {
+            LoadDialogOverrides(forceReload: true);
+            PortraitVariants.ReloadJsonConfigs();
+            Plugin.Log.LogInfo("[HotReload] Reloaded dialog/speaker/portrait JSON overrides.");
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogWarning($"[HotReload] Error reloading JSON overrides: {ex.Message}");
+        }
+    }
+
     // Tracks the current active message window.
     public static UIMessageWindow ActiveMessageWindow = null;
 
@@ -86,6 +170,8 @@ public class PortraitSystemPatch
 
         // Load overrides from 00-Mods (highest priority — overrides Config/ files)
         LoadDialogOverridesFromMods();
+
+        EnsureJsonWatchers(configDir, Path.Combine(baseDir, "00-Mods"));
     }
 
     /// <summary>
@@ -150,6 +236,8 @@ public class PortraitSystemPatch
     /// </summary>
     public static string GetDialogOverride(string key)
     {
+        CheckHotReload();
+
         // Game-specific overrides take priority over the shared dictionary
         string currentGame = GameDetection.GetCurrentGame();
         if (currentGame == "GSD1" && gsd1DialogReplacements.TryGetValue(key, out string gsd1val))
@@ -205,6 +293,8 @@ public class PortraitSystemPatch
     /// </summary>
     public static string GetSpeakerOverride(string key)
     {
+        CheckHotReload();
+
         if (GameDetection.IsMain())
         {
             // Main scene: check S1 first, then S2

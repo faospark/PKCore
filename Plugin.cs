@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace PKCore;
 
-[BepInPlugin("faospark.pkcore", "PKCore", "2026.11.20")]
+[BepInPlugin("faospark.pkcore", "PKCore", "2026.12.24")]
 [BepInDependency("d3xMachina.suikoden_fix", BepInDependency.DependencyFlags.SoftDependency)]
 [BepInDependency("faospark.SquidFam", BepInDependency.DependencyFlags.SoftDependency)]
 public class Plugin : BasePlugin
@@ -89,6 +89,8 @@ public class Plugin : BasePlugin
         Patches.StatsMenuUnitePatch.Update();
         Patches.LanguageTextDumpPatch.Update();
         Patches.WarDebugBootMenuPatch.Update();
+        Patches.CRTEffectPatch.Update();
+        Patches.ProjectKyaroColorsPatch.Update();
         AssetLoader.Update();
     }
 
@@ -236,7 +238,6 @@ public class Plugin : BasePlugin
 
         // Community Custom Language Pack loader (PKCore/Languages/<pack>/)
         CustomLanguagePackPatch.Initialize(harmony);
-        harmony.PatchAll(typeof(LauncherVirtualLanguagePatch));
 
         // One-shot full language text dumper (Diagnostics)
         if (Config.DumpAllLanguageTexts.Value)
@@ -273,6 +274,10 @@ public class Plugin : BasePlugin
         // Disable Color Grading / LUT patch (always patched so in-game Settings toggle takes effect live)
         Log.LogInfo("Patching DisableLutPatch...");
         harmony.PatchAll(typeof(DisableLutPatch));
+
+        // Project Kyaro Colors (native D3D11 Present HLSL post-process: Clarity + Curves + Vibrance)
+        Log.LogInfo("Initializing ProjectKyaroColorsPatch...");
+        ProjectKyaroColorsPatch.Initialize();
 
         // Suikoden 1 Custom Object Insertion
         if (Config.EnableS1CustomObjectInsertion.Value)
@@ -537,6 +542,12 @@ public class Plugin : BasePlugin
             {
                 Log.LogInfo("Patching S2BrightShieldEnhancementPatch...");
                 S2BrightShieldEnhancementPatch.Initialize(harmony);
+            }
+
+            if (Config.EnhanceAlertRune.Value)
+            {
+                Log.LogInfo("Patching S2AlertRuneEnhancementPatch...");
+                S2AlertRuneEnhancementPatch.Initialize(harmony);
             }
 
             if (Config.EnableMedicineRuneDragonIncense.Value)
