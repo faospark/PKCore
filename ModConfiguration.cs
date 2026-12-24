@@ -60,6 +60,7 @@ public sealed class ModConfiguration
     public ConfigEntry<bool> DetailedLogs { get; private set; }
     public ConfigEntry<bool> BetaLauncher { get; private set; }
     public ConfigEntry<bool> MinimalUI { get; private set; }
+    public ConfigEntry<bool> EnableScreenshotHotkey { get; private set; }
 
     // NPC Portrait & Text Settings
     public ConfigEntry<bool> LogTextIDs { get; private set; }
@@ -76,6 +77,7 @@ public sealed class ModConfiguration
     public ConfigEntry<bool> EnhancedSaveWindow { get; private set; }
     public ConfigEntry<bool> ClassicDefaultWindow { get; private set; }
     public ConfigEntry<bool> ShowStatsMenuUniteInfo { get; private set; }
+    public ConfigEntry<bool> ShowRuneAffinitiesInMenu { get; private set; }
     public ConfigEntry<string> MercFortFence { get; private set; }
     public ConfigEntry<bool> ColoredIntro { get; private set; }
     public ConfigEntry<bool> ColoredFlashbacks { get; private set; }
@@ -230,6 +232,13 @@ public sealed class ModConfiguration
             "Enable minimal UI texture variants. When false, any custom texture whose path contains 'minimal' will be skipped. Also toggleable live in Settings."
         );
 
+        EnableScreenshotHotkey = _config.Bind(
+            "02 User Interface",
+            "EnableScreenshotHotkey",
+            false,
+            "Enables taking a native PNG screenshot with the Numpad Minus (-) key, saved to Screenshots/. Also toggleable live in Settings."
+        );
+
         EnhancedSaveWindow = _config.Bind(
             "02 User Interface",
             "EnhancedSaveWindow",
@@ -249,6 +258,13 @@ public sealed class ModConfiguration
             "ShowStatsMenuUniteInfo",
             true,
             "Displays a native-styled Unite panel below the party list on the Stats menu (Suikoden I & II) listing the selected character's Unite attacks and combatants using built-in game text."
+        );
+
+        ShowRuneAffinitiesInMenu = _config.Bind(
+            "02 User Interface",
+            "ShowRuneAffinitiesInMenu",
+            true,
+            "Displays an Elemental Rune Affinities panel below the equipped runes box on the Suikoden II Runes menu showing rank letters for all 8 elements."
         );
 
         DisablePortraitDialogMask = _config.Bind(

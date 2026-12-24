@@ -1,7 +1,7 @@
 using System;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
-using BepInEx.Unity.IL2CPP.Hook;
 
 namespace PKCore.Patches;
 
@@ -18,20 +18,9 @@ public static unsafe class ProjectKyaroColorsPatch
     private static bool _initialized = false;
     private static bool _hookFailed = false;
 
-    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-    private delegate int PresentDelegate(IntPtr swapChain, uint syncInterval, uint flags);
-
-    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-    private delegate int ResizeBuffersDelegate(IntPtr swapChain, uint bufferCount, uint width, uint height, uint newFormat, uint swapChainFlags);
-
-    private static INativeDetour _presentDetour;
-    private static INativeDetour _resizeDetour;
-    private static PresentDelegate _origPresent;
-    private static ResizeBuffersDelegate _origResize;
-
-    // Keep delegates rooted so GC never collects them
-    private static PresentDelegate _presentHookDelegate;
-    private static ResizeBuffersDelegate _resizeHookDelegate;
+    private static IntPtr _origPresentPtr;
+    private static IntPtr _origResizePtr;
+    private static volatile bool _enabledCached = false;
 
     // D3D11 resources
     private static IntPtr _device = IntPtr.Zero;
@@ -52,6 +41,59 @@ public static unsafe class ProjectKyaroColorsPatch
     private static uint _format = 0;
     private static bool _shadersReady = false;
     private static bool _shadersFailed = false;
+
+    // Pending post-processed backbuffer screenshot capture (set from main thread, fulfilled on render thread)
+    private static readonly object _captureLock = new();
+    private static volatile bool _captureRequested = false;
+    private static byte[] _capturedRgba;
+    private static int _capturedWidth;
+    private static int _capturedHeight;
+    private static volatile bool _captureReady = false;
+
+    public static bool IsHookActive => _initialized && !_hookFailed && !_shadersFailed && _enabledCached;
+
+    public static bool RequestBackBufferCapture()
+    {
+        if (!IsHookActive)
+            return false;
+
+        lock (_captureLock)
+        {
+            _captureReady = false;
+            _capturedRgba = null;
+            _captureRequested = true;
+        }
+        return true;
+    }
+
+    public static bool TryConsumeCapturedBackBuffer(out byte[] rgba, out int width, out int height)
+    {
+        if (!_captureReady)
+        {
+            rgba = null;
+            width = 0;
+            height = 0;
+            return false;
+        }
+
+        lock (_captureLock)
+        {
+            if (!_captureReady || _capturedRgba == null)
+            {
+                rgba = null;
+                width = 0;
+                height = 0;
+                return false;
+            }
+
+            rgba = _capturedRgba;
+            width = _capturedWidth;
+            height = _capturedHeight;
+            _capturedRgba = null;
+            _captureReady = false;
+            return true;
+        }
+    }
 
     private static readonly Guid IID_ID3D11Device = new("db6f6ddb-ac77-4e88-8253-819df9bbf140");
     private static readonly Guid IID_ID3D11Texture2D = new("6f15aaf2-d208-4e89-9ab4-489535d34f9c");
@@ -150,6 +192,14 @@ float3 PSMain(VSOut input) : SV_Target
 
     public static void Initialize()
     {
+        // Defer D3D11 Present/ResizeBuffers hook installation until the first Unity Update()
+        // when ProjectKyaroColors is actually enabled. Installing INativeDetour during Plugin.Load()
+        // runs before PKDev's native MinHook DX11 overlay, causing a Dobby-under-MinHook trampoline
+        // crash in coreclr.dll when ReShade's dxgi.dll proxy is not present.
+    }
+
+    private static void EnsureHookInstalled()
+    {
         if (_initialized || _hookFailed)
             return;
 
@@ -208,20 +258,26 @@ float3 PSMain(VSOut input) : SV_Target
                 }
 
                 IntPtr* vtable = *(IntPtr**)dummySwapChain;
-                IntPtr presentAddr = vtable[8];
-                IntPtr resizeAddr = vtable[13];
+                _origPresentPtr = vtable[8];
+                _origResizePtr = vtable[13];
 
                 ReleaseCom(ref dummySwapChain);
                 ReleaseCom(ref dummyContext);
                 ReleaseCom(ref dummyDevice);
 
-                _presentHookDelegate = PresentHook;
-                _resizeHookDelegate = ResizeBuffersHook;
+                IntPtr hookedPresent = (IntPtr)(delegate* unmanaged[Stdcall]<IntPtr, uint, uint, int>)&PresentHook;
+                IntPtr hookedResize = (IntPtr)(delegate* unmanaged[Stdcall]<IntPtr, uint, uint, uint, uint, uint, int>)&ResizeBuffersHook;
 
-                _presentDetour = INativeDetour.CreateAndApply(presentAddr, _presentHookDelegate, out _origPresent);
-                _resizeDetour = INativeDetour.CreateAndApply(resizeAddr, _resizeHookDelegate, out _origResize);
+                // Patch the COM vtable slots directly instead of inline-detouring dxgi.dll!Present,
+                // avoiding Dobby-vs-MinHook trampoline corruption when ReShade is not installed.
+                if (!PatchVtableSlot(vtable, 8, hookedPresent) || !PatchVtableSlot(vtable, 13, hookedResize))
+                {
+                    _hookFailed = true;
+                    Plugin.Log.LogWarning("[ProjectKyaroColors] Failed to patch IDXGISwapChain vtable.");
+                    return;
+                }
 
-                Plugin.Log.LogInfo("[ProjectKyaroColors] D3D11 Present/ResizeBuffers hooks installed.");
+                Plugin.Log.LogInfo("[ProjectKyaroColors] D3D11 Present/ResizeBuffers vtable hooks installed (UnmanagedCallersOnly).");
             }
             finally
             {
@@ -237,36 +293,60 @@ float3 PSMain(VSOut input) : SV_Target
 
     public static void Update()
     {
-        // Hooked directly into D3D11 Present; nothing needed per-frame on Unity Update.
+        bool enabled = Plugin.Config?.ProjectKyaroColors?.Value == true;
+        _enabledCached = enabled;
+        if (!_initialized && !_hookFailed && enabled)
+        {
+            EnsureHookInstalled();
+        }
     }
 
     public static void RefreshLive()
     {
-        // PresentHook reads Plugin.Config.ProjectKyaroColors.Value live every frame.
+        _enabledCached = Plugin.Config?.ProjectKyaroColors?.Value == true;
     }
 
+    private static bool PatchVtableSlot(IntPtr* vtable, int index, IntPtr newFn)
+    {
+        IntPtr slotAddr = (IntPtr)(vtable + index);
+        if (!VirtualProtect(slotAddr, (UIntPtr)IntPtr.Size, 0x04 /* PAGE_READWRITE */, out uint oldProtect))
+            return false;
+        vtable[index] = newFn;
+        VirtualProtect(slotAddr, (UIntPtr)IntPtr.Size, oldProtect, out _);
+        return true;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvStdcall) })]
     private static int ResizeBuffersHook(IntPtr swapChain, uint bufferCount, uint width, uint height, uint newFormat, uint swapChainFlags)
     {
-        ReleaseBackBufferResources();
-        return _origResize(swapChain, bufferCount, width, height, newFormat, swapChainFlags);
+        try
+        {
+            ReleaseBackBufferResources();
+        }
+        catch
+        {
+            // Never let a managed exception escape an UnmanagedCallersOnly callback
+        }
+        return ((delegate* unmanaged[Stdcall]<IntPtr, uint, uint, uint, uint, uint, int>)_origResizePtr)(
+            swapChain, bufferCount, width, height, newFormat, swapChainFlags);
     }
 
+    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvStdcall) })]
     private static int PresentHook(IntPtr swapChain, uint syncInterval, uint flags)
     {
-        if (!_shadersFailed && Plugin.Config?.ProjectKyaroColors?.Value == true)
+        if (!_shadersFailed && _enabledCached)
         {
             try
             {
                 RenderPostProcess(swapChain);
             }
-            catch (Exception ex)
+            catch
             {
                 _shadersFailed = true;
-                Plugin.Log.LogWarning($"[ProjectKyaroColors] D3D11 render failed (disabling): {ex.Message}");
             }
         }
 
-        return _origPresent(swapChain, syncInterval, flags);
+        return ((delegate* unmanaged[Stdcall]<IntPtr, uint, uint, int>)_origPresentPtr)(swapChain, syncInterval, flags);
     }
 
     private static void RenderPostProcess(IntPtr swapChain)
@@ -413,6 +493,13 @@ float3 PSMain(VSOut input) : SV_Target
 
             Draw(_context, 3, 0);
 
+            // If a screenshot was requested, capture the post-processed backbuffer right after Draw
+            if (_captureRequested)
+            {
+                _captureRequested = false;
+                CaptureBackBufferToManaged(backBuffer, bbDesc);
+            }
+
             // Unbind our SRV before restoring to avoid D3D11 hazard warnings
             IntPtr nullSrv = IntPtr.Zero;
             PSSetShaderResources(_context, 0, 1, &nullSrv);
@@ -448,6 +535,96 @@ float3 PSMain(VSOut input) : SV_Target
         finally
         {
             ReleaseCom(ref backBuffer);
+        }
+    }
+
+    private static void CaptureBackBufferToManaged(IntPtr backBuffer, D3D11_TEXTURE2D_DESC bbDesc)
+    {
+        IntPtr staging = IntPtr.Zero;
+        try
+        {
+            var stageDesc = bbDesc;
+            stageDesc.MipLevels = 1;
+            stageDesc.ArraySize = 1;
+            stageDesc.SampleDesc = new DXGI_SAMPLE_DESC { Count = 1, Quality = 0 };
+            stageDesc.Usage = 3; // D3D11_USAGE_STAGING
+            stageDesc.BindFlags = 0;
+            stageDesc.CPUAccessFlags = 0x20000; // D3D11_CPU_ACCESS_READ
+            stageDesc.MiscFlags = 0;
+
+            if (CreateTexture2D(_device, ref stageDesc, IntPtr.Zero, out staging) < 0 || staging == IntPtr.Zero)
+                return;
+
+            CopyResource(_context, staging, backBuffer);
+
+            if (Map(_context, staging, 0, 1 /* D3D11_MAP_READ */, 0, out D3D11_MAPPED_SUBRESOURCE mapped) < 0 || mapped.pData == IntPtr.Zero)
+                return;
+
+            try
+            {
+                int w = (int)bbDesc.Width;
+                int h = (int)bbDesc.Height;
+                bool isBgra = bbDesc.Format == 87 || bbDesc.Format == 91; // B8G8R8A8_UNORM / _SRGB
+
+                // Store top-down RGB24 with 1 leading PNG filter byte (0 = None) per scanline
+                // so the background thread can deflate directly without another full-frame copy.
+                int stride = 1 + w * 3;
+                byte[] scanlines = new byte[h * stride];
+
+                fixed (byte* dstBase = scanlines)
+                {
+                    for (int y = 0; y < h; y++)
+                    {
+                        byte* srcRow = (byte*)mapped.pData + (y * mapped.RowPitch);
+                        byte* dstRow = dstBase + (y * stride);
+                        dstRow[0] = 0; // PNG filter type: None
+                        byte* dstPx = dstRow + 1;
+
+                        if (isBgra)
+                        {
+                            for (int x = 0; x < w; x++)
+                            {
+                                int s = x * 4;
+                                int d = x * 3;
+                                dstPx[d + 0] = srcRow[s + 2];
+                                dstPx[d + 1] = srcRow[s + 1];
+                                dstPx[d + 2] = srcRow[s + 0];
+                            }
+                        }
+                        else
+                        {
+                            for (int x = 0; x < w; x++)
+                            {
+                                int s = x * 4;
+                                int d = x * 3;
+                                dstPx[d + 0] = srcRow[s + 0];
+                                dstPx[d + 1] = srcRow[s + 1];
+                                dstPx[d + 2] = srcRow[s + 2];
+                            }
+                        }
+                    }
+                }
+
+                lock (_captureLock)
+                {
+                    _capturedRgba = scanlines;
+                    _capturedWidth = w;
+                    _capturedHeight = h;
+                    _captureReady = true;
+                }
+            }
+            finally
+            {
+                Unmap(_context, staging, 0);
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogWarning($"[ProjectKyaroColors] Backbuffer screenshot capture failed: {ex.Message}");
+        }
+        finally
+        {
+            ReleaseCom(ref staging);
         }
     }
 
@@ -698,6 +875,15 @@ float3 PSMain(VSOut input) : SV_Target
     private static void Draw(IntPtr ctx, uint vertexCount, uint startVertex) =>
         ((delegate* unmanaged[Stdcall]<IntPtr, uint, uint, void>)(*(IntPtr**)ctx)[13])(ctx, vertexCount, startVertex);
 
+    private static int Map(IntPtr ctx, IntPtr res, uint subresource, uint mapType, uint mapFlags, out D3D11_MAPPED_SUBRESOURCE mapped)
+    {
+        fixed (D3D11_MAPPED_SUBRESOURCE* pMapped = &mapped)
+            return ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, uint, uint, D3D11_MAPPED_SUBRESOURCE*, int>)(*(IntPtr**)ctx)[14])(ctx, res, subresource, mapType, mapFlags, pMapped);
+    }
+
+    private static void Unmap(IntPtr ctx, IntPtr res, uint subresource) =>
+        ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, void>)(*(IntPtr**)ctx)[15])(ctx, res, subresource);
+
     private static void IASetInputLayout(IntPtr ctx, IntPtr layout) =>
         ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, void>)(*(IntPtr**)ctx)[17])(ctx, layout);
 
@@ -762,6 +948,9 @@ float3 PSMain(VSOut input) : SV_Target
         ((delegate* unmanaged[Stdcall]<IntPtr, uint*, D3D11_VIEWPORT*, void>)(*(IntPtr**)ctx)[95])(ctx, num, vps);
 
     // Win32 / D3D11 P/Invoke
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool VirtualProtect(IntPtr lpAddress, UIntPtr dwSize, uint flNewProtect, out uint lpflOldProtect);
+
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern IntPtr CreateWindowExW(uint exStyle, string className, string windowName, uint style,
         int x, int y, int width, int height, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr param);
@@ -825,6 +1014,14 @@ float3 PSMain(VSOut input) : SV_Target
         public uint BindFlags;
         public uint CPUAccessFlags;
         public uint MiscFlags;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct D3D11_MAPPED_SUBRESOURCE
+    {
+        public IntPtr pData;
+        public uint RowPitch;
+        public uint DepthPitch;
     }
 
     [StructLayout(LayoutKind.Sequential)]

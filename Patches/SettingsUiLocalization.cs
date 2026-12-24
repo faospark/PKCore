@@ -247,6 +247,30 @@ internal static class SettingsUiLocalization
             ["zh-TW"] = "設定存檔點水晶發光：強化（與水晶顏色同步的脈動光環）、原版或關閉。",
             ["zh-CN"] = "设置存档点水晶发光：增强（与水晶颜色同步的脉动光环）、原版或关闭。",
         },
+        ["ScreenshotHotkey"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["en"] = "Screenshot Hotkey",
+            ["ja"] = "スクリーンショットキー",
+            ["fr"] = "Touche capture d'écran",
+            ["de"] = "Screenshot-Taste",
+            ["es"] = "Tecla de captura",
+            ["it"] = "Tasto screenshot",
+            ["ko"] = "스크린샷 단축키",
+            ["zh-TW"] = "截圖快捷鍵",
+            ["zh-CN"] = "截图快捷键",
+        },
+        ["ScreenshotHotkey.Description"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["en"] = "Allows taking native PNG screenshots with Numpad Minus (-), saved to Screenshots/.",
+            ["ja"] = "テンキーのマイナス（-）でネイティブPNGスクリーンショットを撮影し、Screenshots/に保存します。",
+            ["fr"] = "Permet de prendre des captures d'écran PNG natives avec le moins du pavé numérique (-), enregistrées dans Screenshots/.",
+            ["de"] = "Ermöglicht native PNG-Screenshots mit Numpad-Minus (-), gespeichert in Screenshots/.",
+            ["es"] = "Permite tomar capturas de pantalla PNG nativas con la tecla menos del teclado numérico (-), guardadas en Screenshots/.",
+            ["it"] = "Consente di scattare screenshot PNG nativi con il tasto meno del tastierino numerico (-), salvati in Screenshots/.",
+            ["ko"] = "숫자 패드 마이너스(-) 키로 네이티브 PNG 스크린샷을 찍어 Screenshots/에 저장합니다.",
+            ["zh-TW"] = "允許使用數字鍵盤減號 (-) 拍攝原生 PNG 截圖，並儲存至 Screenshots/。",
+            ["zh-CN"] = "允许使用小键盘减号 (-) 拍摄原生 PNG 截图，并保存至 Screenshots/。",
+        },
         ["ClassicWindowSet"] = new(StringComparer.OrdinalIgnoreCase)
         {
             ["en"] = "Classic Window Set",
@@ -1026,6 +1050,30 @@ internal static class SettingsUiLocalization
             ["ko"] = "환상수호전 I의 미사용 WarDebugBootMenu를 복원합니다(HD/Classic 전환 지원 9전 런처). F9 키로 전환.",
             ["zh-TW"] = "還原幻想水滸傳 I 未使用的 WarDebugBootMenu（支援即時 HD/經典 切換的 9 場戰爭啟動器）。按 F9 開關。",
             ["zh-CN"] = "还原幻想水浒传 I 未使用的 WarDebugBootMenu（支持实时 HD/经典 切换的 9 场战争启动器）。按 F9 开关。",
+        },
+        ["KyaroDebugRunes"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["en"] = "Kyaro Debug Runes (F9)",
+            ["ja"] = "キャロ デバッグ紋章 (F9)",
+            ["fr"] = "Runes de débogage Kyaro (F9)",
+            ["de"] = "Kyaro-Debug-Runen (F9)",
+            ["es"] = "Runas depuración Kyaro (F9)",
+            ["it"] = "Rune debug Kyaro (F9)",
+            ["ko"] = "캬로 디버그 문장 (F9)",
+            ["zh-TW"] = "凱洛偵錯紋章 (F9)",
+            ["zh-CN"] = "凯洛调试纹章 (F9)",
+        },
+        ["KyaroDebugRunes.Description"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["en"] = "Restores Kyaro Town's unused developer debug event granting Bright Shield & Black Sword orbs. Press F9 to toggle.",
+            ["ja"] = "キャロの町の未使用開発者デバッグイベント（輝く盾・黒き刃の封印球入手）を復元します。F9キーで切替。",
+            ["fr"] = "Restaure l'événement de débogage inutilisé de Kyaro offrant les orbes Bouclier brillant et Épée noire. Touche F9.",
+            ["de"] = "Stellt das ungenutzte Entwickler-Debug-Event in Kyaro für Glänzender-Schild- & Schwarzes-Schwert-Orbs wieder her. Taste F9.",
+            ["es"] = "Restaura el evento oculto de depuración en Kyaro que otorga las runas Escudo Brillante y Espada Negra. Pulsa F9.",
+            ["it"] = "Ripristina l'evento debug inutilizzato a Kyaro che dona le rune Scudo Lucente e Spada Nera. Premi F9.",
+            ["ko"] = "캬로 마을의 미사용 개발자 디버그 이벤트(빛나는 방패·검은 칼날 봉인구 획득)를 복원합니다. F9 키로 전환.",
+            ["zh-TW"] = "還原凱洛鎮未使用的開發者偵錯事件（獲得輝盾與黑刃封印球）。按 F9 切換。",
+            ["zh-CN"] = "还原凯洛镇未使用的开发者调试事件（获得辉盾与黑刃封印球）。按 F9 切换。",
         },
         ["ShowBattleMaxHP"] = new(StringComparer.OrdinalIgnoreCase)
         {

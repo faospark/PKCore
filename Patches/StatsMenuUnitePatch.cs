@@ -58,6 +58,12 @@ public static class StatsMenuUnitePatch
         harmony.PatchAll(typeof(StatsMenuUnitePatch));
     }
 
+    public static void HideWindow()
+    {
+        if (_uniteWindowObj != null)
+            _uniteWindowObj.SetActive(false);
+    }
+
     /// <summary>
     /// Polled from Plugin.Update() to complete async S2 UNITE_DATAS loading if needed.
     /// </summary>

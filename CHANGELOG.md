@@ -7,6 +7,12 @@ All notable changes to PKCore (formerly PKextended) are documented in this file.
 ## [2026.12.24]
 
 ### Added / Changed
+- **Elemental Rune Affinities Panel (Suikoden II) (`ShowRuneAffinitiesInMenu`, default `true`) ([S2RuneAffinityPanelPatch.cs](Patches/S2RuneAffinityPanelPatch.cs), [ModConfiguration.cs](ModConfiguration.cs), [InGameSettingsUiPatch.cs](Patches/InGameSettingsUiPatch.cs), [SettingsUiLocalization.cs](Patches/SettingsUiLocalization.cs))**:
+  - Displays a native-styled **Rune Affinities** panel below the equipped runes box on the Suikoden II Runes menu showing element icons and rank letters for all 8 elements (Fire, Water, Wind, Earth, Lightning, Resurrection, Darkness, Bright Shield).
+- **Screenshot & Project Kyaro Colors Hotkeys (`EnableScreenshotHotkey`, default `true`) ([ScreenshotHotkeyPatch.cs](Patches/ScreenshotHotkeyPatch.cs), [ProjectKyaroColorsPatch.cs](Patches/ProjectKyaroColorsPatch.cs), [ModConfiguration.cs](ModConfiguration.cs))**:
+  - Press **Numpad `-`** to save a native PNG screenshot to `Screenshots/`, or **Numpad `*`** to toggle **Project Kyaro Colors** live. Captures the post-processed D3D11 backbuffer directly when Project Kyaro Colors is active.
+- **Toast Notification System ([ToastNotification.cs](Patches/ToastNotification.cs))**:
+  - Added a lightweight top-right uGUI toast notification helper used for hotkey and status feedback.
 - **Built-In Project Kyaro Colors Preset (`ProjectKyaroColors`, off by default) ([ProjectKyaroColorsPatch.cs](Patches/ProjectKyaroColorsPatch.cs), [ModConfiguration.cs](ModConfiguration.cs), [Plugin.cs](Plugin.cs))**:
   - Applies the **Project Kyaro Colors** look (crisper midtone clarity, balanced S-curve contrast, and toned-down vibrance) natively across every screen — **no ReShade install required**. Works independently of the game's per-area LUTs and `DisableLUT`.
   - *Technical*: Native D3D11 `IDXGISwapChain::Present` / `ResizeBuffers` hook (`INativeDetour`) compiling HLSL at runtime via `d3dcompiler_47.dll` (`Clarity.fx` Radius=3/Offset=2/Strength=0.4/Dark=0.4, `Curves.fx` Luma Contrast=0.650, `Vibrance.fx` -0.183).

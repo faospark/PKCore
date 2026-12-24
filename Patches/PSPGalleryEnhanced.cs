@@ -151,6 +151,24 @@ public static class PSPGalleryEnhanced
         TryReplaceGallery02ImgPicSprite(__instance);
     }
 
+    // ── UITips hooks (Global UI_Com_Footer styling when EnhancedGallery is on) ──
+
+    [HarmonyPatch(typeof(UITips), nameof(UITips.OpenTips))]
+    [HarmonyPostfix]
+    public static void UITips_OpenTips_Postfix(UITips __instance)
+    {
+        if (!IsEnabled || __instance == null) return;
+        ApplyFooterStyle(__instance.transform);
+    }
+
+    [HarmonyPatch(typeof(UITips), nameof(UITips.SetTips), new[] { typeof(UITips.TIPS_TYPE) })]
+    [HarmonyPostfix]
+    public static void UITips_SetTips_Postfix(UITips __instance)
+    {
+        if (!IsEnabled || __instance == null) return;
+        ApplyFooterStyle(__instance.transform);
+    }
+
     // ── Shared Styling Helpers (Zero GameObject.Find) ─────────────────────
 
     private static Transform FindCanvasRoot(Transform from)
@@ -192,38 +210,40 @@ public static class PSPGalleryEnhanced
         }
 
         // Handle UI_Com_Footer
-        Transform uiFooter = canvasRoot.Find("UI_Com_Footer(Clone)");
-        if (uiFooter != null)
+        ApplyFooterStyle(canvasRoot.Find("UI_Com_Footer(Clone)"));
+    }
+
+    private static void ApplyFooterStyle(Transform uiFooter)
+    {
+        if (uiFooter == null) return;
+
+        Transform imgBg = uiFooter.Find("Img_Bg");
+        if (imgBg == null) return;
+
+        Image originalBgImg = imgBg.GetComponent<Image>();
+        if (originalBgImg != null && originalBgImg.enabled)
+            originalBgImg.enabled = false;
+
+        Transform nestedImgBg = imgBg.Find("Img_Bg");
+        if (nestedImgBg != null && nestedImgBg.gameObject.activeSelf)
+            nestedImgBg.gameObject.SetActive(false);
+
+        if (imgBg.Find("footerbg") == null)
         {
-            Transform imgBg = uiFooter.Find("Img_Bg");
-            if (imgBg != null)
-            {
-                Image originalBgImg = imgBg.GetComponent<Image>();
-                if (originalBgImg != null && originalBgImg.enabled)
-                    originalBgImg.enabled = false;
+            GameObject footerBgGO = new GameObject("footerbg");
+            footerBgGO.transform.SetParent(imgBg, false);
+            footerBgGO.transform.SetSiblingIndex(0);
 
-                Transform nestedImgBg = imgBg.Find("Img_Bg");
-                if (nestedImgBg != null && nestedImgBg.gameObject.activeSelf)
-                    nestedImgBg.gameObject.SetActive(false);
+            RectTransform footerBgRt = footerBgGO.AddComponent<RectTransform>();
+            footerBgRt.anchorMin = new Vector2(0f, 0f);
+            footerBgRt.anchorMax = new Vector2(1f, 0f);
+            footerBgRt.pivot = new Vector2(0.5f, 0f);
+            footerBgRt.sizeDelta = new Vector2(0f, 105f);
+            footerBgRt.anchoredPosition = Vector2.zero;
 
-                if (imgBg.Find("footerbg") == null)
-                {
-                    GameObject footerBgGO = new GameObject("footerbg");
-                    footerBgGO.transform.SetParent(imgBg, false);
-                    footerBgGO.transform.SetSiblingIndex(0);
-
-                    RectTransform footerBgRt = footerBgGO.AddComponent<RectTransform>();
-                    footerBgRt.anchorMin = new Vector2(0f, 0f);
-                    footerBgRt.anchorMax = new Vector2(1f, 0f);
-                    footerBgRt.pivot = new Vector2(0.5f, 0f);
-                    footerBgRt.sizeDelta = new Vector2(0f, 105f);
-                    footerBgRt.anchoredPosition = Vector2.zero;
-
-                    Image footerBgImg = footerBgGO.AddComponent<Image>();
-                    footerBgImg.color = FooterBgTint;
-                    footerBgImg.raycastTarget = false;
-                }
-            }
+            Image footerBgImg = footerBgGO.AddComponent<Image>();
+            footerBgImg.color = FooterBgTint;
+            footerBgImg.raycastTarget = false;
         }
     }
 

@@ -87,10 +87,14 @@ public class Plugin : BasePlugin
         Patches.S2CookOffScorePatch.Update();
         Patches.LiveMiniMapPatch.Update();
         Patches.StatsMenuUnitePatch.Update();
+        Patches.S2RuneAffinityPanelPatch.Update();
         Patches.LanguageTextDumpPatch.Update();
         Patches.WarDebugBootMenuPatch.Update();
+        Patches.S2KyaroDebugRunesPatch.Update();
         Patches.CRTEffectPatch.Update();
         Patches.ProjectKyaroColorsPatch.Update();
+        Patches.ScreenshotHotkeyPatch.Update();
+        Patches.ToastNotification.Update();
         AssetLoader.Update();
     }
 
@@ -123,6 +127,7 @@ public class Plugin : BasePlugin
     {
         if (Patches.ResolutionPatch.IsEnabled)
             Patches.ResolutionPatch.LateUpdate();
+        Patches.ScreenshotHotkeyPatch.LateUpdate();
     }
 
     private void ApplyPatches()
@@ -343,6 +348,9 @@ public class Plugin : BasePlugin
         // Stats Menu Unite Info Box (Suikoden I & II) - always patched so in-game Settings toggle takes effect live
         Log.LogInfo("Patching StatsMenuUnitePatch...");
         StatsMenuUnitePatch.Initialize(harmony);
+
+        Log.LogInfo("Patching S2RuneAffinityPanelPatch...");
+        S2RuneAffinityPanelPatch.Initialize(harmony);
 
         // Language selection detection patch (TitlePanel)
         Log.LogInfo("Patching LanguageSelectionPatch...");
@@ -575,11 +583,8 @@ public class Plugin : BasePlugin
             HeroRuneSpellUnlockPatch.Initialize(harmony);
         }
 
-        if (Config.EnableKyaroDebugRunes.Value)
-        {
-            Log.LogInfo("Patching S2KyaroDebugRunesPatch...");
-            S2KyaroDebugRunesPatch.Initialize(harmony);
-        }
+        Log.LogInfo("Patching S2KyaroDebugRunesPatch...");
+        S2KyaroDebugRunesPatch.Initialize(harmony);
 
         if (Config.EnableSaveKiba.Value)
         {

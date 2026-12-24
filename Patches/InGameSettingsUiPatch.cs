@@ -328,6 +328,33 @@ public class InGameSettingsUiPatch
         },
         new CustomRowDefinition
         {
+            ObjectName = "PKCore_ScreenshotHotkeyItem",
+            TitleKey = "ScreenshotHotkey",
+            TitleFallback = "Screenshot Hotkey",
+            DescriptionKey = "ScreenshotHotkey.Description",
+            DescriptionFallback = "Allows taking native PNG screenshots with Numpad Minus (-), saved to Screenshots/.",
+            GetCurrentIndex = () => Plugin.Config.EnableScreenshotHotkey.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.EnableScreenshotHotkey.Value = enabled;
+                try
+                {
+                    Plugin.Config.EnableScreenshotHotkey.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[ScreenshotHotkey] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[ScreenshotHotkey] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
+        new CustomRowDefinition
+        {
             ObjectName = "PKCore_ScaledDownMenuItem",
             TitleKey = "ScaledDownMenu",
             TitleFallback = "Scaled-Down Menu",
@@ -1309,6 +1336,35 @@ public class InGameSettingsUiPatch
                     Plugin.Log.LogWarning($"[KrakenDialogue] Failed to save SquidFam config: {ex.Message}");
                 }
                 Plugin.Log.LogInfo($"[KrakenDialogue] Switched to: {(enabled ? "On" : "Legacy")}");
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_KyaroDebugRunesItem",
+            TitleKey = "KyaroDebugRunes",
+            TitleFallback = "Kyaro Debug Runes (F9)",
+            DescriptionKey = "KyaroDebugRunes.Description",
+            DescriptionFallback = "Restores Kyaro Town's unused developer debug event granting Bright Shield & Black Sword orbs. Press F9 to toggle.",
+            IsVisible = () => GameDetection.IsGSD2(),
+            GetCurrentIndex = () => Plugin.Config.EnableKyaroDebugRunes.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.EnableKyaroDebugRunes.Value = enabled;
+                try
+                {
+                    Plugin.Config.EnableKyaroDebugRunes.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[KyaroDebugRunes] Failed to save config: {ex.Message}");
+                }
+                S2KyaroDebugRunesPatch.ApplyCurrentState();
+                Plugin.Log.LogInfo($"[KyaroDebugRunes] Switched to: {(enabled ? "On" : "Off")}");
             }
         },
 

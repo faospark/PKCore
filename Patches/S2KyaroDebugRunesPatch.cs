@@ -2,6 +2,7 @@ extern alias GSD2;
 
 using System;
 using HarmonyLib;
+using UnityEngine.InputSystem;
 
 namespace PKCore.Patches;
 
@@ -30,9 +31,34 @@ public static class S2KyaroDebugRunesPatch
         }
     }
 
-    [HarmonyPatch(typeof(GSD2::MACHICON), nameof(GSD2::MACHICON.EventInit))]
-    [HarmonyPostfix]
-    public static void EventInit_Postfix()
+    public static void Update()
+    {
+        if (!GameDetection.IsGSD2())
+            return;
+
+        if (Keyboard.current?.f9Key?.wasPressedThisFrame == true)
+        {
+            if (Plugin.Config?.EnableKyaroDebugRunes == null)
+                return;
+
+            bool enabled = !Plugin.Config.EnableKyaroDebugRunes.Value;
+            Plugin.Config.EnableKyaroDebugRunes.Value = enabled;
+            try
+            {
+                Plugin.Config.EnableKyaroDebugRunes.ConfigFile.Save();
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning($"[S2KyaroDebugRunesPatch] Failed to save config: {ex.Message}");
+            }
+
+            ApplyCurrentState();
+            ToastNotification.Show($"Kyaro Debug Runes: {(enabled ? "ON" : "OFF")}");
+            Plugin.Log.LogInfo($"[S2KyaroDebugRunesPatch] F9 toggled EnableKyaroDebugRunes -> {(enabled ? "On" : "Off")}");
+        }
+    }
+
+    public static void ApplyCurrentState()
     {
         try
         {
@@ -42,21 +68,42 @@ public static class S2KyaroDebugRunesPatch
                 var gw = GSD2::OldSrcBase.game_work;
                 if (gw != null)
                 {
-                    gw.eventFlgON(0x3C, 0x04);
-                    Plugin.Log.LogInfo($"[S2KyaroDebugRunesPatch] Set event_flag[0x3C] |= 0x04 on {mapId} load so Obj [19] triggers Ev [19].");
+                    if (Plugin.Config?.EnableKyaroDebugRunes?.Value == true)
+                    {
+                        gw.eventFlgON(0x3C, 0x04);
+                        Plugin.Log.LogInfo($"[S2KyaroDebugRunesPatch] Set event_flag[0x3C] |= 0x04 on {mapId} so Obj [19] triggers Ev [19].");
+                    }
+                    else
+                    {
+                        gw.eventFlgOFF(0x3C, 0x04);
+                        Plugin.Log.LogInfo($"[S2KyaroDebugRunesPatch] Cleared event_flag[0x3C] &= ~0x04 on {mapId}.");
+                    }
                 }
             }
         }
         catch (Exception ex)
         {
-            Plugin.Log.LogError($"[S2KyaroDebugRunesPatch] Failed to set event_flag[0x3C] |= 0x04: {ex}");
+            Plugin.Log.LogError($"[S2KyaroDebugRunesPatch] Failed to apply event_flag[0x3C] state: {ex}");
         }
+    }
+
+    [HarmonyPatch(typeof(GSD2::MACHICON), nameof(GSD2::MACHICON.EventInit))]
+    [HarmonyPostfix]
+    public static void EventInit_Postfix()
+    {
+        if (Plugin.Config?.EnableKyaroDebugRunes?.Value != true)
+            return;
+
+        ApplyCurrentState();
     }
 
     [HarmonyPatch(typeof(GSD2::area_func), nameof(GSD2::area_func.GetEventOverlayFunction))]
     [HarmonyPrefix]
     public static void GetEventOverlayFunction_Prefix(int idx)
     {
+        if (Plugin.Config?.EnableKyaroDebugRunes?.Value != true)
+            return;
+
         try
         {
             if (!_aliasRegistered)
