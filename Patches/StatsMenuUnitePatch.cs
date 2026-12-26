@@ -168,12 +168,14 @@ public static class StatsMenuUnitePatch
             return;
         }
 
-        if (__instance == null || !__instance.IsOpen)
+        // UIMainStrengthMenu.SetMemberSelectCursor (0x1825f6cf0) is COMDAT-folded with
+        // UIMainEmblemMenu.SetEmblemListSelectCursor in GameAssembly.dll.
+        // Only react when this call belongs to the currently open UIMainStrengthMenu instance.
+        if (__instance == null || _activeMenu == null || __instance.Pointer != _activeMenu.Pointer || !__instance.IsOpen)
             return;
 
         try
         {
-            _activeMenu = __instance;
             _lastSelectedIndex = index;
 
             if (GameDetection.IsGSD2())

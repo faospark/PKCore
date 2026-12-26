@@ -425,8 +425,14 @@ public static class MemoryAutoBattlePatch
                             continue;
                         }
 
-                        var ovit = GSD2::G2_SYS.Get_ovit_data();
-                        var emblData = (ovit?.embl_data != null && runeId < ovit.embl_data.Length) ? ovit.embl_data[runeId] : null;
+                        // Match native PlayerCalcMagic / SetUseMagicIDs (0x181B7B7F7): look up emblem via G2_data_get(null, 2, runeId).
+                        var uniData = GSD2::G2_SYS.G2_data_get(null, 2, runeId);
+                        var emblData = uniData?.embl_data;
+                        if (emblData == null)
+                        {
+                            var ovit = GSD2::G2_SYS.Get_ovit_data();
+                            emblData = (ovit?.embl_data != null && runeId < ovit.embl_data.Length) ? ovit.embl_data[runeId] : null;
+                        }
                         bool isCommandRune = emblData?.info != null && emblData.info.Length > 1 && (emblData.info[1] & 2) != 0;
 
                         if (isCommandRune)
@@ -464,8 +470,8 @@ public static class MemoryAutoBattlePatch
                         }
 
                         // Resolve spell target flags so we guarantee a valid c_mokuhyo before calling SetUseMagicIDs.
-                        // Per native BattlePlayerCharacter.SpcDamageFunc (0x181B7BD60), magi.status[1] & 0x30:
-                        // 0x10 = Ally target, 0x20 = Enemy target, 0x30 = Self target.
+                        // Per native BattleParty.FindMagicPlayerMokuhyo (0x181A73D10) & SetUseMagicIDs (0x181B7B770),
+                        // magi.info[1] & 0x30: 0x10 = Ally target, 0x20 = Enemy target, 0x30 = Self target.
                         byte magicNo = 0;
                         if (action.Item >= 0 && action.Item < 4 && emblData?.magic_no != null && action.Item < emblData.magic_no.Length)
                             magicNo = emblData.magic_no[action.Item];
@@ -473,7 +479,7 @@ public static class MemoryAutoBattlePatch
                             magicNo = (byte)action.Item;
 
                         var magiData = magicNo > 0 ? GSD2::G2_SYS.G2_magi_data(magicNo) : null;
-                        byte targetFlags = (magiData?.status != null && magiData.status.Length > 1) ? magiData.status[1] : (byte)0;
+                        byte targetFlags = (magiData?.info != null && magiData.info.Length > 1) ? magiData.info[1] : (byte)0;
                         int targetMode = targetFlags & 0x30;
                         bool isFriendlyOrSelfTarget = (targetMode == 0x10 || targetMode == 0x30);
 
@@ -503,7 +509,7 @@ public static class MemoryAutoBattlePatch
 
                         bpc.c_koudou = 2;
                         if (Plugin.Config.DetailedLogs.Value)
-                            Plugin.Log.LogInfo($"[MemoryAutoBattle] Replaying Rune/Magic for charaId {charaId} (slot {charData.chara_no}): emblem={action.Monsyo}, magic={action.Item}, target={bpc.c_mokuhyo}");
+                            Plugin.Log.LogInfo($"[MemoryAutoBattle] Replaying Rune/Magic for charaId {charaId} (slot {charData.chara_no}): runeId={runeId}, emblem={action.Monsyo}, magic={action.Item}, magicNo={magicNo}, targetFlags=0x{targetFlags:X2}, ally={isFriendlyOrSelfTarget}, target={bpc.c_mokuhyo}");
                     }
                     else if (action.Koudou == 1)
                     {

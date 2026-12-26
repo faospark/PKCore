@@ -49,7 +49,6 @@ public static class S2RuneAffinityPanelPatch
     };
 
     private static GameObject _panelObj;
-    private static CanvasGroup _panelCanvasGroup;
     private static TextMeshProUGUI _titleText;
     private static Image[] _slotIcons = new Image[8];
     private static TextMeshProUGUI[] _slotRanks = new TextMeshProUGUI[8];
@@ -58,16 +57,11 @@ public static class S2RuneAffinityPanelPatch
     private static int _lastPartyIndex;
     private static UIMainEmblemMenu _activeMenu;
 
-    // Exact native UIWindowBasis animation curve (verified via LogOutput.log):
-    // Scale (0.4, 0.4, 1.0) <-> (1.0, 1.0, 1.0), Fade 0.0 <-> 1.0, 0.2s OutQuad
-    private const float AnimDuration = 0.2f;
-    private const float AnimMinScale = 0.4f;
-    private static bool _animRunning;
-    private static bool _animOpening;
-    private static float _animElapsed;
-
     public static void Initialize(Harmony harmony)
     {
+        if (Plugin.Config == null || !Plugin.Config.ShowRuneAffinitiesInMenu.Value)
+            return;
+
         harmony.PatchAll(typeof(S2RuneAffinityPanelPatch));
     }
 
@@ -84,58 +78,25 @@ public static class S2RuneAffinityPanelPatch
             return;
         }
 
-        if (__instance == null)
+        // Only react when the Runes menu opens (PartyList); ignore sub-window transitions.
+        if (__instance == null || windowType != UIMainEmblemMenu.WindowType.PartyList)
             return;
 
         try
         {
             _activeMenu = __instance;
-            StatsMenuUnitePatch.HideWindow();
 
-            bool isNew = _panelObj == null;
             EnsurePanel(__instance);
             PositionPanel(__instance);
             TryResolveSprites();
             RefreshPanel(_lastPartyIndex);
-            if (isNew || (_panelObj != null && (!_panelObj.activeSelf || (_animRunning && !_animOpening))))
-                ShowPanel();
+            if (_panelObj != null)
+                _panelObj.SetActive(true);
         }
         catch (Exception ex)
         {
             Plugin.Log.LogError($"[S2RuneAffinityPanel] Error in OpenWindow postfix: {ex.Message}");
         }
-    }
-
-    [HarmonyPatch(typeof(UIMainEmblemMenu), nameof(UIMainEmblemMenu.CloseWindow))]
-    [HarmonyPostfix]
-    public static void CloseWindow_Postfix(UIMainEmblemMenu __instance, UIMainEmblemMenu.WindowType windowType)
-    {
-        // Intentionally kept visible while any Runes menu window is active;
-        // hidden only on CloseAll().
-    }
-
-    [HarmonyPatch(typeof(UIMainEmblemMenu), nameof(UIMainEmblemMenu.Closed))]
-    [HarmonyPostfix]
-    public static void Closed_Postfix(UIMainEmblemMenu __instance)
-    {
-        if (!GameDetection.IsGSD2())
-            return;
-
-        HidePanel();
-        if (_activeMenu == __instance)
-            _activeMenu = null;
-    }
-
-    [HarmonyPatch(typeof(UIMainEmblemMenu), nameof(UIMainEmblemMenu.CloseAll))]
-    [HarmonyPostfix]
-    public static void CloseAll_Postfix(UIMainEmblemMenu __instance)
-    {
-        if (!GameDetection.IsGSD2())
-            return;
-
-        HidePanel();
-        if (_activeMenu == __instance)
-            _activeMenu = null;
     }
 
     [HarmonyPatch(typeof(UIMainEmblemMenu), nameof(UIMainEmblemMenu.SetPartyListSelectCursor))]
@@ -145,26 +106,20 @@ public static class S2RuneAffinityPanelPatch
         if (!GameDetection.IsGSD2())
             return;
 
+        // UIMainEmblemMenu.SetPartyListSelectCursor (0x1825f7570) is COMDAT-folded
+        // with UIMainEquipMenu.SetMemberSelectCursor in GameAssembly.dll.
+        // Only refresh when this call belongs to the active Runes menu.
+        if (__instance == null || _activeMenu == null || __instance.Pointer != _activeMenu.Pointer)
+            return;
+
         _lastPartyIndex = index;
 
-        if (Plugin.Config == null || !Plugin.Config.ShowRuneAffinitiesInMenu.Value)
-        {
-            HidePanel();
-            return;
-        }
-
-        if (__instance == null || !__instance.IsOpen)
+        if (_panelObj == null || !_panelObj.activeSelf)
             return;
 
         try
         {
-            _activeMenu = __instance;
-            EnsurePanel(__instance);
-            PositionPanel(__instance);
-            TryResolveSprites();
             RefreshPanel(index);
-            if (_panelObj != null)
-                _panelObj.SetActive(true);
         }
         catch (Exception ex)
         {
@@ -174,84 +129,28 @@ public static class S2RuneAffinityPanelPatch
 
     public static void Update()
     {
-        try
-        {
-            // Tie visibility strictly to whether the Runes party list window is active on screen.
-            // This keeps Rune Affinities visible through every rune/spell/command sub-view and
-            // closes it only when actually leaving the Runes tab.
-            if (_panelObj != null && _activeMenu != null)
-            {
-                bool runesTabActive = _activeMenu.m_partyList != null && _activeMenu.m_partyList.gameObject.activeInHierarchy;
-                if (!runesTabActive && _panelObj.activeSelf && (!_animRunning || _animOpening))
-                {
-                    HidePanel();
-                }
-                else if (runesTabActive && (!_panelObj.activeSelf || (_animRunning && !_animOpening)))
-                {
-                    ShowPanel();
-                }
-            }
-
-            if (!_animRunning)
-                return;
-
-            if (_panelObj == null)
-            {
-                _animRunning = false;
-                return;
-            }
-
-            _animElapsed += Time.unscaledDeltaTime;
-            float t = Mathf.Clamp01(_animElapsed / AnimDuration);
-            // OutQuad easing: 1 - (1 - t)^2
-            float eased = 1f - (1f - t) * (1f - t);
-
-            float alpha = _animOpening ? eased : (1f - eased);
-            float scale = Mathf.Lerp(AnimMinScale, 1f, alpha);
-
-            _panelObj.transform.localScale = new Vector3(scale, scale, 1f);
-            if (_panelCanvasGroup != null)
-                _panelCanvasGroup.alpha = alpha;
-
-            if (t >= 1f)
-            {
-                _animRunning = false;
-                if (!_animOpening)
-                    _panelObj.SetActive(false);
-            }
-        }
-        catch (Exception ex)
-        {
-            _animRunning = false;
-            Plugin.Log.LogWarning($"[S2RuneAffinityPanel] Update error: {ex.Message}");
-        }
-    }
-
-    private static void ShowPanel()
-    {
-        if (_panelObj == null)
+        if (_panelObj == null || !_panelObj.activeSelf)
             return;
 
-        _panelObj.SetActive(true);
-        _animOpening = true;
-        _animElapsed = 0f;
-        _animRunning = true;
-        _panelObj.transform.localScale = new Vector3(AnimMinScale, AnimMinScale, 1f);
-        if (_panelCanvasGroup != null)
-            _panelCanvasGroup.alpha = 0f;
+        try
+        {
+            if (_activeMenu == null || !_activeMenu.IsOpen || !_activeMenu.gameObject.activeInHierarchy)
+            {
+                HidePanel();
+                _activeMenu = null;
+            }
+        }
+        catch
+        {
+            HidePanel();
+            _activeMenu = null;
+        }
     }
 
     private static void HidePanel()
     {
-        if (_panelObj == null || !_panelObj.activeSelf)
-        {
-            _animRunning = false;
-            return;
-        }
-
-        _animOpening = false;
-        _animElapsed = 0f;
-        _animRunning = true;
+        if (_panelObj != null && _panelObj.activeSelf)
+            _panelObj.SetActive(false);
     }
 
     private static void TryResolveSprites()
@@ -436,7 +335,6 @@ public static class S2RuneAffinityPanelPatch
         rootCg.alpha = 1f;
         rootCg.interactable = false;
         rootCg.blocksRaycasts = false;
-        _panelCanvasGroup = rootCg;
 
         // Header label
         var titleGo = new GameObject("PKCore_AffinityTitle");
