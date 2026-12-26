@@ -118,16 +118,24 @@ public static class S2RuneAffinityPanelPatch
     [HarmonyPostfix]
     public static void Closed_Postfix(UIMainEmblemMenu __instance)
     {
-        // Visibility is driven strictly by m_partyList active state in Update()
-        // so switching rune/command views never closes the panel.
+        if (!GameDetection.IsGSD2())
+            return;
+
+        HidePanel();
+        if (_activeMenu == __instance)
+            _activeMenu = null;
     }
 
     [HarmonyPatch(typeof(UIMainEmblemMenu), nameof(UIMainEmblemMenu.CloseAll))]
     [HarmonyPostfix]
     public static void CloseAll_Postfix(UIMainEmblemMenu __instance)
     {
-        // Visibility is driven strictly by m_partyList active state in Update()
-        // so switching rune/command views never closes the panel.
+        if (!GameDetection.IsGSD2())
+            return;
+
+        HidePanel();
+        if (_activeMenu == __instance)
+            _activeMenu = null;
     }
 
     [HarmonyPatch(typeof(UIMainEmblemMenu), nameof(UIMainEmblemMenu.SetPartyListSelectCursor))]
