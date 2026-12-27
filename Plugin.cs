@@ -360,6 +360,10 @@ public class Plugin : BasePlugin
         Log.LogInfo("Patching MenuScalePatch...");
         harmony.PatchAll(typeof(MenuScalePatch));
 
+        // Display recruited Stars of Destiny count below potch in the in-game menu header
+        Log.LogInfo("Patching MenuRecruitCountPatch...");
+        harmony.PatchAll(typeof(MenuRecruitCountPatch));
+
         // Apply SMAA patch (always patched so live Sprite Mode toggle takes effect immediately)
         Log.LogInfo($"Patching SMAAPatch (SpriteMode: {Config.SpriteMode.Value})...");
         harmony.PatchAll(typeof(SMAAPatch));

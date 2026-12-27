@@ -437,6 +437,33 @@ public class InGameSettingsUiPatch
                 Plugin.Log.LogInfo($"[StatsUniteBox] Switched to: {(enabled ? "On" : "Off")}");
             }
         },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_RuneAffinitiesBoxItem",
+            TitleKey = "RuneAffinitiesBox",
+            TitleFallback = "Rune Affinities Box",
+            DescriptionKey = "RuneAffinitiesBox.Description",
+            DescriptionFallback = "Shows or hides the Elemental Rune Affinities panel on the Suikoden II Runes menu.",
+            GetCurrentIndex = () => Plugin.Config.ShowRuneAffinitiesInMenu.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.ShowRuneAffinitiesInMenu.Value = enabled;
+                try
+                {
+                    Plugin.Config.ShowRuneAffinitiesInMenu.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[RuneAffinitiesBox] Failed to save config: {ex.Message}");
+                }
+                Plugin.Log.LogInfo($"[RuneAffinitiesBox] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
 
         // --- World Map ---
         new CustomRowDefinition

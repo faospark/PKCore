@@ -703,6 +703,30 @@ internal static class SettingsUiLocalization
             ["zh-TW"] = "開啟或關閉狀態選單上的協力攻擊資訊視窗。",
             ["zh-CN"] = "开启或关闭状态菜单上的协力攻击信息窗口。",
         },
+        ["RuneAffinitiesBox"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["en"] = "Rune Affinities Box",
+            ["ja"] = "紋章適性表示",
+            ["fr"] = "Affinités de runes",
+            ["de"] = "Runen-Affinitäten-Fenster",
+            ["es"] = "Panel Afinidad Runas",
+            ["it"] = "Riquadro Affinità Rune",
+            ["ko"] = "문장 적성 창",
+            ["zh-TW"] = "紋章適性視窗",
+            ["zh-CN"] = "纹章适性窗口",
+        },
+        ["RuneAffinitiesBox.Description"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["en"] = "Shows or hides the Elemental Rune Affinities panel on the Suikoden II Runes menu.",
+            ["ja"] = "幻想水滸伝IIの紋章メニューに属性紋章適性パネルを表示・非表示にします。",
+            ["fr"] = "Affiche ou masque le panneau des affinités élémentaires des runes dans le menu Runes de Suikoden II.",
+            ["de"] = "Zeigt das Elementar-Runen-Affinitäten-Fenster im Runen-Menü von Suikoden II an oder blendet es aus.",
+            ["es"] = "Muestra u oculta el panel de afinidades elementales de runas en el menú de Runas de Suikoden II.",
+            ["it"] = "Mostra o nasconde il pannello delle affinità elementali delle rune nel menu Rune di Suikoden II.",
+            ["ko"] = "환상수호전 II 문장 메뉴의 속성 문장 적성 패널을 표시하거나 숨깁니다.",
+            ["zh-TW"] = "開啟或關閉幻想水滸傳 II 紋章選單上的屬性紋章適性面板。",
+            ["zh-CN"] = "开启或关闭幻想水浒传 II 纹章菜单上的属性纹章适性面板。",
+        },
         ["BattleUITips"] = new(StringComparer.OrdinalIgnoreCase)
         {
             ["en"] = "Battle UI Tips",

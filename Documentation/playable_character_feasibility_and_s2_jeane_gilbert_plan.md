@@ -15,7 +15,7 @@ This document records the technical feasibility analysis for adding new playable
 | Approach | Feasibility | Complexity | Key Constraints & Blockers |
 | :--- | :--- | :--- | :--- |
 | **A. Promote existing NPC IDs `116` (Jeane) & `121` (Gilbert) in Suikoden II** | **High** | **Moderate** | Requires expanding `c_kotei_dat`, `c_varia_dat`, and `arms_data` to `>= 122`; patching `Overlay_partychg`/`Overlay_partychg1` `< 0x52` loops; synthesizing `P_GRAPH_DATA` / `OPD_DATA` battle sprite sheets & action tables at runtime |
-| **B. Repurpose empty slot `84` (Suikoden II)** | **High** | **Moderate** | Slot `84` (`Bonaparte` in `gamedata.json`) is zeroed in `c_kotei_dat`/`c_varia_dat` (`len = 85`), lacks `arms_data` (`len = 84`), lacks `player_tbl` entry, and is skipped by `Overlay_partychg` (`< 0x52`) |
+| **B. Repurpose empty slot `84` (Suikoden II)** | **High** | **Moderate** | Slot `84` (`g2_name_h.BAK2`; no internal link to Bonaparte `text[916]`) is zeroed in `c_kotei_dat`/`c_varia_dat` (`len = 85`), blanked to `■` at `text[85]`, sits between `MI2` (`83`) and non-combatant `APP` (`85`), lacks `arms_data` (`len = 84`), lacks `player_tbl` entry, and is skipped by `Overlay_partychg` (`< 0x52`) |
 | **C. Add brand-new ID `>= 128` (`128..254`)** | **Moderate–High** | **High** | `chara_id` is typed as `byte` (`1..254` hard ceiling; `0` / `255` are sentinels). Requires also expanding `chara_flag`/`ckd_info`/`suki_value` (default `128`) and bypassing `G2_SYS.G2_chara_size` (`< 0x80`) |
 | **D. Exceed 6 active battle party members** | **Very Low** | **Extreme** | Hardcoded `6`-slot bounds in `BattleManager.PlayerInit`, `PARTY_DATA`, `UIBattleWindowUnit.MAX_MEMBER_NUM = 6`, GSD1 `GAME_WORK.player_data[6]`, and GSD1 `BATTLE_WORK.p_battle_data[7]` |
 

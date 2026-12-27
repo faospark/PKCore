@@ -1,4 +1,5 @@
 mod cmd_aliases;
+mod cmd_bundle;
 mod cmd_disasm;
 mod cmd_index;
 mod cmd_meta;
@@ -45,6 +46,8 @@ pub enum Commands {
     Aliases(cmd_aliases::AliasesArgs),
     /// Static analysis of unused Suikoden II English map dialogue IDs
     UnusedText(cmd_unused_text::UnusedTextArgs),
+    /// Resolve Unity Addressables keys to .bundle filenames from catalog.json
+    Bundle(cmd_bundle::BundleArgs),
 }
 
 fn main() -> Result<()> {
@@ -59,5 +62,6 @@ fn main() -> Result<()> {
         Commands::Index(args) => cmd_index::run(args),
         Commands::Aliases(args) => cmd_aliases::run(args),
         Commands::UnusedText(args) => cmd_unused_text::run(args),
+        Commands::Bundle(args) => cmd_bundle::run(args),
     }
 }

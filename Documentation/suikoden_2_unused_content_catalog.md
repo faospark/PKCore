@@ -67,9 +67,9 @@ The retail `GSD2.dll` retains several inactive developer test classes populated 
 * The bathhouse engine internally allocates **8 bather actor slots**, while vanilla gameplay only ever instantiates up to **6** bathers, leaving 2 internal slots unused.
 * See [suikoden_2_character_attributes_gender_and_baths.md](suikoden_2_character_attributes_gender_and_baths.md).
 
-### Zeroed Character Slot `84` (`Bonaparte`) & `"NA-"` Placeholders
+### Zeroed Character Slot `84` (`g2_name_h.BAK2`) & `"NA-"` Placeholders
 
-* `CHARA_DATA.c_kotei_dat` and `CHARA_DATA.c_varia_dat` are allocated with length `85` (`0x55`, indices `0..84`). Indices `1..83` are populated, while index `84` (`Bonaparte` in `gamedata.json`) is completely zeroed out, lacks `arms_data` (length `84`) and `player_tbl` entries, and is skipped by `Overlay_partychg`'s `< 0x52` loop.
+* `CHARA_DATA.c_kotei_dat` and `CHARA_DATA.c_varia_dat` are allocated with length `85` (`0x55`, indices `0..84`). Indices `1..83` are populated, while index `84` (`g2_name_h.BAK2`, sitting immediately between `MI2` at `83` and the first non-combatant ally NPC `APP` / Apple at `85`) has text ID `85` blanked to `■` (`text_gsd2_ja`) / empty (`text_gsd2_en`), is completely zeroed out in `Data0.json`, lacks `arms_data` (length `84`) and `player_tbl` entries, and is skipped by `Overlay_partychg`'s `< 0x52` loop. Note: there is no internal binary/text link confirming that `BAK2` refers to Bonaparte (`text_gsd2_ja[916]` = `ボナパルト`); that label came only from an external reference table (`gamedata.json`).
 * In `CHARA_DATA.chara_flag` (length `128`), indices `126..127` are `"NA-"` placeholder slots.
 * See [playable_character_feasibility_and_s2_jeane_gilbert_plan.md](playable_character_feasibility_and_s2_jeane_gilbert_plan.md).
 

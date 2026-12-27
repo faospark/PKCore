@@ -9,6 +9,8 @@ pub const DEFAULT_DECRYPTED_SAVES: &str =
     r"D:\SteamLibrary\steamapps\common\Suikoden I and II HD Remaster\SuikodenFix\Decrypted";
 pub const DEFAULT_MOBO_DIR: &str = r"D:\Modding\suikodum\Mobobehaviour\Suikoden2";
 pub const DEFAULT_TEXT_FILE: &str = r"D:\Modding\suikodum\TextAsset\text_gsd2_en";
+pub const DEFAULT_ADDRESSABLES_CATALOG: &str =
+    r"D:\SteamLibrary\steamapps\common\Suikoden I and II HD Remaster\Suikoden I and II HD Remaster_Data\StreamingAssets\aa\catalog.json";
 
 pub fn tools_dir() -> PathBuf {
     if let Ok(exe) = std::env::current_exe() {

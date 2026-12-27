@@ -1,3 +1,5 @@
+extern alias GSD2;
+
 using HarmonyLib;
 using Il2CppInterop.Runtime.Injection;
 using UnityEngine;
@@ -39,6 +41,16 @@ namespace PKCore.Patches
             }
 
             _initialized = true;
+            try
+            {
+                var harmony = new Harmony("faospark.pkcore.debugmenu2");
+                harmony.PatchAll(typeof(EventHistoryFeedPatch));
+                Plugin.Log.LogInfo("[EnableDebugMenu2] Patched GSD2 EVENTCON.ECommandLineEnd -> DebugMenuEventHistoryPanel");
+            }
+            catch (System.Exception ex)
+            {
+                Plugin.Log.LogWarning($"[EnableDebugMenu2] Failed to patch EventHistory feed: {ex.Message}");
+            }
             Plugin.Log.LogInfo("[EnableDebugMenu2] Initialized scene listener + F9 hotkey runner");
         }
 
@@ -61,10 +73,12 @@ namespace PKCore.Patches
                     Plugin.Log.LogInfo("[EnableDebugMenu2] Created Dbg GameObject on demand");
                 }
 
-                if (dbgInstance != null && _panelOpen)
+                if (dbgInstance != null)
                 {
                     var debugState = dbgInstance.debugMenu;
-                    Plugin.Log.LogInfo($"[EnableDebugMenu2] Dbg.debugMenu -> {(debugState != null ? debugState.name : "null")}");
+                    if (debugState != null)
+                        debugState.gameObject.SetActive(_panelOpen);
+                    Plugin.Log.LogInfo($"[EnableDebugMenu2] Dbg.debugMenu -> {(debugState != null ? debugState.name : "null")} (active={_panelOpen})");
                 }
 
                 var debugRoot = UnityEngine.Object.FindObjectOfType<DebugMenuRoot>(true);
@@ -78,13 +92,17 @@ namespace PKCore.Patches
 
                 if (debugRoot != null)
                 {
+                    debugRoot.SetDebugInfoEnable(_panelOpen);
+                    debugRoot.SetDebugEventHistoryEnable(_panelOpen);
                     debugRoot.SetActive(_panelOpen);
-                    if (_panelOpen)
-                    {
-                        debugRoot.SetDebugInfoEnable(true);
-                        debugRoot.SetDebugEventHistoryEnable(true);
-                    }
                     Plugin.Log.LogInfo($"[EnableDebugMenu2] DebugMenuRoot.SetActive({_panelOpen}) complete");
+                }
+
+                var historyPanel = UnityEngine.Object.FindObjectOfType<DebugMenuEventHistoryPanel>(true);
+                if (historyPanel != null)
+                {
+                    historyPanel.isEnable = _panelOpen;
+                    historyPanel.gameObject.SetActive(_panelOpen);
                 }
             }
             catch (System.Exception ex)
@@ -144,6 +162,7 @@ namespace PKCore.Patches
                     debugRoot.SetActive(true);
                     debugRoot.SetDebugInfoEnable(true);
                     debugRoot.SetDebugEventHistoryEnable(true);
+                    _panelOpen = true;
                     Plugin.Log.LogInfo($"[EnableDebugMenu2] Enabled native DebugMenuRoot + InfoPanel + EventHistory in {scene.name}");
                 }
             }
@@ -185,6 +204,66 @@ namespace PKCore.Patches
                     return found;
             }
             return null;
+        }
+
+        [HarmonyPatch(typeof(GSD2::EVENTCON), "ECommandLineEnd")]
+        private static class EventHistoryFeedPatch
+        {
+            private static DebugMenuEventHistoryPanel _cachedPanel;
+
+            [HarmonyPrefix]
+            private static void Prefix(GSD2::EVENTCON __instance, int cno)
+            {
+                if (!Plugin.Config.EnableDebugMenu2.Value || __instance == null)
+                    return;
+
+                try
+                {
+                    if (_cachedPanel == null)
+                        _cachedPanel = UnityEngine.Object.FindObjectOfType<DebugMenuEventHistoryPanel>(true);
+
+                    if (_cachedPanel == null || !_cachedPanel.isEnable)
+                        return;
+
+                    var coml = __instance.coml;
+                    if (coml == null || cno < 0 || cno >= coml.Length)
+                        return;
+
+                    var cmd = coml[cno];
+                    if (cmd == null)
+                        return;
+
+                    string areaName = !string.IsNullOrEmpty(MACHICON_OnMapInitPatch.CurrentMapId)
+                        ? MACHICON_OnMapInitPatch.CurrentMapId
+                        : (__instance.mdat != null ? __instance.mdat.name : "gsd2");
+
+                    int initCmd = (cmd.command != null && cmd.command.Length > 0) ? cmd.command[0] : -1;
+
+                    var eld = new DebugMenuEventHistoryPanel.EventLogData
+                    {
+                        areaName = areaName,
+                        mapNo = 0,
+                        eventObjNo = $"cno:{cno}",
+                        id = $"{areaName}:cno{cno}:p{cmd.pno}:op{initCmd}",
+                        catrgory = cmd.flg,
+                        posx = 0,
+                        posy = 0,
+                        initCmd = initCmd,
+                        currentIdx = cmd.cmdIdx,
+                        ano = cmd.pno,
+                        isEnd = true,
+                        isWalk = false
+                    };
+
+                    _cachedPanel.currentAreaName = areaName;
+                    _cachedPanel.EventLog_Insert(eld, null, false);
+                    _cachedPanel.isChanged = true;
+                }
+                catch (System.Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[EnableDebugMenu2] EventHistory feed error: {ex.Message}");
+                }
+            }
         }
     }
 }
