@@ -42,10 +42,10 @@ Defined in `Suisource/GSDShare/GSDShare/MapSpriteHD.cs` (inherits `MapComponentH
 
 - **Why it matters for custom object injection:**
   - `MapBGManagerHD.SetSpriteSortingOrder(int py)` recalculates `sortingOrder` every frame for everything in `MapBGManagerHD.sprites`.
-  - **Cross-reference ([S2CustomObjectInsertionPatch.cs](file:///d:/Appz/SuikodenModding/PKCore/Patches/S2CustomObjectInsertionPatch.cs#L555-L610)):** When injecting a custom object or NPC into a map, `PKCore` attaches a `MapSpriteHD` component (`hasSpriteRenderer = true`, `spriteRenderer = sr`, `Size = (100, 100, 0.2f)`) and registers it into `MapBGManagerHD.sprites`. Without `MapSpriteHD`, the object will not depth-sort against the player as you walk in front of or behind it.
+  - **Cross-reference ([S2CustomObjectInsertionPatch.cs](../Patches/S2CustomObjectInsertionPatch.cs#L555-L610)):** When injecting a custom object or NPC into a map, `PKCore` attaches a `MapSpriteHD` component (`hasSpriteRenderer = true`, `spriteRenderer = sr`, `Size = (100, 100, 0.2f)`) and registers it into `MapBGManagerHD.sprites`. Without `MapSpriteHD`, the object will not depth-sort against the player as you walk in front of or behind it.
   - **Gotcha (`Awake` overwrite):** `MapSpriteHD.Awake()` (`0x18226D480`) overwrites `sortingOrder` and transform values on initialization, which is why `S2CustomObjectInsertionPatch` stores and re-applies custom transforms/sorting *after* `Awake()`.
 - **Why it matters for custom textures:**
-  - **Cross-reference ([MapSpriteHDPatch.cs](file:///d:/Appz/SuikodenModding/PKCore/Patches/MapSpriteHDPatch.cs#L13-L52)):** Overworld and map props with `MapSpriteHD` often use `Renderer.material.mainTexture` directly rather than a `SpriteRenderer` sprite. Standard `SpriteRenderer` texture hooks miss them, so `PKCore` postfixes `MapSpriteHD.Awake` to replace both `renderer.material.mainTexture` and `spriteRenderer.sprite`.
+  - **Cross-reference ([MapSpriteHDPatch.cs](../Patches/MapSpriteHDPatch.cs#L13-L52)):** Overworld and map props with `MapSpriteHD` often use `Renderer.material.mainTexture` directly rather than a `SpriteRenderer` sprite. Standard `SpriteRenderer` texture hooks miss them, so `PKCore` postfixes `MapSpriteHD.Awake` to replace both `renderer.material.mainTexture` and `spriteRenderer.sprite`.
 - **Key JSON / Runtime Fields:**
   - `objID` (`ID` getter at `0x1803BF9A0`) — Links to `MACHIDAT.eventobj[objID]`.
   - `priorityOffset` (`Vector3`, e.g. `y: 60.0`) — Constant Y/Z bias applied in `SetSortingOrder(int n, bool isLadder)` (`0x18226D920`).
@@ -60,7 +60,7 @@ Defined in `Suisource/GSDShare/GSDShare/MapEventObjectHD.cs` and `MapObjAnimHD.c
     - `SetPosition(Vector2 pos, bool isVisible, bool isSetFromInitEvent)` (`0x182260FB0`) — Syncs transform and active state when `positionSync` / `visibleSync` are enabled.
     - `ExclusiveCheck(bool isVisible)` (`0x182260E20`) — Toggles `ExclusiveObject` / `initDisableObject` (used to swap or hide blockers/props).
     - `OnDoor(bool isOpen)` (`0x182260EA0`) — Plays `doorOpenAnimationID` or `doorCloseAnimationID` from `MapObjAnimHD.animationInfo[]`.
-  - **Cross-reference ([S2CustomObjectInsertionPatch.cs](file:///d:/Appz/SuikodenModding/PKCore/Patches/S2CustomObjectInsertionPatch.cs#L612-L625)):** `PKCore` attaches `MapEventObjectHD` (`positionSync = true`, `visibleSync = true`) and registers it in `MapBGManagerHD.eventObjects` (initializing the `List<MapEventObjectHD>` if null) so injected objects stay synced with map state.
+  - **Cross-reference ([S2CustomObjectInsertionPatch.cs](../Patches/S2CustomObjectInsertionPatch.cs#L612-L625)):** `PKCore` attaches `MapEventObjectHD` (`positionSync = true`, `visibleSync = true`) and registers it in `MapBGManagerHD.eventObjects` (initializing the `List<MapEventObjectHD>` if null) so injected objects stay synced with map state.
 - **Observed Data Across the 99 `MapEventObjectHD` JSONs (`Suikoden2\`):**
   - **Doors (`doorObject = 1`):** Most standard doors use `doorOpenAnimationID = 1`, `doorCloseAnimationID = 2` (or `0 / 1`). Multi-door maps (e.g. castles/mansions) use distinct pairs: `6 / 7`, `12 / 13`, `19 / 20`, and `21 / 22`.
   - **Dynamic Add-On Objects (`addObj = 1`):** `MapEventObjectHD #21926.json`, `#21929.json`, `#22009.json` use `objID = 22, 23, 24` with matching `eventNo = 22, 23, 24`.

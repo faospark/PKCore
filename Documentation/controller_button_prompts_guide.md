@@ -50,3 +50,5 @@ Textures/
 ```
 
 Any subfolder organization within these directories is indexed automatically by filename (without extension).
+
+The in-game Manual Controls page (`UIManual.GetPageImagePath`, page index 1) also automatically swaps to match the selected **Button Prompts** preset (`ps`, `ps5`, `xbox`, or `nsw`).

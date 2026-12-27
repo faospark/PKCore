@@ -4,7 +4,7 @@
 
 The NPC Portrait System allows custom portrait injection for NPCs that don't have portraits in the base game, as well as expression switching for existing characters. It features a flexible directory search system, character name mapping, expression variants, DDS (BC1/BC3/BC7) texture acceleration, and automatic game-specific detection.
 
-**Note:** Full support is active for both **Suikoden I** and **Suikoden II**.
+**Note:** Full support is active for both **Suikoden I** and **Suikoden II** across all **8 official game languages**. See [multilanguage_npc_portraits_guide.md](../Documentation/multilanguage_npc_portraits_guide.md) for the complete multi-language reference, `@` / `#<id>@` speaker directive syntax, `PortraitNameAliases.json`, and step-by-step tutorials.
 
 ---
 
@@ -201,7 +201,7 @@ PKCore also extends portrait rendering to the **Save / Load screen** (`ShowSaveS
 ## Diagnostics & Troubleshooting
 
 1. **Find Dialogue Message IDs**: Enable `LogTextIDs = true` in `BepInEx/config/faospark.pkcore.cfg`.
-2. **Dump Dialogue Database**: Enable `DumpTextDatabase = true` to generate cumulative JSON dumps in `PKCore/Debug/TextDB_GSD1.json` and `TextDB_GSD2.json`.
+2. **Dump Dialogue Database**: Enable `DumpAllLanguageTexts = true` to export all built-in language tables into `PKCore/Languages/dump/{s1,s2,shared}/<lang>/` on next launch (auto-resets to `false`).
 3. **Check Console Output**:
    ```
    [PortraitSystem] Found: GSD2/NPCPortraits/fp_140_blood.dds

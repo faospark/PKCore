@@ -75,15 +75,15 @@ In addition, the patch restores **Leona** to the Dunan Castle Tavern (`vk08`), r
 
 ## 3. Epilogue Leona Restoration (Decoupled Patch)
 
-To preserve clean modular architecture, Leona's post-game tavern restoration is implemented in its own dedicated patch: [`S2EpilogueLeonaPatch.cs`](file:///d:/Appz/SuikodenModding/PKCore/Patches/S2EpilogueLeonaPatch.cs) (`s2EpilogueLeona`).
+To preserve clean modular architecture, Leona's post-game tavern restoration is implemented in its own dedicated patch: [`S2EpilogueLeonaPatch.cs`](../Patches/S2EpilogueLeonaPatch.cs) (`s2EpilogueLeona`).
 
-See [`suikoden_2_epilogue_leona.md`](file:///d:/Appz/SuikodenModding/PKCore/Documentation/suikoden_2_epilogue_leona.md) for full architectural documentation.
+See [`suikoden_2_epilogue_leona.md`](suikoden_2_epilogue_leona.md) for full architectural documentation.
 
 ---
 
 ## 3. Replay Engine Architecture
 
-The patch is implemented in [`S2FinalBossReplayPatch.cs`](file:///d:/Appz/SuikodenModding/PKCore/Patches/S2FinalBossReplayPatch.cs) and hooked into `MachiLoader_Load_Patch.Prefix` in [`MapTrackingPatch.cs`](file:///d:/Appz/SuikodenModding/PKCore/Patches/MapTrackingPatch.cs):
+The patch is implemented in [`S2FinalBossReplayPatch.cs`](../Patches/S2FinalBossReplayPatch.cs) and hooked into `MachiLoader_Load_Patch.Prefix` in [`MapTrackingPatch.cs`](../Patches/MapTrackingPatch.cs):
 
 ```csharp
 [HarmonyPatch(typeof(MACHICON), "EventInit")]

@@ -201,7 +201,7 @@ PKCore also extends portrait rendering to the **Save / Load screen** (`ShowSaveS
 ## Diagnostics & Troubleshooting
 
 1. **Find Dialogue Message IDs**: Enable `LogTextIDs = true` in `BepInEx/config/faospark.pkcore.cfg`.
-2. **Dump Dialogue Database**: Enable `DumpTextDatabase = true` to generate cumulative JSON dumps in `PKCore/Debug/TextDB_GSD1.json` and `TextDB_GSD2.json`.
+2. **Dump Dialogue Database**: Enable `DumpAllLanguageTexts = true` to export all built-in language tables into `PKCore/Languages/dump/{s1,s2,shared}/<lang>/` on next launch (auto-resets to `false`).
 3. **Check Console Output**:
    ```
    [PortraitSystem] Found: GSD2/NPCPortraits/fp_140_blood.dds

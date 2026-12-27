@@ -6,7 +6,7 @@ In vanilla **Suikoden II HD Remaster**, entering the epilogue/post-game free roa
 
 > *"Leona went to one of the towns nearby to restock on spirits."*
 
-The **`s2EpilogueLeona`** patch ([`S2EpilogueLeonaPatch.cs`](file:///d:/Appz/SuikodenModding/PKCore/Patches/S2EpilogueLeonaPatch.cs)) restores Leona (`fpno = 91`) to her rightful place behind the bar counter and completely restores the Castle Party Change menu in post-game free roam.
+The **`s2EpilogueLeona`** patch ([`S2EpilogueLeonaPatch.cs`](../Patches/S2EpilogueLeonaPatch.cs)) restores Leona (`fpno = 91`) to her rightful place behind the bar counter and completely restores the Castle Party Change menu in post-game free roam.
 
 ---
 

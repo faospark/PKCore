@@ -479,7 +479,7 @@ The following table catalogs every possible statue combination from `0x00` throu
 | 255 | `0xFF` | `11111111` | Turtle | Turtle | Turtle | Turtle | Stone of Magic [Item #22] | Item |
 
 ## 7. Technical Cross-References & Source Code Anchors
-- **Disassembly Extraction Script**: `tools/parse_statues_accurate.py`
+- **Disassembly Extraction Script**: *(Legacy `tools/parse_statues_accurate.py` — superseded by `suikotool.exe`)*
 - **Full JSON Dataset**: `tools/statues_accurate_table.json`
 - **IL2CPP Assembly Location**: `GameAssembly.dll` @ `VA 0x1821B09B0` (`syugoitm$$.cctor`)
 - **Castle Living Quarters Map**: `vk20` (Jude's Workshop)

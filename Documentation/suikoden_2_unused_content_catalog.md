@@ -10,9 +10,16 @@ Every entry below was verified directly against the shipped HD Remaster files ra
 
 ## 1. Leftover Programmer Debug Overlays & Test Harnesses (`GSD2.dll`)
 
-### Kyaro Town Kitchen Debug Cheat Overlay (`Overlay_A12_Debug`)
+### Kyaro Town Kitchen Debug Cheat Overlay (`Overlay_A12_Debug`) — [Restored in `PKCore`]
 
+> **Status: Already Implemented in `PKCore`** — Turn on **EnableKyaroDebugRunes** under `[05 Game : Suikoden 2]` (off by default; you can also press `F9` while in Suikoden II to toggle it live). Implemented in [S2KyaroDebugRunesPatch.cs](../Patches/S2KyaroDebugRunesPatch.cs) — do **not** create a duplicate patch for this overlay.
+
+**In-Game Context (What the Player Sees):**
+In **Kyaro Town**, inside **Genkaku's House kitchen** (`va12`), inspecting the **"Hidden Stash of Snacks"** next to the stove normally just plays a short flavor-text message. However, the developers left a hidden cheat event on that exact spot: when enabled, inspecting the snacks displays **"Obtained Bright Shield Orb."** and **"Obtained Dark Sword Orb."**, automatically moves the **Bright Shield Orb** onto **Riou** and the **Dark Sword Orb** onto **Jowy** (removing them from the party bag), and then reverts the spot back to the normal **"Hidden Stash of Snacks"** message.
+
+**Technical Details:**
 * **Source**: `Suisource/GSD2/GSD2/EventOverlayClass/Overlay_A12_Debug.cs`
+* **PKCore Patch**: [S2KyaroDebugRunesPatch.cs](../Patches/S2KyaroDebugRunesPatch.cs) (hooks `area_func.GetEventOverlayFunction` to alias `"Overlay_a12_Debug_Init"` → `"Overlay_A12_Debug_Init"` in `eventOverlayFuncTbl`, and sets `event_flag[0x3C] |= 0x04` on `MACHICON.EventInit` when entering `va12`).
 * **Entry VA**: `0x181F73010` (virtual override of `OverlayClassBase.Entry`, resolved dynamically via `area_func.GetEventOverlayFunction(27)` at `VA 0x181AC9EB0`; string literals `"Overlay_A12_Debug_Init"` at `0x383ACD8` and `"Overlay_a12_Debug_Init"` at `0x383B2F0` remain in metadata).
 * **Map Wiring (`va12` — Genkaku's House, Kitchen)**:
   * Wired to **`va12` Submap 0, Event `19`** (`Obj [11]` at tile `(67, 20)` — the **"Hidden Stash of Snacks"** interactable next to the stove/Foot-Washing Pail, `message:1001120177`), with `va12.overlay_func = [26, 27]` (`26` = `"OverlayAddItem2Init"`, `27` = `"Overlay_a12_Debug_Init"`).
@@ -20,7 +27,7 @@ Every entry below was verified directly against the shipped HD Remaster files ra
 * **Why It Is Double-Locked / Unreachable in Vanilla HD Remaster**:
   1. **Flag Gate**: `event_flag[0x3C] & 0x04` is never set during normal gameplay.
   2. **HD Remaster Case-Sensitivity Bug**: In `area_func..cctor` (`VA 0x181AA3B80`), `eventOverlayFuncTbl` is a default case-sensitive `Dictionary<string, Type>` registering `typeof(Overlay_A12_Debug)` under **`"Overlay_A12_Debug_Init"`** (uppercase `A`, `0x181AA87CA`), while `g_area_func_name[27]` stores **`"Overlay_a12_Debug_Init"`** (lowercase `a`, `0x181AB3138`). Calling `GetEventOverlayFunction(27)` therefore fails `ContainsKey` and falls back to `DummyOverlayFunc` unless patched.
-* **Verified Runtime Behavior (Restored in `PKCore` via `EnableKyaroDebugRunes` under `[05 Game : Suikoden 2]`, off by default)**:
+* **Verified Step-by-Step Execution**:
   1. `Ev [19]` calls `OverlayAddItem2Init` twice, displaying **"Obtained Bright Shield Orb."** (`kind = 2, id = 13 / 0x0D`) and **"Obtained Dark Sword Orb."** (`kind = 2, id = 14 / 0x0E`) and placing both into the party bag.
   2. `Ev [19]` then invokes `ECOverlayGo(1)` → `Overlay_A12_Debug.Entry()`, which loops across all 30 party bag slots (`0..29`) via `G2_SYS.PIT_KIND(slot)` / `G2_SYS.PIT_NO(slot)` and removes both orbs from the party bag via `G2_SYS.G2_min_item_move(null, null, place: 8, chano, kind: 2, no, f_place: 0, f_no: slot)` — moving **Bright Shield Orb** (`0x0D`) to **`chano = 1` (Riou)** and **Dark Sword Orb** (`0x0E`) to **`chano = 80 / 0x50` (Jowy)** (dest `place = 8`, character rune/slot storage rather than the party bag).
   3. Finally, `Ev [19]` clears `event_flag[0x3C] & 0x04` (`0A 3C 04` → `Byte 0x3C &= ~0x04`), reverting the spot to **"Hidden Stash of Snacks"**.

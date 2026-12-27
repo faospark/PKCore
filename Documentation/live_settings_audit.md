@@ -126,11 +126,8 @@ Reference inventory of all [ModConfiguration.cs](../ModConfiguration.cs) options
 
 ---
 
-## 3. Future Revisit Notes
-- **Suikoden I compatibility for `EnableMemoryAutoBattle` and `EnableSmartHealing`**: Currently S2-only (`GSD2::BattleManager` / `GSD2::G2_SYS`) and placed under the **Suikoden II** section in `InGameSettingsUiPatch.cs`. Once S1 support is implemented, move both rows up to the shared **Battle** section.
-- **Launcher 3-way selector in Settings 2 (`Default` / `Beta` / `PSP`)**: Fold `LoadLauncherUITextures` (unused/beta launcher UI textures from `Textures/launcher/` & `Launcher-Mod`) into `LauncherSettings2UiPatch`'s **Launcher** row alongside `PSPLauncher`, with live launcher texture refresh when switching between `Default` and `Beta`.
-- **High-value future live UI candidates** (if we want another polish pass later):
-  - `DisableSavePointGlow` (Visuals)
-  - `DisablePortraitDialogMask` (UI & Menus)
-  - `ReduceCookOffCooldown` (`Off` / `Instant` / `MenuBoard`) & `LoopCookOffMatches` (Suikoden II)
-  - `EnableSaveKiba` (Suikoden II)
+## 3. Completed Follow-Ups (Dec 2026)
+- **Suikoden I compatibility for `EnableMemoryAutoBattle` and `EnableSmartHealing`**: Now implemented for both S1 & S2.
+- **Launcher 3-way selector (`Default` / `Beta` / `PSP`)**: Live-switchable via `InGameSettingsUiPatch` (`BetaLauncher` + `PSPLauncher`).
+- **Previously listed live UI candidates**: `SavePointGlow` (replaced `DisableSavePointGlow`), `ReduceCookOffCooldown` (`Off` / `Instant` / `Menu Board`), `LoopCookOffMatches`, and `CustomLanguagePack` are now live in Settings.
+- **Remaining optional future candidates**: `DisablePortraitDialogMask` (UI & Menus) and `EnableSaveKiba` (Suikoden II).

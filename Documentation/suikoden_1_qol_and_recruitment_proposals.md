@@ -26,13 +26,13 @@ Building upon the successful architecture of `S1QuickStoragePatch` (which binds 
   * Invoke the blacksmith sharpening screen directly via an ImGui overlay button or hotkey shortcut.
   * Allow upgrading equipped weapons directly from the field using the party's current potch, capped by the highest blacksmith tier currently recruited.
 
-### 2.2 Remote Rune Master (Jeane)
+### 2.2 Remote Rune Master (Jeane) *(Implemented externally in `PKRuneSagePlus`)*
 * **Problem**: Attaching, detaching, or shifting runes between party members requires physically visiting Jeane at Toran Castle or an established town rune shop.
 * **Proposal**:
   * Expose Jeane's rune affiliation menu through a field shortcut once she is recruited to Toran Castle.
   * Remove the penalty/inconvenience of having to plan rune setups hours in advance.
 
-### 2.3 Remote Party Formation (Sanchez)
+### 2.3 Remote Party Formation (Sanchez / Apple) *(Apple Party Switch implemented in `PKCore` via `EnableS1ApplePartySwitch`)*
 * **Problem**: Changing party composition requires climbing to the 4th floor of Toran Castle to speak with Sanchez.
 * **Proposal**:
   * Allow invoking Sanchez's member swap interface while at save points, inns, or on the world map.

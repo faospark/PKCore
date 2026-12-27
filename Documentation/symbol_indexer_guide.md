@@ -34,10 +34,10 @@ From the root PKCore workspace (`d:\Appz\PKCore`), you can execute queries via t
 tools\sym.bat <query> [options]
 ```
 
-Or invoke the Python script directly:
+Or invoke the native Rust CLI directly:
 
 ```cmd
-python tools\symbol_indexer\sym.py <query> [options]
+tools\suikotool.exe sym <query> [options]
 ```
 
 ---
@@ -58,10 +58,10 @@ Output:
 --- MEMBERS (2) ---
 [GSD2] public EVENTCON EventInit() [Native: 0x1818bb190]
   Type: MACHICON | Kind: method
-  Location: file:///d:/Appz/Suisource/GSD2/GSD2/MACHICON.cs#L947
+  Location: Suisource/GSD2/GSD2/MACHICON.cs#L947
 [GSD2] public bool eventInitState
   Type: EVENTCON | Kind: property
-  Location: file:///d:/Appz/Suisource/GSD2/GSD2/EVENTCON.cs#L6792
+  Location: Suisource/GSD2/GSD2/EVENTCON.cs#L6792
 
 --- NATIVE / IL2CPP SYMBOLS (3) ---
 0x1818bb190  MACHICON$$EventInit
@@ -83,19 +83,19 @@ Output:
 --- MEMBERS (5) ---
 [GSD2] public int mstep
   Type: MACHICON | Kind: property
-  Location: file:///d:/Appz/Suisource/GSD2/GSD2/MACHICON.cs#L17
+  Location: Suisource/GSD2/GSD2/MACHICON.cs#L17
 [GSD2] public int _mstep
   Type: MACHICON | Kind: property
-  Location: file:///d:/Appz/Suisource/GSD2/GSD2/MACHICON.cs#L1467
+  Location: Suisource/GSD2/GSD2/MACHICON.cs#L1467
 [GSD2] private global::System.IntPtr NativeFieldInfoPtr__mstep
   Type: MACHICON | Kind: field
-  Location: file:///d:/Appz/Suisource/GSD2/GSD2/MACHICON.cs#L2641
+  Location: Suisource/GSD2/GSD2/MACHICON.cs#L2641
 [GSD2] private global::System.IntPtr NativeMethodInfoPtr_get_mstep_Public_get_Int32_0
   Type: MACHICON | Kind: field
-  Location: file:///d:/Appz/Suisource/GSD2/GSD2/MACHICON.cs#L2848
+  Location: Suisource/GSD2/GSD2/MACHICON.cs#L2848
 [GSD2] private global::System.IntPtr NativeMethodInfoPtr_set_mstep_Public_set_Void_Int32_0
   Type: MACHICON | Kind: field
-  Location: file:///d:/Appz/Suisource/GSD2/GSD2/MACHICON.cs#L2851
+  Location: Suisource/GSD2/GSD2/MACHICON.cs#L2851
 ```
 
 ### 3. Hex Address Resolution (`0x...`)
