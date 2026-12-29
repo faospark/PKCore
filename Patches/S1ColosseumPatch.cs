@@ -2,12 +2,16 @@ extern alias GSD1;
 
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
 using System.Text;
 using HarmonyLib;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
+using Share.UI.Window;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace PKCore.Patches;
@@ -24,6 +28,7 @@ public static class S1ColosseumPatch
     private const int Rank6GateFlagIndex = 209; // 0xD1 (Saturn game_work + 0x0261 - 0x0190)
     private const byte Rank6GateFlagMask = 0x80;
     private const int ColosseumPartyFlag = unchecked((int)0xC0000000); // No escape + no potch/drops
+    private const string UnifiedArenaSceneName = "battle020"; // Pannu Yakuta stone hall + HD Saturn floor overlay
 
     private readonly struct ColosseumEnemy
     {
@@ -139,34 +144,73 @@ public static class S1ColosseumPatch
         // Rank 6 — Final Rank (2 boss fights — starts at Party[3])
         new[]
         {
-            new ColosseumEnemy("Zombie Dragon", false, 1, 4, "vb5", 30, 3700, 60, 2700, 450, 100, 100,  65, 800,  40, 1,0,0,0,0,1, 0x4005),
-            new ColosseumEnemy("Crystal Core",  false, 5, 1, "vf2", 60, 5000, 70, 5000, 350,  70, 170,  65, 325,  80, 2,1,1,2,2,3, 0x4000),
+            new ColosseumEnemy("Zombie Dragon", false, 1, 24, "vb5g", 30, 3700, 60, 2700, 450, 100, 100,  65, 800,  40, 1,0,0,0,0,1, 0x4005),
+            new ColosseumEnemy("Crystal Core",  false, 5,  1, "vf2",  60, 5000, 70, 5000, 350,  70, 170,  65, 325,  80, 2,1,1,2,2,3, 0x4000),
         },
     };
 
     private enum UiState
     {
         None,
+        IntroPrompt,
         MainMenu,
-        Rules,
         SelectChallenger,
         ConfirmChallenger,
-        BetweenRounds,
         RankCleared,
-        Rank6Blocked,
-        FinalVictory,
-        MessageOnly,
+        MessageSequence,
     }
+
+    private readonly struct DialogPage
+    {
+        public readonly string Speaker;
+        public readonly bool ShowEikeiFace;
+        public readonly string Text;
+
+        public DialogPage(string speaker, bool showEikeiFace, string text)
+        {
+            Speaker = speaker;
+            ShowEikeiFace = showEikeiFace;
+            Text = text;
+        }
+    }
+
+    private static readonly string[] RulesPages =
+    {
+        // [0008..0016] Authentic Saturn TOGI.BIN rules explanation
+        "First, choose just one member from your party who wishes to test their strength.",
+        "The entry fee is 5,000 Potch.\nThink of it as helping with the upkeep of this place.",
+        "All you have to do is defeat the summoned monsters, one by one.",
+        "Once they take a certain amount of damage, they will return to their own world.",
+        "Win one-on-one matches in succession, and you'll earn a prize based on how many victories you achieve.",
+        "At each milestone, I will call out to you.\nThat's when you must choose: take the prize offered and leave, or press on for even greater heights.",
+        "Falling in battle is, of course, defeat.\nFurthermore, fleeing is not permitted.\nIf you lack confidence, don't push yourself — bowing out early is the wiser choice.",
+        "Also, you cannot earn Potch from battles in this Colosseum, nor do we provide any aftercare such as healing wounds or restoring magic.",
+        "Healing yourself during battle is permitted, though you must cover all expenses out of your own pocket.\nThat is all.",
+    };
+
+    private static readonly string[] BetweenRoundTaunts =
+    {
+        // [0032..0034]
+        "Keep it up!",
+        "Can you win this next one?",
+        "Next!",
+    };
 
     // Eikei talk-event detection (same pattern as S1ApplePartySwitchPatch)
     private static bool _isManualTalkEvent;
     private static bool _eikeiSpoke;
     private static bool _otherCharacterSpoke;
+    private static Sprite _lastTalkFaceSprite;
+    private static Sprite _eikeiFaceSprite;
 
     // Active Colosseum session state
     private static UiState _uiState = UiState.None;
     private static int _cursor;
-    private static int _optionCount;
+    private static string[] _currentChoices = Array.Empty<string>();
+    private static string _currentSpeaker = "";
+    private static bool _currentShowFace;
+    private static string _currentBody = "";
+    private static bool _showPotchBox;
     private static bool _inSession;
     private static bool _inBattle;
     private static bool _loadingBattleAsset;
@@ -179,10 +223,38 @@ public static class S1ColosseumPatch
     private static bool _lastBattleWon;
     private static int _returnDelayFrames;
 
+    // Dialogue page sequence state
+    private static readonly Queue<DialogPage> _messageQueue = new();
+    private static Action _afterMessageAction;
+    private static short[] _challengerSlotIds = Array.Empty<short>();
+
     // Keep managed roots to cloned battle ScriptableObjects during active fight
     private static GSD1::VIL_BATTLE_SO _activeBattleSo;
     private static GSD1::MONSTER_DATA_SO _activeMonsterSo;
     private static GSD1::MONSTER_PARTY_DATA_SO _activePartySo;
+
+    // Unified 3D HD Colosseum floor overlay
+    private static Texture2D _hdFloorTex;
+    private static Texture2D _hdOuterTileTex;
+    private static bool _hdFloorTexAttempted;
+    private static GameObject _arenaFloorGo;
+    private static bool _arenaFloorSpawned;
+
+    // Native-styled Colosseum uGUI overlay + HD Gateway Backdrop (all on one ScreenSpaceOverlay Canvas)
+    private static Texture2D _hdBackdropTex;
+    private static bool _hdBackdropTexAttempted;
+    private static GameObject _canvasGo;
+    private static RawImage _backdropImage;
+    private static GameObject _potchPanelGo;
+    private static TextMeshProUGUI _potchText;
+    private static GameObject _choicePanelGo;
+    private static RectTransform _choicePanelRt;
+    private static TextMeshProUGUI _choiceText;
+    private static Image _portraitImage;
+    private static GameObject _portraitSlotGo;
+    private static TextMeshProUGUI _speakerText;
+    private static TextMeshProUGUI _bodyText;
+    private static GameObject _nextArrowGo;
 
     private static int _currentRank;  // 0..5 (Rank 1..6)
     private static int _currentFight; // 0..N-1
@@ -190,8 +262,6 @@ public static class S1ColosseumPatch
     private static string _challengerName = "";
     private static ushort _rolledPrizeId;
     private static string _rolledPrizeName = "";
-    private static string _messageTitle = "";
-    private static string _messageBody = "";
 
     // Party snapshot for clean restoration after gauntlet ends
     private static bool _hasSnapshot;
@@ -212,23 +282,19 @@ public static class S1ColosseumPatch
     private static bool ShouldBlockGamePad =>
         _uiState != UiState.None || _loadingBattleAsset || _restoringHqVillage || _pendingBattleReturn || _padBlockTimer > 0f;
 
-    // uGUI elements
-    private static GameObject _canvasGo;
-    private static TextMeshProUGUI _titleText;
-    private static TextMeshProUGUI _bodyText;
-    private static TextMeshProUGUI _optionsText;
-    private static TextMeshProUGUI _footerText;
-
     private static bool IsEnabled => GameDetection.IsGSD1() && Plugin.Config?.EnableS1Colosseum?.Value == true;
 
     public static void Initialize(Harmony harmony)
     {
         harmony.PatchAll(typeof(EikeiChkMapEventPatch));
         harmony.PatchAll(typeof(EikeiFaceMatterChkPatch));
+        harmony.PatchAll(typeof(EikeiFaceCapturePatch));
         harmony.PatchAll(typeof(EikeiEventRoopPatch));
         harmony.PatchAll(typeof(ColosseumPadBlockPatch));
         harmony.PatchAll(typeof(ColosseumBattleEndingPatch));
         harmony.PatchAll(typeof(ColosseumCheckNextChapterPatch));
+        harmony.PatchAll(typeof(ColosseumCrystalCoreOpdPatch));
+        harmony.PatchAll(typeof(ColosseumHellhoundOpdPatch));
     }
 
     private static void ResetTalkState()
@@ -236,6 +302,7 @@ public static class S1ColosseumPatch
         _isManualTalkEvent = false;
         _eikeiSpoke = false;
         _otherCharacterSpoke = false;
+        _lastTalkFaceSprite = null;
     }
 
     // -----------------------------------------------------------------------
@@ -279,6 +346,21 @@ public static class S1ColosseumPatch
         }
     }
 
+    [HarmonyPatch(typeof(UIMessageWindow), nameof(UIMessageWindow.SetCharacterFace))]
+    internal static class EikeiFaceCapturePatch
+    {
+        [HarmonyPostfix]
+        public static void Postfix(Sprite sprite)
+        {
+            if (_isManualTalkEvent && sprite != null)
+            {
+                _lastTalkFaceSprite = sprite;
+                if (_eikeiSpoke)
+                    _eikeiFaceSprite = sprite;
+            }
+        }
+    }
+
     [HarmonyPatch(typeof(GSD1::Event_c), "eventRoop")]
     internal static class EikeiEventRoopPatch
     {
@@ -307,6 +389,8 @@ public static class S1ColosseumPatch
                     return;
 
                 bool shouldOpen = _eikeiSpoke && !_otherCharacterSpoke;
+                if (shouldOpen && _lastTalkFaceSprite != null)
+                    _eikeiFaceSprite = _lastTalkFaceSprite;
                 ResetTalkState();
                 if (!shouldOpen)
                     return;
@@ -323,7 +407,7 @@ public static class S1ColosseumPatch
                 if (vWork == null || vWork.event_func != null || vWork.eventMapChangeFlag != 0 || vWork.exit_flag != 0)
                     return;
 
-                OpenMainMenu();
+                StartColosseumIntro();
             }
             catch (Exception ex)
             {
@@ -379,6 +463,7 @@ public static class S1ColosseumPatch
 
                 _lastBattleWon = won;
                 _inBattle = false;
+                CleanupArenaFloor();
                 _pendingBattleReturn = true;
                 _returnDelayFrames = 15;
 
@@ -415,6 +500,36 @@ public static class S1ColosseumPatch
                 Plugin.Log.LogInfo($"[S1 Colosseum] Intercepted post-battle chapter {next_step_no} -> redirecting to Field (Toran Castle HQ).");
                 next_step_no = (int)GSD1::ChapterManager.ChapterType.Field;
             }
+        }
+    }
+
+    [HarmonyPatch(typeof(GSD1::mf_cry_c), "get_mp_cry")]
+    internal static class ColosseumCrystalCoreOpdPatch
+    {
+        [HarmonyPrefix]
+        public static bool Prefix(int num, ref OPD_DATA __result)
+        {
+            if (!_inSession || !_inBattle || _activeBattleSo?.monster_data == null)
+                return true;
+            if (num >= 0 && num < _activeBattleSo.monster_data.Length)
+            {
+                __result = _activeBattleSo.monster_data[num]?.opd_data;
+                return false;
+            }
+            return true;
+        }
+    }
+
+    [HarmonyPatch(typeof(GSD1::mf_kel_c), "get_mp_kel")]
+    internal static class ColosseumHellhoundOpdPatch
+    {
+        [HarmonyPrefix]
+        public static bool Prefix(ref OPD_DATA __result)
+        {
+            if (!_inSession || !_inBattle || _activeMonsterSo == null)
+                return true;
+            __result = _activeMonsterSo.opd_data;
+            return false;
         }
     }
 
@@ -470,6 +585,12 @@ public static class S1ColosseumPatch
         if (_padBlockTimer > 0f)
             _padBlockTimer = Math.Max(0f, _padBlockTimer - Time.unscaledDeltaTime);
 
+        // Spawn HD Saturn Colosseum floor decal once the unified 3D arena scene is loaded
+        if (_inBattle && !_arenaFloorSpawned && Plugin.Config?.S1ColosseumUnifiedArena?.Value != false)
+        {
+            TrySpawnArenaFloorOverlay();
+        }
+
         // Poll async FieldData / VilData load before launching BattleChapter
         if (_loadingBattleAsset)
         {
@@ -512,10 +633,10 @@ public static class S1ColosseumPatch
         }
 
         int move = ReadVerticalInput();
-        if (move != 0 && _optionCount > 1)
+        if (move != 0 && _currentChoices.Length > 1)
         {
-            _cursor = (_cursor + move + _optionCount) % _optionCount;
-            _inputCooldown = 0.16f;
+            _cursor = (_cursor + move + _currentChoices.Length) % _currentChoices.Length;
+            _inputCooldown = 0.15f;
             RefreshUi();
             return;
         }
@@ -554,7 +675,7 @@ public static class S1ColosseumPatch
     private static bool ReadConfirmInput()
     {
         var kb = Keyboard.current;
-        if (kb != null && (kb.enterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame || kb.zKey.wasPressedThisFrame))
+        if (kb != null && (kb.enterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame || kb.zKey.wasPressedThisFrame || kb.eKey.wasPressedThisFrame || kb.fKey.wasPressedThisFrame))
             return true;
         var gp = Gamepad.current;
         if (gp != null && gp.buttonSouth.wasPressedThisFrame)
@@ -574,106 +695,293 @@ public static class S1ColosseumPatch
     }
 
     // -----------------------------------------------------------------------
-    // 4. Colosseum State Transitions
+    // 4. Colosseum Dialogue & Choice State Machine (Saturn TOGI.BIN Flow)
     // -----------------------------------------------------------------------
+
+    private static void StartColosseumIntro()
+    {
+        // Immediately open the HD Colosseum Gateway backdrop right after Eikei's initial HQ line:
+        // TOGI [0001] -> [0002..0004]
+        _inputCooldown = 0.25f;
+        _showPotchBox = false;
+        ShowEikeiSequence(
+            new[]
+            {
+                "This is the Colosseum — an arena built to put your strength to the test.",
+            },
+            OpenIntroPrompt);
+    }
+
+    private static void OpenIntroPrompt()
+    {
+        _showPotchBox = false;
+        // TOGI [0002..0004]
+        OpenChoiceScreen(
+            "Eikei",
+            true,
+            "Is there anyone fearless enough to test their might?",
+            new[] { "Yes", "No" },
+            UiState.IntroPrompt,
+            defaultCursor: 0);
+    }
 
     private static void OpenMainMenu()
     {
-        _uiState = UiState.MainMenu;
-        _cursor = 0;
-        _optionCount = 3;
-        _inputCooldown = 0.25f;
-        RefreshUi();
+        _showPotchBox = true;
+        // TOGI [0031] + [0000] Potch + [0005..0007]
+        OpenChoiceScreen(
+            "Eikei",
+            true,
+            "How will you proceed?",
+            new[]
+            {
+                "Choose a challenger.",
+                "Hear the rules.",
+                "Never mind.",
+            },
+            UiState.MainMenu,
+            defaultCursor: 0);
+    }
+
+    private static void OpenChallengerSelection(GSD1::GAME_WORK gameWork)
+    {
+        _showPotchBox = true;
+        int count = Math.Clamp((int)(gameWork?.party_data?.player_kazu ?? 0), 0, 6);
+        _challengerSlotIds = new short[count];
+        var choices = new string[count + 1];
+
+        for (int i = 0; i < count; i++)
+        {
+            short cid = gameWork.party_data.chara_code[i];
+            _challengerSlotIds[i] = cid;
+            var pb = FindPlayerBase(gameWork, cid);
+            string cname = GetCharacterDisplayName(gameWork, cid);
+            string stats = pb != null ? $"  (Lv.{pb.level}  HP {pb.hp}/{pb.max_hp})" : "";
+            choices[i] = $"{cname}{stats}";
+        }
+        choices[count] = "Back";
+
+        // TOGI [0017]
+        OpenChoiceScreen(
+            "Eikei",
+            true,
+            "Now then, who shall enter?",
+            choices,
+            UiState.SelectChallenger,
+            defaultCursor: 0);
+    }
+
+    private static void OpenBetweenRounds()
+    {
+        _showPotchBox = false;
+        var gameWork = GSD1::OldSrcBase.global_work?.game_work;
+        var roster = RankRosters[_currentRank];
+        var nextOp = roster[_currentFight];
+
+        string line;
+        if (_currentRank == 5 && _currentFight == 0)
+            line = "At last, you challenge the Final Rank.\nWhatever happens to you, I won't hear a single complaint!"; // [0039]
+        else if (_currentRank == 5 && _currentFight == roster.Length - 1)
+            line = "Only one battle remains.\nHere comes the final enemy. Brace yourself!!"; // [0040]
+        else if (_currentFight == roster.Length - 1)
+            line = "Win this one and you'll earn a prize!"; // [0035]
+        else
+            line = BetweenRoundTaunts[(_currentRank + _currentFight) % BetweenRoundTaunts.Length]; // [0032..0034]
+
+        var pb = FindPlayerBase(gameWork, _challengerCharaId);
+        string status = pb != null
+            ? $"\n<color=#FFE680>[Rank {_currentRank + 1} — Fight {_currentFight + 1}/{roster.Length}: {nextOp.Name}  |  {_challengerName} HP {pb.hp}/{pb.max_hp}]</color>"
+            : $"\n<color=#FFE680>[Rank {_currentRank + 1} — Fight {_currentFight + 1}/{roster.Length}: {nextOp.Name}]</color>";
+
+        ShowEikeiSequence(new[] { line + status }, LaunchNextColosseumBattle);
+    }
+
+    private static void OpenRankCleared()
+    {
+        _showPotchBox = false;
+        // TOGI [0022..0024] — default (top) option advances to next Rank per user request
+        OpenChoiceScreen(
+            "Eikei",
+            true,
+            $"Well done fighting through Rank {_currentRank + 1} all alone!\nYour prize this time is <color=#FFE680>{_rolledPrizeName}</color>.",
+            new[]
+            {
+                $"Forfeit it and aim even higher (Rank {_currentRank + 2}).",
+                $"Take {_rolledPrizeName} and leave.",
+            },
+            UiState.RankCleared,
+            defaultCursor: 0);
+    }
+
+    private static void OpenRank6Blocked(GSD1::GAME_WORK gameWork)
+    {
+        _showPotchBox = false;
+        // TOGI [0037] (3 pages) -> award Rank 5 prize
+        ShowEikeiSequence(
+            new[]
+            {
+                "At last, you challenge the Final Rank...",
+                "...or so I'd like to say, but unfortunately, it's still beyond you right now.\nGo out into the world, gain more real battle experience, and challenge me again.",
+                "For now, I'll hand over the prize you've earned so far.",
+            },
+            () => DeliverPrizeAndExit(gameWork));
+    }
+
+    private static void OpenFinalVictory(GSD1::GAME_WORK gameWork)
+    {
+        _showPotchBox = false;
+        // TOGI [0038] (3 pages) -> award Rank 6 hidden prize
+        ShowEikeiSequence(
+            new[]
+            {
+                "You have triumphed through a long and grueling battle!\nYou will be a reliable pillar for the Liberation Army.",
+                "However, never forget: the true battle still lies ahead.\nDefeat always walks beside the proud. Never underestimate a fight.",
+                "Now, I grant you one of the hidden rewards.",
+            },
+            () => DeliverPrizeAndExit(gameWork));
+    }
+
+    private static void DeliverPrizeAndExit(GSD1::GAME_WORK gameWork)
+    {
+        _showPotchBox = false;
+        bool sentToStorage = AwardPrizeItem(gameWork, _challengerCharaId, _rolledPrizeId);
+        RestoreFullParty(gameWork);
+        _inSession = false;
+
+        var pages = new List<DialogPage>
+        {
+            // TOGI [0025]
+            new("", false, $"Obtained <color=#FFE680>{_rolledPrizeName}</color>."),
+        };
+
+        if (sentToStorage)
+        {
+            // TOGI [0030]
+            pages.Add(new DialogPage("Eikei", true,
+                "Looks like you can't carry any more items.\nI'll send it to the Warehouse for you."));
+        }
+
+        // TOGI [0026]
+        pages.Add(new DialogPage("Eikei", true,
+            "Keep training and strive for even greater heights.\nThe gates are always open to you."));
+
+        ShowPageSequence(pages, CloseUi);
     }
 
     private static void HandleConfirm()
     {
         var gameWork = GSD1::OldSrcBase.global_work?.game_work;
-        if (gameWork == null)
-        {
-            AbortAndRestore();
-            return;
-        }
 
         switch (_uiState)
         {
+            case UiState.MessageSequence:
+                AdvanceMessageSequence();
+                break;
+
+            case UiState.IntroPrompt:
+                if (_cursor == 0)
+                {
+                    OpenMainMenu();
+                }
+                else
+                {
+                    // TOGI [0028]
+                    ShowEikeiSequence(
+                        new[] { "Quitting already?\nThere's no need to force yourself." },
+                        CloseUi);
+                }
+                break;
+
             case UiState.MainMenu:
+                if (gameWork == null)
+                {
+                    AbortAndRestore();
+                    return;
+                }
                 if (_cursor == 0)
                 {
                     if (gameWork.party_data.mochi_kin < EntryFeePotch)
                     {
-                        ShowMessage("Eikei's Colosseum",
-                            "\"What's this? You don't even have enough Potch.\nAnyone who can't even earn the 5,000 Potch entry fee has no business standing in this Colosseum.\"");
+                        // TOGI [0029]
+                        ShowEikeiSequence(
+                            new[]
+                            {
+                                "What's this? You don't have enough Potch.\nAnyone who can't even earn the 5,000 Potch entry fee has no business standing in this Colosseum.",
+                            },
+                            OpenMainMenu);
                         return;
                     }
-                    _uiState = UiState.SelectChallenger;
-                    _cursor = 0;
-                    _optionCount = Math.Max(1, (int)gameWork.party_data.player_kazu);
-                    RefreshUi();
+                    OpenChallengerSelection(gameWork);
                 }
                 else if (_cursor == 1)
                 {
-                    _uiState = UiState.Rules;
-                    _cursor = 0;
-                    _optionCount = 1;
-                    RefreshUi();
+                    _showPotchBox = false;
+                    ShowEikeiSequence(RulesPages, OpenMainMenu);
                 }
                 else
                 {
-                    ShowMessage("Eikei's Colosseum", "\"Quitting already? No need to force yourself.\"");
+                    _showPotchBox = false;
+                    // TOGI [0028]
+                    ShowEikeiSequence(
+                        new[] { "Quitting already?\nThere's no need to force yourself." },
+                        CloseUi);
                 }
-                break;
-
-            case UiState.Rules:
-                OpenMainMenu();
                 break;
 
             case UiState.SelectChallenger:
-            {
-                int slot = Math.Clamp(_cursor, 0, gameWork.party_data.player_kazu - 1);
-                _challengerCharaId = gameWork.party_data.chara_code[slot];
+                if (gameWork == null)
+                {
+                    AbortAndRestore();
+                    return;
+                }
+                if (_cursor < 0 || _cursor >= _challengerSlotIds.Length)
+                {
+                    OpenMainMenu();
+                    return;
+                }
+                _challengerCharaId = _challengerSlotIds[_cursor];
                 _challengerName = GetCharacterDisplayName(gameWork, _challengerCharaId);
-                _uiState = UiState.ConfirmChallenger;
-                _cursor = 0;
-                _optionCount = 2;
-                RefreshUi();
+
+                // TOGI [0018..0020]
+                OpenChoiceScreen(
+                    "Eikei",
+                    true,
+                    $"So {_challengerName} will fight alone. Are you sure?  (Entry Fee: 5,000 Potch)",
+                    new[] { "I am ready.", "No, wait." },
+                    UiState.ConfirmChallenger,
+                    defaultCursor: 0);
                 break;
-            }
 
             case UiState.ConfirmChallenger:
+                if (gameWork == null)
+                {
+                    AbortAndRestore();
+                    return;
+                }
                 if (_cursor == 0)
                 {
-                    StartColosseumGauntlet(gameWork);
+                    _showPotchBox = false;
+                    // TOGI [0021]
+                    ShowEikeiSequence(
+                        new[] { "Then fight to your heart's content!!" },
+                        () => StartColosseumGauntlet(gameWork));
                 }
                 else
                 {
-                    _uiState = UiState.SelectChallenger;
-                    _cursor = 0;
-                    _optionCount = Math.Max(1, (int)gameWork.party_data.player_kazu);
-                    RefreshUi();
+                    OpenChallengerSelection(gameWork);
                 }
-                break;
-
-            case UiState.BetweenRounds:
-                LaunchNextColosseumBattle();
                 break;
 
             case UiState.RankCleared:
+                if (gameWork == null)
+                {
+                    AbortAndRestore();
+                    return;
+                }
                 if (_cursor == 0)
                 {
-                    // Claim prize & exit
-                    bool sentToStorage = AwardPrizeItem(gameWork, _challengerCharaId, _rolledPrizeId);
-                    RestoreFullParty(gameWork);
-                    _inSession = false;
-                    string dest = sentToStorage
-                        ? $"Obtained {_rolledPrizeName}!\n\n\"Looks like you can't carry any more items. I'll send it to Rock's Warehouse for you.\"\n\"Keep training and come back anytime. The gates are always open.\""
-                        : $"Obtained {_rolledPrizeName}!\n\n\"Keep training to reach even greater heights. The gates are always open.\"";
-                    ShowMessage("Prize Claimed!", dest);
-                }
-                else
-                {
-                    // Forfeit prize & advance to next rank
-                    if (_currentRank == 4) // Rank 5 -> Rank 6 gate check!
+                    // Choice 0 (default): Forfeit prize & advance to next rank
+                    if (_currentRank == 4) // Rank 5 -> Rank 6 story gate check
                     {
                         bool gateOpen = gameWork.tmpEventFlagS != null
                             && gameWork.tmpEventFlagS.Length > Rank6GateFlagIndex
@@ -681,74 +989,46 @@ public static class S1ColosseumPatch
 
                         if (!gateOpen)
                         {
-                            _uiState = UiState.Rank6Blocked;
-                            _cursor = 0;
-                            _optionCount = 1;
-                            RefreshUi();
+                            OpenRank6Blocked(gameWork);
                             return;
                         }
                     }
 
                     _currentRank++;
                     _currentFight = 0;
-                    _uiState = UiState.BetweenRounds;
-                    _cursor = 0;
-                    _optionCount = 1;
-                    RefreshUi();
+                    OpenBetweenRounds();
                 }
-                break;
-
-            case UiState.Rank6Blocked:
-            {
-                bool sentToStorage = AwardPrizeItem(gameWork, _challengerCharaId, _rolledPrizeId);
-                RestoreFullParty(gameWork);
-                _inSession = false;
-                string dest = sentToStorage
-                    ? $"Obtained {_rolledPrizeName} (sent to Rock's Warehouse)."
-                    : $"Obtained {_rolledPrizeName}!";
-                ShowMessage("Rank 5 Prize Claimed", dest);
-                break;
-            }
-
-            case UiState.FinalVictory:
-            {
-                bool sentToStorage = AwardPrizeItem(gameWork, _challengerCharaId, _rolledPrizeId);
-                RestoreFullParty(gameWork);
-                _inSession = false;
-                string dest = sentToStorage
-                    ? $"Obtained {_rolledPrizeName}!\n(Personal bag full — deposited in Rock's Warehouse.)"
-                    : $"Obtained {_rolledPrizeName}!";
-                ShowMessage("Colosseum Champion!", dest);
-                break;
-            }
-
-            case UiState.MessageOnly:
-                CloseUi();
+                else
+                {
+                    // Choice 1: Claim prize & exit
+                    DeliverPrizeAndExit(gameWork);
+                }
                 break;
         }
     }
 
     private static void HandleCancel()
     {
+        var gameWork = GSD1::OldSrcBase.global_work?.game_work;
         switch (_uiState)
         {
-            case UiState.MainMenu:
-            case UiState.MessageOnly:
-                CloseUi();
+            case UiState.MessageSequence:
+                AdvanceMessageSequence();
                 break;
-            case UiState.Rules:
+            case UiState.IntroPrompt:
+            case UiState.MainMenu:
+                _showPotchBox = false;
+                ShowEikeiSequence(
+                    new[] { "Quitting already?\nThere's no need to force yourself." },
+                    CloseUi);
+                break;
             case UiState.SelectChallenger:
                 OpenMainMenu();
                 break;
             case UiState.ConfirmChallenger:
-            {
-                var gw = GSD1::OldSrcBase.global_work?.game_work;
-                _uiState = UiState.SelectChallenger;
-                _cursor = 0;
-                _optionCount = Math.Max(1, (int)(gw?.party_data?.player_kazu ?? 1));
-                RefreshUi();
+                if (gameWork != null) OpenChallengerSelection(gameWork);
+                else OpenMainMenu();
                 break;
-            }
         }
     }
 
@@ -949,29 +1229,43 @@ public static class S1ColosseumPatch
                 return;
             }
 
-            // Clone VIL_BATTLE_SO, MONSTER_DATA_SO, and MONSTER_PARTY_DATA_SO so vanilla assets stay untouched
+            // Clone VIL_BATTLE_SO and ALL MONSTER_DATA_SO entries (preserving full array length so multi-form
+            // bosses like Crystal Core's mf_cry_c.cry_henkei_func / InitUde never hit IndexOutOfRangeException!)
             var matchedMon = sourceBattleSo.monster_data[targetMonsterIdx];
-            Plugin.Log.LogInfo($"[S1 Colosseum] Matched {op.Name} -> SO[{targetMonsterIdx}] id='{matchedMon?.id}' nameId={matchedMon?.monster_name ?? -1} (vanilla Lv={matchedMon?.level}, HP={matchedMon?.hp}).");
+            Plugin.Log.LogInfo($"[S1 Colosseum] Matched {op.Name} -> SO[{targetMonsterIdx}] id='{matchedMon?.id}' nameId={matchedMon?.monster_name ?? -1} (vanilla Lv={matchedMon?.level}, HP={matchedMon?.hp}, totalSO={sourceBattleSo.monster_data.Length}).");
             _activeBattleSo = UnityEngine.Object.Instantiate(sourceBattleSo);
-            _activeMonsterSo = UnityEngine.Object.Instantiate(matchedMon);
-            _activeMonsterSo.level = op.Level;
-            _activeMonsterSo.hp = op.Hp;
-            if (_activeMonsterSo.noryoku != null && _activeMonsterSo.noryoku.Length >= 6)
+
+            int monCount = sourceBattleSo.monster_data.Length;
+            var mArr = new Il2CppReferenceArray<GSD1::MONSTER_DATA_SO>(monCount);
+            for (int mi = 0; mi < monCount; mi++)
             {
-                for (int i = 0; i < 6; i++)
-                    _activeMonsterSo.noryoku[i] = op.Noryoku[i];
-            }
-            if (_activeMonsterSo.aisyo != null && _activeMonsterSo.aisyo.Length >= 6)
-            {
-                for (int i = 0; i < 6; i++)
-                    _activeMonsterSo.aisyo[i] = op.Aisyo[i];
-            }
-            _activeMonsterSo.seishitsu_flg = op.Seishitsu;
-            _activeMonsterSo.mochi_kin = 0;
-            if (_activeMonsterSo.item != null)
-            {
-                for (int i = 0; i < _activeMonsterSo.item.Length; i++)
-                    _activeMonsterSo.item[i] = 0;
+                var srcM = sourceBattleSo.monster_data[mi];
+                if (srcM == null) continue;
+                var cloned = UnityEngine.Object.Instantiate(srcM);
+                cloned.mochi_kin = 0;
+                if (cloned.item != null)
+                {
+                    for (int k = 0; k < cloned.item.Length; k++)
+                        cloned.item[k] = 0;
+                }
+                if (mi == targetMonsterIdx)
+                {
+                    cloned.level = op.Level;
+                    cloned.hp = op.Hp;
+                    if (cloned.noryoku != null && cloned.noryoku.Length >= 6)
+                    {
+                        for (int i = 0; i < 6; i++)
+                            cloned.noryoku[i] = op.Noryoku[i];
+                    }
+                    if (cloned.aisyo != null && cloned.aisyo.Length >= 6)
+                    {
+                        for (int i = 0; i < 6; i++)
+                            cloned.aisyo[i] = op.Aisyo[i];
+                    }
+                    cloned.seishitsu_flg = op.Seishitsu;
+                    _activeMonsterSo = cloned;
+                }
+                mArr[mi] = cloned;
             }
 
             var srcParty = (sourceBattleSo.monster_party != null && sourceBattleSo.monster_party.Length > 0)
@@ -984,16 +1278,19 @@ public static class S1ColosseumPatch
             _activePartySo.party_flg = ColosseumPartyFlag;
             _activePartySo.item_no = 0;
             var codes = new Il2CppStructArray<byte>(8);
-            codes[0] = 1; // 1-based index into our single-element monster_data array
+            codes[0] = (byte)(targetMonsterIdx + 1); // 1-based index into full monster_data array
             _activePartySo.monster_code = codes;
 
-            var mArr = new Il2CppReferenceArray<GSD1::MONSTER_DATA_SO>(1);
-            mArr[0] = _activeMonsterSo;
             _activeBattleSo.monster_data = mArr;
 
             var pArr = new Il2CppReferenceArray<GSD1::MONSTER_PARTY_DATA_SO>(1);
             pArr[0] = _activePartySo;
             _activeBattleSo.monster_party = pArr;
+
+            if (Plugin.Config?.S1ColosseumUnifiedArena?.Value != false)
+            {
+                _activeBattleSo.hd_scene_name = UnifiedArenaSceneName;
+            }
 
             // Populate game_work.battle_data (required by BattleChapter.<Start>d__35.MoveNext!)
             var gameWork = gw.game_work;
@@ -1054,6 +1351,7 @@ public static class S1ColosseumPatch
         if (gw?.game_work != null)
             gw.game_work.nextgame_step_no = (int)GSD1::ChapterManager.ChapterType.Field;
 
+        CleanupArenaFloor();
         _inBattle = true;
         Plugin.Log.LogInfo($"[S1 Colosseum] Launching BattleChapter for {op.Name} (Lv={op.Level}, HP={op.Hp}, scene='{_activeBattleSo?.hd_scene_name}').");
 
@@ -1080,7 +1378,9 @@ public static class S1ColosseumPatch
         {
             RestoreFullParty(gameWork);
             _inSession = false;
-            ShowMessage("Defeat", "\"You still need more training!\"");
+            _showPotchBox = false;
+            // TOGI [0027]
+            ShowEikeiSequence(new[] { "You still need more training!" }, CloseUi);
             return;
         }
 
@@ -1090,10 +1390,7 @@ public static class S1ColosseumPatch
         if (_currentFight < roster.Length)
         {
             // More fights left in this Rank
-            _uiState = UiState.BetweenRounds;
-            _cursor = 0;
-            _optionCount = 1;
-            RefreshUi();
+            OpenBetweenRounds();
             return;
         }
 
@@ -1106,17 +1403,11 @@ public static class S1ColosseumPatch
         if (_currentRank == RankRosters.Length - 1)
         {
             // Rank 6 cleared — Champion!
-            _uiState = UiState.FinalVictory;
-            _cursor = 0;
-            _optionCount = 1;
-            RefreshUi();
+            OpenFinalVictory(gameWork);
         }
         else
         {
-            _uiState = UiState.RankCleared;
-            _cursor = 1; // Default to advancing to the next Rank so Confirm doesn't accidentally end a gauntlet
-            _optionCount = 2;
-            RefreshUi();
+            OpenRankCleared();
         }
     }
 
@@ -1186,6 +1477,7 @@ public static class S1ColosseumPatch
             RestoreFullParty(gameWork);
         _inSession = false;
         _inBattle = false;
+        CleanupArenaFloor();
         _loadingBattleAsset = false;
         _restoringHqVillage = false;
         _pendingBattleReturn = false;
@@ -1228,6 +1520,257 @@ public static class S1ColosseumPatch
         return false;
     }
 
+    // -----------------------------------------------------------------------
+    // 5b. Unified 3D Arena HD Saturn Floor Overlay
+    // -----------------------------------------------------------------------
+
+    private static Texture2D LoadHdArenaFloorTexture()
+    {
+        if (_hdFloorTex != null)
+            return _hdFloorTex;
+        if (_hdFloorTexAttempted)
+            return null;
+        _hdFloorTexAttempted = true;
+
+        try
+        {
+            byte[] bytes = null;
+
+            // Optional disk override in PKCore/Textures/S1ColosseumFloorHD.png
+            string diskPath = Path.Combine(BepInEx.Paths.PluginPath, "PKCore", "Textures", "S1ColosseumFloorHD.png");
+            if (File.Exists(diskPath))
+            {
+                bytes = File.ReadAllBytes(diskPath);
+            }
+            else
+            {
+                var asm = Assembly.GetExecutingAssembly();
+                using var stream = asm.GetManifestResourceStream("PKCore.Assets.S1ColosseumFloorHD.png");
+                if (stream != null)
+                {
+                    using var ms = new MemoryStream();
+                    stream.CopyTo(ms);
+                    bytes = ms.ToArray();
+                }
+            }
+
+            if (bytes == null || bytes.Length == 0)
+            {
+                Plugin.Log.LogWarning("[S1 Colosseum] Could not load S1ColosseumFloorHD.png (embedded or disk).");
+                return null;
+            }
+
+            var tex = new Texture2D(2, 2, TextureFormat.RGBA32, true);
+            if (!ImageConversion.LoadImage(tex, bytes, false))
+            {
+                UnityEngine.Object.Destroy(tex);
+                return null;
+            }
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Trilinear;
+            tex.anisoLevel = 16;
+            tex.mipMapBias = -0.5f;
+            tex.hideFlags = HideFlags.HideAndDontSave;
+            _hdFloorTex = tex;
+
+            // Build a seamless 2x2-tile (170x170) outer cobblestone texture from the pure grey outer ring
+            // of S1ColosseumFloorHD.png (row 0, cols 2..4 = x:171..341, y:0..85, mirrored into 2 rows)
+            try
+            {
+                int tileW = 170;
+                int tileH = 85;
+                if (tex.width >= 342 && tex.height >= 86)
+                {
+                    var outer = new Texture2D(tileW, tileW, TextureFormat.RGBA32, true);
+                    var strip = tex.GetPixels(171, tex.height - tileH, tileW, tileH);
+                    outer.SetPixels(0, tileH, tileW, tileH, strip);
+                    // Second row shifted by half a tile (85px) for natural staggered masonry
+                    var shifted = new Color[tileW * tileH];
+                    for (int py = 0; py < tileH; py++)
+                    {
+                        for (int px = 0; px < tileW; px++)
+                        {
+                            int sx = (px + 85) % tileW;
+                            shifted[py * tileW + px] = strip[(tileH - 1 - py) * tileW + sx];
+                        }
+                    }
+                    outer.SetPixels(0, 0, tileW, tileH, shifted);
+                    outer.Apply(true, false);
+                    outer.wrapMode = TextureWrapMode.Repeat;
+                    outer.filterMode = FilterMode.Trilinear;
+                    outer.anisoLevel = 16;
+                    outer.mipMapBias = -0.5f;
+                    outer.hideFlags = HideFlags.HideAndDontSave;
+                    _hdOuterTileTex = outer;
+                }
+            }
+            catch (Exception ex2)
+            {
+                Plugin.Log.LogWarning($"[S1 Colosseum] Could not build outer cobblestone tile: {ex2.Message}");
+            }
+
+            Plugin.Log.LogInfo($"[S1 Colosseum] Loaded HD Saturn Colosseum floor texture ({tex.width}x{tex.height}).");
+            return _hdFloorTex;
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogError($"[S1 Colosseum] Failed to load HD arena floor texture: {ex}");
+            return null;
+        }
+    }
+
+    private static void TrySpawnArenaFloorOverlay()
+    {
+        try
+        {
+            var scene = SceneManager.GetSceneByName(UnifiedArenaSceneName);
+            if (!scene.IsValid() || !scene.isLoaded)
+                return;
+
+            var tex = LoadHdArenaFloorTexture();
+            if (tex == null)
+            {
+                _arenaFloorSpawned = true;
+                return;
+            }
+
+            // Detect the floor Y height & layer from the loaded 3D battle scene and hide battle020's original geometry
+            // so its balustrade/walls never poke through the Colosseum arena floor.
+            float floorY = 0.03f;
+            int floorLayer = 0;
+            bool foundFloor = false;
+            var roots = scene.GetRootGameObjects();
+            if (roots != null)
+            {
+                for (int r = 0; r < roots.Length; r++)
+                {
+                    var renderers = roots[r].GetComponentsInChildren<MeshRenderer>(true);
+                    if (renderers == null) continue;
+                    for (int i = 0; i < renderers.Length; i++)
+                    {
+                        var mr = renderers[i];
+                        if (mr == null) continue;
+                        if (!foundFloor)
+                        {
+                            var b = mr.bounds;
+                            if (b.size.x >= 4f && b.size.z >= 4f && b.size.y <= 1.5f)
+                            {
+                                floorY = b.max.y - 0.02f;
+                                floorLayer = mr.gameObject.layer;
+                                foundFloor = true;
+                            }
+                        }
+                        mr.enabled = false;
+                    }
+                }
+            }
+
+            // Use opaque Unlit/Texture (ZWrite On, Geometry queue) so battle020's Depth-of-Field post-processing
+            // reads accurate floor depth and keeps the 1024x1024 HD texture razor-sharp, while placing floorY
+            // 0.02 below battle020's surface so the black selection swirl, shadows, and sprites draw cleanly on top!
+            var shader = Shader.Find("Unlit/Texture")
+                ?? Shader.Find("Universal Render Pipeline/Unlit")
+                ?? Shader.Find("Sprites/Default");
+            if (shader == null)
+            {
+                _arenaFloorSpawned = true;
+                return;
+            }
+
+            var rootGo = new GameObject("PKCore_S1ColosseumArenaHD");
+            rootGo.layer = floorLayer;
+            rootGo.transform.position = Vector3.zero;
+            rootGo.transform.rotation = Quaternion.identity;
+
+            // 1. Center Colosseum pit (9.5 x 9.5 = 12x12 stone tiles, golden brick border + white hexagram)
+            var centerMat = new Material(shader);
+            centerMat.renderQueue = 2000;
+            var tint = new Color(0.84f, 0.82f, 0.79f, 1f);
+            centerMat.mainTexture = tex;
+            if (centerMat.HasProperty("_BaseMap")) centerMat.SetTexture("_BaseMap", tex);
+            if (centerMat.HasProperty("_Color")) centerMat.SetColor("_Color", tint);
+            if (centerMat.HasProperty("_BaseColor")) centerMat.SetColor("_BaseColor", tint);
+
+            var centerQuad = CreateFloorQuad("ColosseumPit", centerMat, 1f, 9.5f, floorY);
+            centerQuad.layer = floorLayer;
+            centerQuad.transform.SetParent(rootGo.transform, false);
+
+            // 2. Seamless surrounding cobblestone floor (47.5 x 47.5 = 60x60 matching tiles, UV repeat 30x30)
+            //    Covers all camera angles, corners, and attack/magic pans with zero void or clipping.
+            if (_hdOuterTileTex != null)
+            {
+                var outerMat = new Material(shader);
+                outerMat.renderQueue = 1999;
+                outerMat.mainTexture = _hdOuterTileTex;
+                if (outerMat.HasProperty("_BaseMap")) outerMat.SetTexture("_BaseMap", _hdOuterTileTex);
+                if (outerMat.HasProperty("_Color")) outerMat.SetColor("_Color", tint);
+                if (outerMat.HasProperty("_BaseColor")) outerMat.SetColor("_BaseColor", tint);
+
+                var outerQuad = CreateFloorQuad("ColosseumSurround", outerMat, 30f, 47.5f, floorY - 0.015f);
+                outerQuad.layer = floorLayer;
+                outerQuad.transform.SetParent(rootGo.transform, false);
+            }
+
+            SceneManager.MoveGameObjectToScene(rootGo, scene);
+            _arenaFloorGo = rootGo;
+            _arenaFloorSpawned = true;
+            Plugin.Log.LogInfo($"[S1 Colosseum] Spawned HD Colosseum arena (pit 9.5 + surround 47.5, layer={floorLayer}) in '{UnifiedArenaSceneName}' at y={floorY:F3} (shader='{shader.name}', q=1999/2000).");
+        }
+        catch (Exception ex)
+        {
+            _arenaFloorSpawned = true;
+            Plugin.Log.LogError($"[S1 Colosseum] TrySpawnArenaFloorOverlay failed: {ex}");
+        }
+    }
+
+    private static GameObject CreateFloorQuad(string name, Material mat, float uvScale, float worldSize, float yPos)
+    {
+        var go = new GameObject(name);
+        var mf = go.AddComponent<MeshFilter>();
+        var mesh = new Mesh();
+        mesh.vertices = new Il2CppStructArray<Vector3>(new[]
+        {
+            new Vector3(-0.5f, 0f, -0.5f),
+            new Vector3( 0.5f, 0f, -0.5f),
+            new Vector3( 0.5f, 0f,  0.5f),
+            new Vector3(-0.5f, 0f,  0.5f),
+        });
+        mesh.uv = new Il2CppStructArray<Vector2>(new[]
+        {
+            new Vector2(0f, 0f),
+            new Vector2(uvScale, 0f),
+            new Vector2(uvScale, uvScale),
+            new Vector2(0f, uvScale),
+        });
+        mesh.normals = new Il2CppStructArray<Vector3>(new[]
+        {
+            Vector3.up, Vector3.up, Vector3.up, Vector3.up
+        });
+        mesh.triangles = new Il2CppStructArray<int>(new[] { 0, 2, 1, 0, 3, 2 });
+        mesh.RecalculateBounds();
+        mf.sharedMesh = mesh;
+
+        go.transform.position = new Vector3(0f, yPos, 0f);
+        go.transform.rotation = Quaternion.identity;
+        go.transform.localScale = new Vector3(worldSize, 1f, worldSize);
+
+        var mr = go.AddComponent<MeshRenderer>();
+        mr.sharedMaterial = mat;
+        mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        mr.receiveShadows = true;
+        return go;
+    }
+
+    private static void CleanupArenaFloor()
+    {
+        if (_arenaFloorGo != null)
+        {
+            UnityEngine.Object.Destroy(_arenaFloorGo);
+            _arenaFloorGo = null;
+        }
+        _arenaFloorSpawned = false;
+    }
+
     private static GSD1::PLAYER_BASE FindPlayerBase(GSD1::GAME_WORK gameWork, short charaId)
     {
         var arr = gameWork?.player_base;
@@ -1249,24 +1792,70 @@ public static class S1ColosseumPatch
     }
 
     // -----------------------------------------------------------------------
-    // 6. Lightweight uGUI Colosseum Window
+    // 6. Native-Styled Remaster Colosseum UI + HD Gateway Backdrop
     // -----------------------------------------------------------------------
 
-    private static void ShowMessage(string title, string body)
+    private static void ShowEikeiSequence(string[] lines, Action onComplete)
     {
-        _messageTitle = title;
-        _messageBody = body;
-        _uiState = UiState.MessageOnly;
+        var pages = new List<DialogPage>(lines.Length);
+        for (int i = 0; i < lines.Length; i++)
+            pages.Add(new DialogPage("Eikei", true, lines[i]));
+        ShowPageSequence(pages, onComplete);
+    }
+
+    private static void ShowPageSequence(IEnumerable<DialogPage> pages, Action onComplete)
+    {
+        _messageQueue.Clear();
+        foreach (var p in pages)
+            _messageQueue.Enqueue(p);
+        _afterMessageAction = onComplete;
+        AdvanceMessageSequence();
+    }
+
+    private static void AdvanceMessageSequence()
+    {
+        if (_messageQueue.Count == 0)
+        {
+            var next = _afterMessageAction;
+            _afterMessageAction = null;
+            if (next != null)
+                next();
+            else
+                CloseUi();
+            return;
+        }
+
+        var page = _messageQueue.Dequeue();
+        _uiState = UiState.MessageSequence;
+        _currentSpeaker = page.Speaker ?? "";
+        _currentShowFace = page.ShowEikeiFace;
+        _currentBody = page.Text ?? "";
+        _currentChoices = Array.Empty<string>();
         _cursor = 0;
-        _optionCount = 1;
+        RefreshUi();
+    }
+
+    private static void OpenChoiceScreen(string speaker, bool showEikeiFace, string prompt, string[] choices, UiState state, int defaultCursor)
+    {
+        _uiState = state;
+        _currentSpeaker = speaker ?? "";
+        _currentShowFace = showEikeiFace;
+        _currentBody = prompt ?? "";
+        _currentChoices = choices ?? Array.Empty<string>();
+        _cursor = Math.Clamp(defaultCursor, 0, Math.Max(0, _currentChoices.Length - 1));
         RefreshUi();
     }
 
     private static void CloseUi()
     {
         if (_uiState != UiState.None)
-            _padBlockTimer = 0.25f;
+            _padBlockTimer = 0.30f;
+
         _uiState = UiState.None;
+        _messageQueue.Clear();
+        _afterMessageAction = null;
+        _currentChoices = Array.Empty<string>();
+
         if (_canvasGo != null)
             _canvasGo.SetActive(false);
     }
@@ -1279,130 +1868,116 @@ public static class S1ColosseumPatch
         var gameWork = GSD1::OldSrcBase.global_work?.game_work;
         int potch = gameWork?.party_data?.mochi_kin ?? 0;
 
-        switch (_uiState)
+        // Top-right Potch box
+        if (_potchPanelGo != null)
         {
-            case UiState.MainMenu:
-                _titleText.text = $"Eikei's Colosseum  |  Potch: {potch:N0}";
-                _bodyText.text = "\"This is the Colosseum — built to test your true strength.\nIs there anyone fearless enough to step into the arena?\"";
-                _optionsText.text = FormatOptions(new[]
-                {
-                    "Choose a Challenger (Entry Fee: 5,000 Potch)",
-                    "Hear the Rules",
-                    "Leave"
-                });
-                break;
-
-            case UiState.Rules:
-                _titleText.text = "Colosseum Rules (Sega Saturn Authentic)";
-                _bodyText.text =
-                    "- Choose 1 character from your active party. Entry fee is 5,000 Potch.\n" +
-                    "- Fight consecutive 1-on-1 battles across Ranks 1 to 6 (5 / 5 / 5 / 5 / 3 / 2 fights).\n" +
-                    "- No fleeing, no Potch earned, no item drops, and NO healing between fights.\n" +
-                    "- After clearing Ranks 1-5, choose to claim that Rank's prize and exit, OR forfeit it to climb higher.\n" +
-                    "- Rank 6 (Final Rank) awards Darkness Rune or Silver Armor (50/50) once unlocked late-game.";
-                _optionsText.text = FormatOptions(new[] { "Back" });
-                break;
-
-            case UiState.SelectChallenger:
-            {
-                _titleText.text = $"Choose Your Solo Challenger  |  Potch: {potch:N0}";
-                _bodyText.text = "\"Who will step into the arena?\"";
-                var list = new List<string>();
-                int count = gameWork?.party_data?.player_kazu ?? 0;
-                for (int i = 0; i < count; i++)
-                {
-                    short cid = gameWork.party_data.chara_code[i];
-                    var pb = FindPlayerBase(gameWork, cid);
-                    string cname = GetCharacterDisplayName(gameWork, cid);
-                    string stats = pb != null ? $"Lv.{pb.level}  HP {pb.hp}/{pb.max_hp}" : "";
-                    list.Add($"{cname,-14}  {stats}");
-                }
-                _optionsText.text = FormatOptions(list.ToArray());
-                break;
-            }
-
-            case UiState.ConfirmChallenger:
-                _titleText.text = "Confirm Entry (5,000 Potch)";
-                _bodyText.text = $"\"{_challengerName} will fight alone. Are you prepared?\"";
-                _optionsText.text = FormatOptions(new[] { "I am ready!", "Choose someone else" });
-                break;
-
-            case UiState.BetweenRounds:
-            {
-                var roster = RankRosters[_currentRank];
-                var nextOp = roster[_currentFight];
-                string line;
-                if (_currentRank == 5 && _currentFight == 0)
-                    line = "\"At last, the Final Rank! Whatever happens to you, I won't hear a single complaint!\"";
-                else if (_currentRank == 5 && _currentFight == roster.Length - 1)
-                    line = "\"Only one battle left. Here comes the final enemy. Brace yourself!!\"";
-                else if (_currentFight == roster.Length - 1)
-                    line = "\"Win this one and you'll earn a prize!\"";
-                else
-                    line = "\"Keep it up! Next opponent!\"";
-
-                var pb = FindPlayerBase(gameWork, _challengerCharaId);
-                string hpStr = pb != null ? $"  |  {_challengerName} HP: {pb.hp}/{pb.max_hp}" : "";
-                _titleText.text = $"Rank {_currentRank + 1} — Fight {_currentFight + 1}/{roster.Length}{hpStr}";
-                _bodyText.text = $"{line}\n\nNext Opponent: {nextOp.Name} (Lv.{nextOp.Level}, HP {nextOp.Hp})";
-                _optionsText.text = FormatOptions(new[] { "Begin Battle!" });
-                break;
-            }
-
-            case UiState.RankCleared:
-                _titleText.text = $"Rank {_currentRank + 1} Cleared!";
-                _bodyText.text =
-                    $"\"Well fought! You survived Rank {_currentRank + 1} alone!\n" +
-                    $"Your prize this time is:  [ {_rolledPrizeName} ] .\n\nWhat will you do?\"";
-                _optionsText.text = FormatOptions(new[]
-                {
-                    $"Claim {_rolledPrizeName} and exit",
-                    $"Forfeit prize and advance to Rank {_currentRank + 2}"
-                });
-                break;
-
-            case UiState.Rank6Blocked:
-                _titleText.text = "Final Rank Locked";
-                _bodyText.text =
-                    "\"Now for the Final Rank... or so I'd like to say.\n" +
-                    "Unfortunately, it's still too much for you right now.\n" +
-                    "Go gain more real battle experience outside and challenge me again.\n" +
-                    $"For now, take your Rank 5 prize:  [ {_rolledPrizeName} ] .\"";
-                _optionsText.text = FormatOptions(new[] { $"Claim {_rolledPrizeName}" });
-                break;
-
-            case UiState.FinalVictory:
-                _titleText.text = "Final Rank Conquered!";
-                _bodyText.text =
-                    "\"You triumphed through a long and grueling battle!\n" +
-                    "You will be a reliable pillar for the Liberation Army.\n" +
-                    "Never forget: pride invites defeat. Never underestimate a fight.\n" +
-                    $"Now, I grant you one of the hidden rewards:  [ {_rolledPrizeName} ] !\"";
-                _optionsText.text = FormatOptions(new[] { $"Claim {_rolledPrizeName}" });
-                break;
-
-            case UiState.MessageOnly:
-                _titleText.text = _messageTitle;
-                _bodyText.text = _messageBody;
-                _optionsText.text = FormatOptions(new[] { "OK" });
-                break;
+            _potchPanelGo.SetActive(_showPotchBox);
+            if (_showPotchBox && _potchText != null)
+                _potchText.text = $"<color=#D8C87A>Potch</color>\n{potch:N0}";
         }
 
-        _footerText.text = "Up/Down: Select   |   Enter / A: Confirm   |   Esc / B: Back";
+        // Eikei HD portrait on left side of dialogue window
+        bool hasFace = _currentShowFace && _eikeiFaceSprite != null;
+        if (_portraitSlotGo != null)
+            _portraitSlotGo.SetActive(hasFace);
+        if (hasFace && _portraitImage != null)
+            _portraitImage.sprite = _eikeiFaceSprite;
+
+        // Adjust speaker/body left margin based on whether portrait is shown
+        float textLeft = hasFace ? 235f : 42f;
+        if (_speakerText != null)
+        {
+            var rt = _speakerText.rectTransform;
+            rt.offsetMin = new Vector2(textLeft, rt.offsetMin.y);
+            _speakerText.text = _currentSpeaker;
+            _speakerText.gameObject.SetActive(!string.IsNullOrEmpty(_currentSpeaker));
+        }
+        if (_bodyText != null)
+        {
+            var rt = _bodyText.rectTransform;
+            rt.offsetMin = new Vector2(textLeft, rt.offsetMin.y);
+            rt.offsetMax = new Vector2(-42f, string.IsNullOrEmpty(_currentSpeaker) ? -28f : -66f);
+            _bodyText.text = _currentBody;
+        }
+
+        // Choice box above the dialogue window (right-aligned, Remaster/Saturn style)
+        bool hasChoices = _currentChoices.Length > 0;
+        if (_choicePanelGo != null)
+        {
+            _choicePanelGo.SetActive(hasChoices);
+            if (hasChoices)
+            {
+                var sb = new StringBuilder();
+                for (int i = 0; i < _currentChoices.Length; i++)
+                {
+                    if (i > 0) sb.Append('\n');
+                    if (i == _cursor)
+                        sb.Append($"<color=#FFE680>▸ {_currentChoices[i]}</color>");
+                    else
+                        sb.Append($"   {_currentChoices[i]}");
+                }
+                _choiceText.text = sb.ToString();
+                float height = Math.Max(110f, _currentChoices.Length * 46f + 44f);
+                _choicePanelRt.sizeDelta = new Vector2(680f, height);
+            }
+        }
+
+        if (_nextArrowGo != null)
+            _nextArrowGo.SetActive(!hasChoices);
     }
 
-    private static string FormatOptions(string[] opts)
+    private static Texture2D LoadHdBackdropTexture()
     {
-        var sb = new StringBuilder();
-        for (int i = 0; i < opts.Length; i++)
+        if (_hdBackdropTex != null)
+            return _hdBackdropTex;
+        if (_hdBackdropTexAttempted)
+            return null;
+        _hdBackdropTexAttempted = true;
+
+        try
         {
-            if (i > 0) sb.Append('\n');
-            if (i == _cursor)
-                sb.Append($"<color=#FFD766>> {opts[i]}</color>");
+            byte[] bytes = null;
+            string diskPath = Path.Combine(BepInEx.Paths.PluginPath, "PKCore", "Textures", "S1ColosseumGatewayHD.png");
+            if (File.Exists(diskPath))
+            {
+                bytes = File.ReadAllBytes(diskPath);
+            }
             else
-                sb.Append($"  {opts[i]}");
+            {
+                var asm = Assembly.GetExecutingAssembly();
+                using var stream = asm.GetManifestResourceStream("PKCore.Assets.S1ColosseumGatewayHD.png");
+                if (stream != null)
+                {
+                    using var ms = new MemoryStream();
+                    stream.CopyTo(ms);
+                    bytes = ms.ToArray();
+                }
+            }
+
+            if (bytes == null || bytes.Length == 0)
+            {
+                Plugin.Log.LogWarning("[S1 Colosseum] Could not load S1ColosseumGatewayHD.png (embedded or disk).");
+                return null;
+            }
+
+            var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            if (!ImageConversion.LoadImage(tex, bytes, false))
+            {
+                UnityEngine.Object.Destroy(tex);
+                return null;
+            }
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            tex.hideFlags = HideFlags.HideAndDontSave;
+            _hdBackdropTex = tex;
+            Plugin.Log.LogInfo($"[S1 Colosseum] Loaded HD Colosseum gateway backdrop ({tex.width}x{tex.height}).");
+            return _hdBackdropTex;
         }
-        return sb.ToString();
+        catch (Exception ex)
+        {
+            Plugin.Log.LogError($"[S1 Colosseum] Failed to load HD gateway backdrop: {ex}");
+            return null;
+        }
     }
 
     private static void EnsureUi()
@@ -1420,49 +1995,137 @@ public static class S1ColosseumPatch
         var scaler = _canvasGo.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.matchWidthOrHeight = 0.5f;
 
-        // Semi-transparent backdrop
-        var dimGo = new GameObject("Backdrop");
-        dimGo.transform.SetParent(_canvasGo.transform, false);
-        var dimImg = dimGo.AddComponent<Image>();
-        dimImg.color = new Color(0f, 0f, 0f, 0.55f);
-        var dimRt = dimGo.GetComponent<RectTransform>();
-        dimRt.anchorMin = Vector2.zero;
-        dimRt.anchorMax = Vector2.one;
-        dimRt.offsetMin = Vector2.zero;
-        dimRt.offsetMax = Vector2.zero;
+        // 1. Fullscreen HD Colosseum Gateway Backdrop
+        var bgGo = new GameObject("GatewayBackdrop");
+        bgGo.transform.SetParent(_canvasGo.transform, false);
+        _backdropImage = bgGo.AddComponent<RawImage>();
+        var bgTex = LoadHdBackdropTexture();
+        if (bgTex != null)
+        {
+            _backdropImage.texture = bgTex;
+            _backdropImage.color = Color.white;
+        }
+        else
+        {
+            _backdropImage.color = new Color(0.04f, 0.06f, 0.08f, 0.92f);
+        }
+        var bgRt = bgGo.GetComponent<RectTransform>();
+        bgRt.anchorMin = Vector2.zero;
+        bgRt.anchorMax = Vector2.one;
+        bgRt.offsetMin = Vector2.zero;
+        bgRt.offsetMax = Vector2.zero;
 
-        // Main panel
-        var panelGo = new GameObject("Panel");
-        panelGo.transform.SetParent(_canvasGo.transform, false);
-        var panelImg = panelGo.AddComponent<Image>();
-        panelImg.color = new Color(0.06f, 0.09f, 0.18f, 0.94f);
-        var panelRt = panelGo.GetComponent<RectTransform>();
-        panelRt.anchorMin = new Vector2(0.5f, 0.5f);
-        panelRt.anchorMax = new Vector2(0.5f, 0.5f);
-        panelRt.sizeDelta = new Vector2(1060f, 620f);
+        // 2. Top-Right Potch Window (Saturn TOGI [0000] / Remaster dark-green + gold frame)
+        _potchPanelGo = CreateRemasterWindow(_canvasGo.transform, "PotchWindow",
+            new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
+            new Vector2(-120f, -64f), new Vector2(300f, 112f), out var potchInner);
+        _potchText = CreateStretchLabel(potchInner, "PotchText", 22f, 14f, 22f, 14f, 28f, FontStyles.Bold, Color.white, TextAlignmentOptions.Right);
 
-        _titleText = CreateLabel(panelGo.transform, "Title", new Vector2(0f, 245f), new Vector2(980f, 64f), 34f, FontStyles.Bold, new Color(1f, 0.86f, 0.42f));
-        _bodyText = CreateLabel(panelGo.transform, "Body", new Vector2(0f, 80f), new Vector2(980f, 220f), 25f, FontStyles.Normal, Color.white);
-        _optionsText = CreateLabel(panelGo.transform, "Options", new Vector2(0f, -135f), new Vector2(980f, 210f), 27f, FontStyles.Bold, new Color(0.92f, 0.95f, 1f));
-        _footerText = CreateLabel(panelGo.transform, "Footer", new Vector2(0f, -270f), new Vector2(980f, 40f), 20f, FontStyles.Normal, new Color(0.7f, 0.76f, 0.88f));
+        // 3. Right-Aligned Choice Window above the dialogue box
+        _choicePanelGo = CreateRemasterWindow(_canvasGo.transform, "ChoiceWindow",
+            new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
+            new Vector2(-120f, 342f), new Vector2(680f, 220f), out var choiceInner);
+        _choicePanelRt = _choicePanelGo.GetComponent<RectTransform>();
+        _choiceText = CreateStretchLabel(choiceInner, "ChoiceText", 28f, 20f, 28f, 20f, 30f, FontStyles.Bold, Color.white, TextAlignmentOptions.TopLeft);
+        _choiceText.lineSpacing = 12f;
+
+        // 4. Bottom Native-Style Dialogue Window (1680 x 268)
+        var dialogGo = CreateRemasterWindow(_canvasGo.transform, "DialogWindow",
+            new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(0f, 52f), new Vector2(1680f, 268f), out var dialogInner);
+
+        // Left Portrait Slot (Eikei's captured HD portrait)
+        _portraitSlotGo = new GameObject("PortraitSlot");
+        _portraitSlotGo.transform.SetParent(dialogInner, false);
+        var pRt = _portraitSlotGo.AddComponent<RectTransform>();
+        pRt.anchorMin = new Vector2(0f, 0.5f);
+        pRt.anchorMax = new Vector2(0f, 0.5f);
+        pRt.pivot = new Vector2(0f, 0.5f);
+        pRt.anchoredPosition = new Vector2(24f, 0f);
+        pRt.sizeDelta = new Vector2(188f, 220f);
+        _portraitImage = _portraitSlotGo.AddComponent<Image>();
+        _portraitImage.preserveAspect = true;
+        _portraitImage.color = Color.white;
+
+        // Speaker Name ("Eikei" in Remaster cyan)
+        _speakerText = CreateStretchLabel(dialogInner, "SpeakerName", 235f, 18f, 42f, 200f, 28f, FontStyles.Bold, new Color(0.48f, 0.85f, 0.92f, 1f), TextAlignmentOptions.TopLeft);
+
+        // Body Dialogue Text
+        _bodyText = CreateStretchLabel(dialogInner, "BodyText", 235f, 66f, 42f, 22f, 31f, FontStyles.Normal, Color.white, TextAlignmentOptions.TopLeft);
+        _bodyText.lineSpacing = 10f;
+
+        // Bottom-right advance indicator (▼)
+        _nextArrowGo = new GameObject("NextArrow");
+        _nextArrowGo.transform.SetParent(dialogInner, false);
+        var arrowRt = _nextArrowGo.AddComponent<RectTransform>();
+        arrowRt.anchorMin = new Vector2(1f, 0f);
+        arrowRt.anchorMax = new Vector2(1f, 0f);
+        arrowRt.pivot = new Vector2(1f, 0f);
+        arrowRt.anchoredPosition = new Vector2(-24f, 14f);
+        arrowRt.sizeDelta = new Vector2(36f, 36f);
+        var arrowTmp = _nextArrowGo.AddComponent<TextMeshProUGUI>();
+        arrowTmp.text = "▼";
+        arrowTmp.fontSize = 24f;
+        arrowTmp.color = Color.white;
+        arrowTmp.alignment = TextAlignmentOptions.Center;
+
+        _canvasGo.SetActive(false);
     }
 
-    private static TextMeshProUGUI CreateLabel(Transform parent, string name, Vector2 pos, Vector2 size, float fontSize, FontStyles style, Color color)
+    private static GameObject CreateRemasterWindow(
+        Transform parent, string name,
+        Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot,
+        Vector2 anchoredPos, Vector2 size,
+        out Transform innerTransform)
+    {
+        var outer = new GameObject(name);
+        outer.transform.SetParent(parent, false);
+        var outerRt = outer.AddComponent<RectTransform>();
+        outerRt.anchorMin = anchorMin;
+        outerRt.anchorMax = anchorMax;
+        outerRt.pivot = pivot;
+        outerRt.anchoredPosition = anchoredPos;
+        outerRt.sizeDelta = size;
+
+        // Gold Remaster border
+        var borderImg = outer.AddComponent<Image>();
+        borderImg.color = new Color(0.80f, 0.72f, 0.36f, 0.96f);
+
+        // Dark emerald-green Remaster interior
+        var inner = new GameObject("Inner");
+        inner.transform.SetParent(outer.transform, false);
+        var innerRt = inner.AddComponent<RectTransform>();
+        innerRt.anchorMin = Vector2.zero;
+        innerRt.anchorMax = Vector2.one;
+        innerRt.offsetMin = new Vector2(4f, 4f);
+        innerRt.offsetMax = new Vector2(-4f, -4f);
+        var bgImg = inner.AddComponent<Image>();
+        bgImg.color = new Color(0.03f, 0.14f, 0.06f, 0.92f);
+
+        innerTransform = inner.transform;
+        return outer;
+    }
+
+    private static TextMeshProUGUI CreateStretchLabel(
+        Transform parent, string name,
+        float left, float top, float right, float bottom,
+        float fontSize, FontStyles style, Color color, TextAlignmentOptions align)
     {
         var go = new GameObject(name);
         go.transform.SetParent(parent, false);
         var rt = go.AddComponent<RectTransform>();
-        rt.anchorMin = new Vector2(0.5f, 0.5f);
-        rt.anchorMax = new Vector2(0.5f, 0.5f);
-        rt.anchoredPosition = pos;
-        rt.sizeDelta = size;
+        rt.anchorMin = Vector2.zero;
+        rt.anchorMax = Vector2.one;
+        rt.offsetMin = new Vector2(left, bottom);
+        rt.offsetMax = new Vector2(-right, -top);
 
         var tmp = go.AddComponent<TextMeshProUGUI>();
         tmp.fontSize = fontSize;
         tmp.fontStyle = style;
         tmp.color = color;
-        tmp.alignment = TextAlignmentOptions.TopLeft;
+        tmp.alignment = align;
         tmp.enableWordWrapping = true;
         return tmp;
     }

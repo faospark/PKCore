@@ -1841,7 +1841,7 @@ internal static class SettingsUiLocalization
         },
         ["S2LargeEncounterMode.Description"] = new(StringComparer.OrdinalIgnoreCase)
         {
-            ["en"] = "Adjusts Suikoden 2 random encounter sizes: Normal, Increased (75% for 5-6 enemies), or Highest (largest available in the area).",
+            ["en"] = "Adjusts Suikoden 1 & 2 random encounter sizes: Normal, Increased (75% for 5-6 enemies), or Highest (largest available in the area).",
             ["ja"] = "幻想水滸伝IIの通常エンカウント人数を調整します：標準、増加（5〜6体75%）、または最大（エリア内の最大編成）。",
             ["fr"] = "Ajuste la taille des rencontres aléatoires de Suikoden II : Normal, Augmenté (75 % pour 5-6 ennemis) ou Max (la plus grande de la zone).",
             ["de"] = "Passt die Größe von Zufallsbegegnungen in Suikoden II an: Normal, Erhöht (75 % für 5-6 Gegner) oder Höchste (größte im Gebiet).",

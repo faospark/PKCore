@@ -16,6 +16,9 @@ public static class PSPGalleryEnhanced
 {
     private const string Gallery01BgObjectName = "PSPGallery01Bg";
     private const string SubmenuHeaderObjectName = "PSPGallerySubmenuHeader";
+    private const string EventSectionHeaderS1Name = "PSPGalleryEventHeader_S1";
+    private const string EventSectionHeaderS2Name = "PSPGalleryEventHeader_S2";
+    private const int EventHeaderTopPadding = 84;
 
     private static bool _initialized = false;
     private static readonly Dictionary<string, Sprite> _spriteCache = new();
@@ -26,6 +29,7 @@ public static class PSPGalleryEnhanced
     private static Material _cachedNativeFontMaterial;
     private static GameObject _cachedWindowBgTemplate;
     private static GameObject _cachedWindowFrameTemplate;
+    private static int? _originalGallery01PaddingTop;
 
     private static readonly Color GalleryBgTint = new(0.1f, 0.345f, 0.922f, 1f);
     private static readonly Color FooterBgTint = new(0f, 0f, 0f, 0.7f);
@@ -109,6 +113,7 @@ public static class PSPGalleryEnhanced
         ApplyGalleryChrome(__instance.transform);
         ApplyGallery01Bg(__instance.transform, _state);
         ApplySubmenuHeader(__instance.transform, ResolveGallery01Label(_state), 12f);
+        ApplyEventSectionHeaders(__instance, _state);
     }
 
     [HarmonyPatch(typeof(UIGallery01), nameof(UIGallery01.OnEnable))]
@@ -119,6 +124,7 @@ public static class PSPGalleryEnhanced
         ApplyGalleryChrome(__instance.transform);
         ApplyGallery01Bg(__instance.transform, __instance.State);
         ApplySubmenuHeader(__instance.transform, ResolveGallery01Label(__instance.State), 12f);
+        ApplyEventSectionHeaders(__instance, __instance.State);
     }
 
     // ── UIGallery02 hooks (Endings / Staffroll Gallery) ───────────────────
@@ -603,6 +609,129 @@ public static class PSPGalleryEnhanced
 
         if (Plugin.Config.DetailedLogs.Value)
             Plugin.Log.LogInfo($"[PSPGalleryEnhanced] Created submenu header '{titleText}' under {submenuRoot.name}/{targetParent.name} (bgClone={_cachedWindowBgTemplate != null}, frameClone={_cachedWindowFrameTemplate != null})");
+    }
+
+    // ── Event Viewer Section Labels (Native TMP, ignoreLayout) ────────────
+
+    private static void ApplyEventSectionHeaders(UIGallery01 gallery, GSDTitleSelect.State state)
+    {
+        if (gallery == null) return;
+
+        RectTransform content = gallery.content;
+        if (content == null) return;
+
+        GridLayoutGroup grid = content.GetComponent<GridLayoutGroup>();
+        if (grid == null) return;
+
+        if (state != GSDTitleSelect.State.GalleryEvent)
+        {
+            SetHeaderActive(content, EventSectionHeaderS1Name, false);
+            SetHeaderActive(content, EventSectionHeaderS2Name, false);
+
+            if (_originalGallery01PaddingTop.HasValue && grid.padding.top != _originalGallery01PaddingTop.Value)
+            {
+                grid.padding.top = _originalGallery01PaddingTop.Value;
+                LayoutRebuilder.ForceRebuildLayoutImmediate(content);
+            }
+            return;
+        }
+
+        if (!_originalGallery01PaddingTop.HasValue)
+            _originalGallery01PaddingTop = grid.padding.top;
+
+        int targetTopPadding = _originalGallery01PaddingTop.Value + EventHeaderTopPadding;
+        if (grid.padding.top != targetTopPadding)
+        {
+            grid.padding.top = targetTopPadding;
+            LayoutRebuilder.ForceRebuildLayoutImmediate(content);
+        }
+
+        int cols = Mathf.Max(1, grid.constraintCount);
+        int s1Count = (Plugin.Config?.EnableS1ExtraEventViewer?.Value == true && gallery.Length >= 25) ? 13 : 4;
+        int s1Rows = (s1Count + cols - 1) / cols;
+
+        float padLeft = grid.padding.left;
+        float padTop = grid.padding.top;
+        float rowStride = grid.cellSize.y + grid.spacing.y;
+
+        float s1LabelY = -(padTop - 52f);
+        float s2LabelY = -(padTop + s1Rows * rowStride - 52f);
+
+        var nativeTmpSource = FindNativeTmpSource(gallery.transform);
+        int uiLayer = content.gameObject.layer;
+
+        EnsureEventSectionHeader(content, EventSectionHeaderS1Name, "Suikoden I", padLeft, s1LabelY, uiLayer, nativeTmpSource);
+
+        if (gallery.Length > s1Count)
+            EnsureEventSectionHeader(content, EventSectionHeaderS2Name, "Suikoden II", padLeft, s2LabelY, uiLayer, nativeTmpSource);
+        else
+            SetHeaderActive(content, EventSectionHeaderS2Name, false);
+    }
+
+    private static void SetHeaderActive(Transform content, string name, bool active)
+    {
+        Transform existing = content.Find(name);
+        if (existing != null && existing.gameObject.activeSelf != active)
+            existing.gameObject.SetActive(active);
+    }
+
+    private static void EnsureEventSectionHeader(
+        RectTransform content,
+        string objectName,
+        string labelText,
+        float leftX,
+        float topY,
+        int uiLayer,
+        TextMeshProUGUI nativeTmpSource)
+    {
+        Transform existing = content.Find(objectName);
+        GameObject headerGO;
+        TextMeshProUGUI tmp;
+        RectTransform rt;
+
+        if (existing != null)
+        {
+            headerGO = existing.gameObject;
+            if (!headerGO.activeSelf)
+                headerGO.SetActive(true);
+            rt = headerGO.GetComponent<RectTransform>();
+            tmp = headerGO.GetComponent<TextMeshProUGUI>();
+        }
+        else
+        {
+            headerGO = new GameObject(objectName);
+            headerGO.layer = uiLayer;
+            headerGO.transform.SetParent(content, false);
+
+            rt = headerGO.AddComponent<RectTransform>();
+            var layoutElement = headerGO.AddComponent<LayoutElement>();
+            layoutElement.ignoreLayout = true;
+
+            tmp = headerGO.AddComponent<TextMeshProUGUI>();
+            tmp.fontSize = 28f;
+            tmp.color = HeaderTextColor;
+            tmp.alignment = TextAlignmentOptions.BottomLeft;
+            tmp.enableWordWrapping = false;
+            tmp.overflowMode = TextOverflowModes.Overflow;
+            tmp.raycastTarget = false;
+        }
+
+        headerGO.transform.SetAsLastSibling();
+
+        if (rt != null)
+        {
+            rt.anchorMin = new Vector2(0f, 1f);
+            rt.anchorMax = new Vector2(1f, 1f);
+            rt.pivot = new Vector2(0f, 1f);
+            rt.sizeDelta = new Vector2(-leftX, 36f);
+            rt.anchoredPosition = new Vector2(leftX, topY);
+        }
+
+        if (tmp != null)
+        {
+            ApplyNativeFont(tmp, nativeTmpSource);
+            tmp.text = labelText;
+        }
     }
 
     private static void ApplyNativeFont(TextMeshProUGUI target, TextMeshProUGUI source)

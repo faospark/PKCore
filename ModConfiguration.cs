@@ -168,6 +168,8 @@ public sealed class ModConfiguration
     public ConfigEntry<bool> UnlockHeroRuneSpells { get; private set; }
     public ConfigEntry<bool> EnableS1SaturnItems { get; private set; }
     public ConfigEntry<bool> EnableS1Colosseum { get; private set; }
+    public ConfigEntry<bool> EnableS1SaturnCat { get; private set; }
+    public ConfigEntry<bool> S1ColosseumUnifiedArena { get; private set; }
 
     // Suikoden 2 War Battle Replay Sidequest (Archived in forlater/WarBattleReplay)
     // public ConfigEntry<bool> EnableWarReplaySidequest { get; private set; }
@@ -180,6 +182,7 @@ public sealed class ModConfiguration
     public ConfigEntry<bool> DisableLUT { get; private set; }
     public ConfigEntry<CRTFilterMode> CRTFilter { get; private set; }
     public ConfigEntry<bool> ProjectKyaroColors { get; private set; }
+    public ConfigEntry<bool> VideoFrameInterpolation { get; private set; }
 
     // Suikoden 1 UI Settings
     public ConfigEntry<bool> S1ScaledDownWorldMap { get; private set; }
@@ -431,6 +434,13 @@ public sealed class ModConfiguration
             "ProjectKyaroColors",
             false,
             "Applies the Project Kyaro Colors profile (S-curve contrast 0.650 + saturation -18.3) via Unity Post-Processing without overriding the game's per-area LUTs."
+        );
+
+        VideoFrameInterpolation = _config.Bind(
+            "03 General",
+            "VideoFrameInterpolation",
+            false,
+            "Smooths CriWare FMV video playback toward 60 FPS using real-time frame blending (live-switchable in Settings)."
         );
         
         EnablePortraitSystem = _config.Bind(
@@ -714,7 +724,7 @@ public sealed class ModConfiguration
             "06 Battle & Combat",
             "S2LargeEncounterMode",
             PKCore.S2LargeEncounterMode.Normal,
-            "Controls random encounter formation size in Suikoden 2: Normal (vanilla), Increased (75% chance for 5-6 enemy formations when available), or Highest (always picks the largest enemy formation available in the area). Scripted/boss battles are untouched. Also toggleable live in Suikoden 2 Settings."
+            "Controls random encounter formation size in Suikoden 1 & 2: Normal (vanilla), Increased (75% chance for 5-6 enemy formations when available), or Highest (always picks the largest enemy formation available in the area). Scripted/boss battles are untouched. Also toggleable live in Settings."
         );
 
         EnableBattlePositionAdjustments = _config.Bind(
@@ -841,6 +851,20 @@ public sealed class ModConfiguration
             "EnableS1Colosseum",
             true,
             "Restores the Sega Saturn-exclusive Eikei's Colosseum / Battle Arena in Toran Castle HQ (speak to Eikei once recruited). Authentic 5,000 Potch entry, solo 1-on-1 gauntlet across Ranks 1-6 (25 fights), Rank 6 story gate, and original Saturn prize tables including Darkness Rune and Silver Armor."
+        );
+
+        EnableS1SaturnCat = _config.Bind(
+            "04 Game : Suikoden 1",
+            "EnableS1SaturnCat",
+            true,
+            "Restores the Sega Saturn-exclusive pet cat feature: adopt the hidden kitten in Kouan or Great Forest Village (once Toran Castle is acquired), then raise and interact with it (Pet/Feed/Play/Status) inside Toran Castle HQ."
+        );
+
+        S1ColosseumUnifiedArena = _config.Bind(
+            "04 Game : Suikoden 1",
+            "S1ColosseumUnifiedArena",
+            true,
+            "When true (default), all 25 Colosseum battles use a unified 3D stone castle arena (battle020) overlaid with an HD remaster of the original Sega Saturn Colosseum floor (stone border + hexagram ring). When false, each opponent uses its native Suikoden I dungeon/field battle map."
         );
 
         EnableKyaroDebugRunes = _config.Bind(

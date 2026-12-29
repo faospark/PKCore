@@ -232,6 +232,8 @@
   <ItemGroup>
     <None Include="README.md" />
     <EmbeddedResource Include="Resources\PortraitNameAliases.json" />
+    <EmbeddedResource Include="Assets\S1ColosseumFloorHD.png" />
+    <EmbeddedResource Include="Assets\S1ColosseumGatewayHD.png" />
   </ItemGroup>
 
   <ItemGroup>

@@ -98,6 +98,7 @@ public class Plugin : BasePlugin
         Patches.S2KyaroDebugRunesPatch.Update();
         Patches.CRTEffectPatch.Update();
         Patches.ProjectKyaroColorsPatch.Update();
+        Patches.VideoFrameInterpolationPatch.Update();
         Patches.ScreenshotHotkeyPatch.Update();
         Patches.ToastNotification.Update();
         AssetLoader.Update();
@@ -288,6 +289,10 @@ public class Plugin : BasePlugin
         // Project Kyaro Colors (native D3D11 Present HLSL post-process: Clarity + Curves + Vibrance)
         Log.LogInfo("Initializing ProjectKyaroColorsPatch...");
         ProjectKyaroColorsPatch.Initialize();
+
+        // Video Frame Interpolation (live-switchable CriMana FMV frame blending toward 60 FPS)
+        Log.LogInfo("Patching VideoFrameInterpolationPatch...");
+        harmony.PatchAll(typeof(VideoFrameInterpolationPatch));
 
         // Suikoden 1 Custom Object Insertion
         if (Config.EnableS1CustomObjectInsertion.Value)
@@ -606,6 +611,12 @@ public class Plugin : BasePlugin
         {
             Log.LogInfo("Patching S1ColosseumPatch...");
             S1ColosseumPatch.Initialize(harmony);
+        }
+
+        if (Config.EnableS1SaturnCat.Value)
+        {
+            Log.LogInfo("Patching S1CatPatch...");
+            S1CatPatch.Initialize(harmony);
         }
 
         Log.LogInfo("Patching S2KyaroDebugRunesPatch...");

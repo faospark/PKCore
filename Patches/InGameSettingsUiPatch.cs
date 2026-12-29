@@ -235,6 +235,34 @@ public class InGameSettingsUiPatch
                 Plugin.Log.LogInfo($"[ProjectKyaroColors] Switched to: {(enabled ? "On" : "Off")}");
             }
         },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_VideoFrameInterpolationItem",
+            TitleKey = "VideoFrameInterpolation",
+            TitleFallback = "Video Interpolation (60 FPS)",
+            DescriptionKey = "VideoFrameInterpolation.Description",
+            DescriptionFallback = "Smooths video playback toward 60 FPS using real-time frame blending.",
+            GetCurrentIndex = () => Plugin.Config.VideoFrameInterpolation.Value ? 1 : 0,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 1
+                ? SettingsUiLocalization.Get("On", "On")
+                : SettingsUiLocalization.Get("Off", "Off"),
+            ApplyByIndex = idx =>
+            {
+                bool enabled = idx == 1;
+                Plugin.Config.VideoFrameInterpolation.Value = enabled;
+                try
+                {
+                    Plugin.Config.VideoFrameInterpolation.ConfigFile.Save();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[VideoInterpolation] Failed to save config: {ex.Message}");
+                }
+                VideoFrameInterpolationPatch.RefreshLive();
+                Plugin.Log.LogInfo($"[VideoInterpolation] Switched to: {(enabled ? "On" : "Off")}");
+            }
+        },
 
         // --- UI & Menus ---
         new CustomRowDefinition
@@ -1318,8 +1346,8 @@ public class InGameSettingsUiPatch
             TitleKey = "S2LargeEncounterMode",
             TitleFallback = "Large Encounters",
             DescriptionKey = "S2LargeEncounterMode.Description",
-            DescriptionFallback = "Adjusts Suikoden 2 random encounter sizes: Normal, Increased (75% for 5-6 enemies), or Highest (largest available in the area).",
-            IsVisible = () => GameDetection.IsGSD2(),
+            DescriptionFallback = "Adjusts Suikoden 1 & 2 random encounter sizes: Normal, Increased (75% for 5-6 enemies), or Highest (largest available in the area).",
+            IsVisible = () => GameDetection.IsGSD1() || GameDetection.IsGSD2(),
             GetCurrentIndex = () => (int)Plugin.Config.S2LargeEncounterMode.Value,
             GetOptionCount = () => 3,
             GetDisplayName = idx => idx switch

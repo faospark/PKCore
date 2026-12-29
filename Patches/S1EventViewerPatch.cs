@@ -18,9 +18,10 @@ namespace PKCore.Patches
     ///   #6  (ID 101): Tir's Final Duel with His Father - Post-Duel (vb7d, map 1)
     ///   #7  (ID 106): Ted's Sacrifice at Seek Valley (vf4, map 0)
     ///   #8  (ID 102): Futch's Journey to the Floating Garden (va9, map 0)
-    ///   #9  (ID 107): Sanchez's Betrayal at Shasarazade (vs2, map 0)
-    ///   #10 (ID 104): Gremio's Revival - 108 Stars (vb5c4, map 8)
-    ///   #11 (ID 103): Joshua Helping Leknaat at the Final Battle - Pre-Finale (vaad, map 0)
+    ///   #9  (ID 108): Five Tiger Generals - Pre-Shasarazade Unused Scene (vb5b3, map 7)
+    ///   #10 (ID 107): Sanchez's Betrayal at Shasarazade (vs2, map 0)
+    ///   #11 (ID 104): Gremio's Revival - 108 Stars (vb5c4, map 8)
+    ///   #12 (ID 103): Joshua Helping Leknaat at the Final Battle - Pre-Finale (vaad, map 0)
     ///
     /// Custom thumbnails and optional JSON snapshot overrides are loaded from:
     ///   BepInEx\plugins\PKCore\EventViewer\
@@ -34,16 +35,17 @@ namespace PKCore.Patches
         private const int CUSTOM_ID_BASE = 100;
         private const int CUSTOM_ID_GREMIO = 100;  // Slot #5  (UI index 4)
         private const int CUSTOM_ID_TEO = 101;     // Slot #6  (UI index 5)
-        private const int CUSTOM_ID_FUTCH = 102;   // Slot #8  (UI index 7)
-        private const int CUSTOM_ID_JOSHUA = 103;  // Slot #11 (UI index 10)
-        private const int CUSTOM_ID_REVIVAL = 104; // Slot #10 (UI index 9)
-        private const int CUSTOM_ID_MATHIU = 105;  // Slot #4  (UI index 3)
-        private const int CUSTOM_ID_TED = 106;     // Slot #7  (UI index 6)
-        private const int CUSTOM_ID_SANCHEZ = 107; // Slot #9  (UI index 8)
-        private const int CUSTOM_ID_MAX = 107;
+        private const int CUSTOM_ID_FUTCH = 102;       // Slot #8  (UI index 7)
+        private const int CUSTOM_ID_JOSHUA = 103;      // Slot #12 (UI index 11)
+        private const int CUSTOM_ID_REVIVAL = 104;     // Slot #11 (UI index 10)
+        private const int CUSTOM_ID_MATHIU = 105;      // Slot #4  (UI index 3)
+        private const int CUSTOM_ID_TED = 106;         // Slot #7  (UI index 6)
+        private const int CUSTOM_ID_SANCHEZ = 107;     // Slot #10 (UI index 9)
+        private const int CUSTOM_ID_FIVE_TIGERS = 108; // Slot #9  (UI index 8)
+        private const int CUSTOM_ID_MAX = 108;
 
-        private const int CUSTOM_S1_ADDED = 8;
-        private const int NEW_S1_COUNT = 12; // 4 vanilla + 8 custom
+        private const int CUSTOM_S1_ADDED = 9;
+        private const int NEW_S1_COUNT = 13; // 4 vanilla + 9 custom
 
         private sealed class CustomEventDef
         {
@@ -141,10 +143,27 @@ namespace PKCore.Patches
                 PartyCharaCodes = new[] { 8, 35, 1, -1, -1, -1 },
                 FlagEdits = new[] { (208, (byte)16, (byte)0), (210, (byte)0, (byte)0xFF) }
             },
+            [CUSTOM_ID_FIVE_TIGERS] = new CustomEventDef
+            {
+                MemoryId = CUSTOM_ID_FIVE_TIGERS,
+                UiSlotIndex = 8,
+                Name = "Five Tiger Generals - Pre-Shasarazade (Unused Scene)",
+                ThumbKey = "s1_event_09_fivetigers",
+                SnapshotFile = "g1mem_108.json",
+                VillageLabel = "vb5b3",
+                MapNo = 7,
+                PosX = 60,
+                PosY = 13,
+                PartyCharaCodes = new[] { 8, 35, 17, -1, -1, -1 },
+                FlagEdits = new[] { (24, (byte)4, (byte)0), (30, (byte)0, (byte)16) },
+                ExitOnEventEnd = true,
+                ExitOnFlagIndex = 30,
+                ExitOnFlagMask = 16
+            },
             [CUSTOM_ID_SANCHEZ] = new CustomEventDef
             {
                 MemoryId = CUSTOM_ID_SANCHEZ,
-                UiSlotIndex = 8,
+                UiSlotIndex = 9,
                 Name = "Sanchez's Betrayal at Shasarazade",
                 ThumbKey = "s1_event_10_sanchez",
                 SnapshotFile = "g1mem_107.json",
@@ -158,7 +177,7 @@ namespace PKCore.Patches
             [CUSTOM_ID_REVIVAL] = new CustomEventDef
             {
                 MemoryId = CUSTOM_ID_REVIVAL,
-                UiSlotIndex = 9,
+                UiSlotIndex = 10,
                 Name = "Gremio's Revival (108 Stars)",
                 ThumbKey = "s1_event_10_revival",
                 SnapshotFile = "g1mem_104.json",
@@ -176,7 +195,7 @@ namespace PKCore.Patches
             [CUSTOM_ID_JOSHUA] = new CustomEventDef
             {
                 MemoryId = CUSTOM_ID_JOSHUA,
-                UiSlotIndex = 10,
+                UiSlotIndex = 11,
                 Name = "Joshua Helping Leknaat at the Final Battle",
                 ThumbKey = "s1_event_07_joshua",
                 SnapshotFile = "g1mem_103.json",
@@ -266,12 +285,12 @@ namespace PKCore.Patches
 
             _originalEventThumbPath = orig;
 
-            // New order (24 entries):
+            // New order (25 entries):
             //   0..2:   Vanilla S1 #1..#3 (omake_083..085)
-            //   3..10:  Custom  S1 #4..#11 (Mathiu, Gremio, Teo, Ted, Futch, Sanchez, Gremio Revival, Joshua)
-            //   11:     Vanilla S1 #4 -> #12 (omake_086)
-            //   12..23: Vanilla S2 #1..#12 -> #13..#24 (omake_087..098)
-            var expanded = new Il2CppStringArray(24);
+            //   3..11:  Custom  S1 #4..#12 (Mathiu, Gremio, Teo, Ted, Futch, Five Tigers, Sanchez, Gremio Revival, Joshua)
+            //   12:     Vanilla S1 #4 -> #13 (omake_086)
+            //   13..24: Vanilla S2 #1..#12 -> #14..#25 (omake_087..098)
+            var expanded = new Il2CppStringArray(25);
             expanded[0] = orig[0];
             expanded[1] = orig[1];
             expanded[2] = orig[2];
@@ -280,18 +299,19 @@ namespace PKCore.Patches
             expanded[5] = CUSTOM_THUMB_PREFIX + CustomEvents[CUSTOM_ID_TEO].ThumbKey;
             expanded[6] = CUSTOM_THUMB_PREFIX + CustomEvents[CUSTOM_ID_TED].ThumbKey;
             expanded[7] = CUSTOM_THUMB_PREFIX + CustomEvents[CUSTOM_ID_FUTCH].ThumbKey;
-            expanded[8] = CUSTOM_THUMB_PREFIX + CustomEvents[CUSTOM_ID_SANCHEZ].ThumbKey;
-            expanded[9] = CUSTOM_THUMB_PREFIX + CustomEvents[CUSTOM_ID_REVIVAL].ThumbKey;
-            expanded[10] = CUSTOM_THUMB_PREFIX + CustomEvents[CUSTOM_ID_JOSHUA].ThumbKey;
-            expanded[11] = orig[3];
+            expanded[8] = CUSTOM_THUMB_PREFIX + CustomEvents[CUSTOM_ID_FIVE_TIGERS].ThumbKey;
+            expanded[9] = CUSTOM_THUMB_PREFIX + CustomEvents[CUSTOM_ID_SANCHEZ].ThumbKey;
+            expanded[10] = CUSTOM_THUMB_PREFIX + CustomEvents[CUSTOM_ID_REVIVAL].ThumbKey;
+            expanded[11] = CUSTOM_THUMB_PREFIX + CustomEvents[CUSTOM_ID_JOSHUA].ThumbKey;
+            expanded[12] = orig[3];
             for (int i = 0; i < 12; i++)
             {
-                expanded[12 + i] = orig[4 + i];
+                expanded[13 + i] = orig[4 + i];
             }
 
             UIGallery01.event_thumb_path = expanded;
             _thumbListExpanded = true;
-            Plugin.Log?.LogInfo("[S1EventViewer] Expanded Event Viewer list to 24 entries (12 S1 + 12 S2).");
+            Plugin.Log?.LogInfo("[S1EventViewer] Expanded Event Viewer list to 25 entries (13 S1 + 12 S2).");
         }
 
         private static void RestoreOriginalThumbArray()
@@ -510,8 +530,8 @@ namespace PKCore.Patches
                 {
                     // S1 slot mapping:
                     //   UI 0,1,2  -> vanilla g1mem_000..002
-                    //   UI 3..10  -> custom chronological order (105, 100, 101, 106, 102, 107, 104, 103)
-                    //   UI 11     -> vanilla g1mem_003 (preserves 108-stars member_flag copy)
+                    //   UI 3..11  -> custom chronological order (105, 100, 101, 106, 102, 108, 107, 104, 103)
+                    //   UI 12     -> vanilla g1mem_003 (preserves 108-stars member_flag copy)
                     _launchIsS1 = true;
                     _launchTargetMemoryIndex = uiSlot switch
                     {
@@ -523,10 +543,11 @@ namespace PKCore.Patches
                         5 => CUSTOM_ID_TEO,
                         6 => CUSTOM_ID_TED,
                         7 => CUSTOM_ID_FUTCH,
-                        8 => CUSTOM_ID_SANCHEZ,
-                        9 => CUSTOM_ID_REVIVAL,
-                        10 => CUSTOM_ID_JOSHUA,
-                        11 => 3,
+                        8 => CUSTOM_ID_FIVE_TIGERS,
+                        9 => CUSTOM_ID_SANCHEZ,
+                        10 => CUSTOM_ID_REVIVAL,
+                        11 => CUSTOM_ID_JOSHUA,
+                        12 => 3,
                         _ => 0
                     };
 
@@ -536,7 +557,7 @@ namespace PKCore.Patches
                 }
                 else if (uiSlot >= NEW_S1_COUNT)
                 {
-                    // S2 slots shifted by +8 (UI 12..23 -> vanilla S2 UI 4..15 -> g2mem_000..011)
+                    // S2 slots shifted by +9 (UI 13..24 -> vanilla S2 UI 4..15 -> g2mem_000..011)
                     _launchIsS1 = false;
                     _launchTargetMemoryIndex = uiSlot - NEW_S1_COUNT;
                     gallery.Select = uiSlot - CUSTOM_S1_ADDED;
@@ -900,6 +921,109 @@ namespace PKCore.Patches
             }
 
             return true;
+        }
+
+        // Saved original vb5b3 eventData[5].eventDat[0].eventCom bytes so we only inject
+        // the unused Five Tiger Generals line (6:2 / 1031029171) during Event Viewer playback.
+        private static byte[] _origFiveTigersEventCom;
+
+        [HarmonyPatch(typeof(GSD1::VillageManager), nameof(GSD1::VillageManager.GetVillageData), new[] { typeof(int), typeof(int) })]
+        [HarmonyPostfix]
+        private static void VillageManager_GetVillageData_Postfix(int area_no, int village_no, GSD1::VIL __result)
+        {
+            if (__result == null || __result.eventData == null || __result.eventData.Length <= 5)
+                return;
+
+            bool isTargetScene = IsEnabled
+                && Omake.IsMemoryGalleryMode
+                && _activeCustomEventId == CUSTOM_ID_FIVE_TIGERS
+                && area_no == _activeTargetArea
+                && village_no == _activeTargetVil;
+
+            if (!isTargetScene && _origFiveTigersEventCom == null)
+                return;
+
+            if (__result.name != "vb5b3")
+                return;
+
+            try
+            {
+                var evList = __result.eventData[5]?.eventDat;
+                if (evList == null || evList.Count == 0 || evList[0] == null || evList[0].eventCom == null)
+                    return;
+
+                var ed = evList[0];
+
+                if (!isTargetScene)
+                {
+                    var restored = new Il2CppStructArray<byte>(_origFiveTigersEventCom.Length);
+                    for (int i = 0; i < _origFiveTigersEventCom.Length; i++)
+                        restored[i] = _origFiveTigersEventCom[i];
+                    ed.eventCom = restored;
+                    _origFiveTigersEventCom = null;
+                    return;
+                }
+
+                // Exact 11-byte Mathiu call for sce_msg[6][2] (1031029171 - Five Tiger Generals)
+                byte[] insert = { 11, 0, 18, 0, 27, 28, 0, 6, 2, 2, 12 };
+                // Anchor: end of message 6:1 (28,1,6,1,2,24) immediately followed by message 6:3 (11,3,18,0,35)
+                byte[] anchor = { 28, 1, 6, 1, 2, 24, 11, 3, 18, 0, 35 };
+
+                var cur = ed.eventCom;
+                // Avoid double-patching if already injected
+                for (int i = 0; i <= cur.Length - 6; i++)
+                {
+                    if (cur[i] == 28 && cur[i + 1] == 0 && cur[i + 2] == 6 && cur[i + 3] == 2 && cur[i + 4] == 2 && cur[i + 5] == 12)
+                        return;
+                }
+
+                int insertAt = -1;
+                for (int i = 0; i <= cur.Length - anchor.Length; i++)
+                {
+                    bool match = true;
+                    for (int j = 0; j < anchor.Length; j++)
+                    {
+                        if (cur[i + j] != anchor[j])
+                        {
+                            match = false;
+                            break;
+                        }
+                    }
+                    if (match)
+                    {
+                        insertAt = i + 6; // Right after 28,1,6,1,2,24
+                        break;
+                    }
+                }
+
+                if (insertAt < 0)
+                {
+                    Plugin.Log?.LogWarning("[S1EventViewer] Could not locate Five Tiger Generals insertion anchor in vb5b3 eventData[5].eventDat[0].");
+                    return;
+                }
+
+                if (_origFiveTigersEventCom == null)
+                {
+                    _origFiveTigersEventCom = new byte[cur.Length];
+                    for (int i = 0; i < cur.Length; i++)
+                        _origFiveTigersEventCom[i] = cur[i];
+                }
+
+                var patched = new Il2CppStructArray<byte>(cur.Length + insert.Length);
+                for (int i = 0; i < insertAt; i++)
+                    patched[i] = cur[i];
+                for (int i = 0; i < insert.Length; i++)
+                    patched[insertAt + i] = insert[i];
+                for (int i = insertAt; i < cur.Length; i++)
+                    patched[i + insert.Length] = cur[i];
+
+                ed.eventCom = patched;
+                Plugin.Log?.LogInfo($"[S1EventViewer] Injected unused Five Tiger Generals line (6:2 / 1031029171) into vb5b3 eventData[5].eventDat[0] at offset {insertAt}.");
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log?.LogError($"[S1EventViewer] Five Tiger Generals eventCom patch error: {ex}");
+            }
         }
 
         [HarmonyPatch(typeof(GSD1::ChapterManager), nameof(GSD1::ChapterManager.Update))]
