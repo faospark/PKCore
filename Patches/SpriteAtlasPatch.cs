@@ -67,7 +67,22 @@ public partial class CustomTexturePatch
                 }
                 
                 __result = customTexture;
+
+                // Custom atlas textures with a _pixel suffix are pixel-art sources and should also receive runtime upscaling
+                if (IsPixelSuffixCustomTexture(customTexture) &&
+                    Plugin.Config.SpriteUpscaler != null &&
+                    Plugin.Config.SpriteUpscaler.Value != SpriteUpscalerMode.Off)
+                {
+                    __result = SpriteAtlasUpscaler.GetOrUpscale(__result, Plugin.Config.SpriteUpscaler.Value);
+                }
+                return;
             }
+        }
+
+        // Apply runtime 2x sprite atlas upscaler when enabled (custom textures take priority)
+        if (Plugin.Config.SpriteUpscaler != null && Plugin.Config.SpriteUpscaler.Value != SpriteUpscalerMode.Off)
+        {
+            __result = SpriteAtlasUpscaler.GetOrUpscale(__result, Plugin.Config.SpriteUpscaler.Value);
         }
     }
 }

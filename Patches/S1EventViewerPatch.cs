@@ -623,7 +623,7 @@ namespace PKCore.Patches
 
         [HarmonyPatch(typeof(GSD1::SaveDataManager), nameof(GSD1::SaveDataManager.CoLoadGameWorkData))]
         [HarmonyPrefix]
-        private static void SaveDataManager_CoLoadGameWorkData_Prefix(ref string json)
+        private static void SaveDataManager_CoLoadGameWorkData_Prefix(ref string __0)
         {
             if (!IsEnabled || !Omake.IsMemoryGalleryMode || !IsCustomS1MemoryId(_activeCustomEventId))
                 return;
@@ -636,7 +636,7 @@ namespace PKCore.Patches
                 string snapPath = Path.Combine(GetEventViewerDir(), def.SnapshotFile);
                 if (File.Exists(snapPath))
                 {
-                    json = File.ReadAllText(snapPath);
+                    __0 = File.ReadAllText(snapPath);
                     Plugin.Log?.LogInfo($"[S1EventViewer] Loaded custom snapshot from disk: {snapPath}");
                 }
                 else

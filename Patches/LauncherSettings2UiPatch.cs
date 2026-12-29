@@ -76,16 +76,46 @@ public static class LauncherSettings2UiPatch
         {
             ObjectName = "PKCore_SpriteModeItem",
             TitleKey = "SpriteMode",
-            TitleFallback = "Sprite Mode",
+            TitleFallback = "PK Sprite",
             OptionKeys = new[] { "SpriteMode.Smooth", "SpriteMode.Pixel" },
-            OptionFallbacks = new[] { "Smooth", "Pixel" },
+            OptionFallbacks = new[] { "On", "Off" },
             DescriptionKey = "SpriteMode.Description",
-            DescriptionFallback = "Switches between Project Kyaro Smooth sprites (HD + filtering + SMAA) and original Pixel sprites.",
+            DescriptionFallback = "Turns Project Kyaro HD sprites (filtering + SMAA) On or Off. Automatically turns Off when a Sprite Upscaler is selected.",
             GetCurrentIndex = () => Plugin.Config.IsSmoothSprites ? 0 : 1,
             ApplyByIndex = idx =>
             {
                 SpriteRenderMode mode = idx == 0 ? SpriteRenderMode.Smooth : SpriteRenderMode.Pixel;
                 CustomTexturePatch.ApplySpriteModeLive(mode);
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_SpriteUpscalerItem",
+            TitleKey = "SpriteUpscaler",
+            TitleFallback = "Sprite Upscaler",
+            OptionKeys = new[]
+            {
+                "SpriteUpscaler.Off",
+                "SpriteUpscaler.Scale2x", "SpriteUpscaler.MMPX", "SpriteUpscaler.Eagle2x",
+                "SpriteUpscaler.SuperEagle",
+                "SpriteUpscaler.HQ2x",
+                "SpriteUpscaler.xBR", "SpriteUpscaler.xBRZ", "SpriteUpscaler.SuperXBR"
+            },
+            OptionFallbacks = new[]
+            {
+                "Off",
+                "Scale2x", "MMPX", "Eagle2x",
+                "SuperEagle",
+                "HQ2x",
+                "xBR", "xBRZ", "Super-xBR"
+            },
+            DescriptionKey = "SpriteUpscaler.Description",
+            DescriptionFallback = "Applies a runtime 4x C# upscaler to sprite atlases. Automatically disables PK Sprite when active.",
+            GetCurrentIndex = () => (int)(Plugin.Config.SpriteUpscaler?.Value ?? SpriteUpscalerMode.Off),
+            ApplyByIndex = idx =>
+            {
+                var mode = idx >= 0 && idx <= 8 ? (SpriteUpscalerMode)idx : SpriteUpscalerMode.Off;
+                SpriteAtlasUpscaler.ApplyUpscalerModeLive(mode);
             }
         }
     };

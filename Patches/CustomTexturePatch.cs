@@ -45,6 +45,7 @@ public partial class CustomTexturePatch
     internal static HashSet<string> pkSpriteCacheKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     internal static HashSet<string> minimalUiCacheKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     internal static HashSet<int> createdCustomSpriteIds = new HashSet<int>();
+    internal static HashSet<int> pixelSuffixTextureIds = new HashSet<int>();
     
     // Preloaded sprites
     internal static Dictionary<string, Sprite> preloadedBathSprites = new Dictionary<string, Sprite>();
@@ -404,6 +405,15 @@ public partial class CustomTexturePatch
                 pkSpriteCacheKeys.Add(textureName);
             if (!string.IsNullOrEmpty(resolvedPath) && resolvedPath.Contains("minimal", StringComparison.OrdinalIgnoreCase))
                 minimalUiCacheKeys.Add(textureName);
+
+            string resolvedFileName = !string.IsNullOrEmpty(resolvedPath)
+                ? Path.GetFileNameWithoutExtension(resolvedPath)
+                : null;
+            if ((!string.IsNullOrEmpty(resolvedFileName) && resolvedFileName.EndsWith("_pixel", StringComparison.OrdinalIgnoreCase)) ||
+                textureName.EndsWith("_pixel", StringComparison.OrdinalIgnoreCase))
+            {
+                pixelSuffixTextureIds.Add(texture.GetInstanceID());
+            }
 
             customTextureCache[textureName] = texture;
             return texture;
@@ -850,6 +860,7 @@ public partial class CustomTexturePatch
         {
             if (customTextureCache.TryGetValue(key, out Texture2D tex) && tex)
             {
+                pixelSuffixTextureIds.Remove(tex.GetInstanceID());
                 UnityEngine.Object.Destroy(tex);
                 texturesCleared++;
             }
@@ -892,6 +903,19 @@ public partial class CustomTexturePatch
     internal static bool IsCustomSprite(Sprite sprite)
     {
         return sprite != null && createdCustomSpriteIds.Contains(sprite.GetInstanceID());
+    }
+
+    internal static bool IsPixelSuffixCustomTexture(Texture2D texture)
+    {
+        if (texture == null)
+            return false;
+
+        if (pixelSuffixTextureIds.Contains(texture.GetInstanceID()))
+            return true;
+
+        string name = texture.name;
+        return !string.IsNullOrEmpty(name) &&
+               name.EndsWith("_pixel", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -1027,6 +1051,7 @@ public partial class CustomTexturePatch
         {
             if (customTextureCache.TryGetValue(key, out Texture2D tex) && tex != null)
             {
+                pixelSuffixTextureIds.Remove(tex.GetInstanceID());
                 UnityEngine.Object.Destroy(tex);
             }
             customTextureCache.Remove(key);

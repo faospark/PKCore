@@ -17,6 +17,7 @@ namespace PKCore.Patches
     public static class MenuRecruitCountPatch
     {
         private const string RecruitTextObjectName = "PK_RecruitCountText";
+        private const string HqLevelTextObjectName = "PK_HqLevelText";
 
         private static bool s_isMainMenuOpen;
         private static UIHeader s_lastHeader;
@@ -143,6 +144,84 @@ namespace PKCore.Patches
             Transform existing = parent.Find(RecruitTextObjectName);
             if (existing != null)
                 existing.gameObject.SetActive(false);
+
+            Transform existingHq = parent.Find(HqLevelTextObjectName);
+            if (existingHq != null)
+                existingHq.gameObject.SetActive(false);
+        }
+
+        private static TextMeshProUGUI GetOrCreateRow(Transform parent, string name, TextMeshProUGUI refTmp, out RectTransform dstRect)
+        {
+            Transform existing = parent.Find(name);
+            TextMeshProUGUI tmp;
+
+            if (existing != null)
+            {
+                tmp = existing.GetComponent<TextMeshProUGUI>();
+                dstRect = existing.GetComponent<RectTransform>();
+            }
+            else
+            {
+                GameObject go = new GameObject(name);
+                go.layer = refTmp.gameObject.layer;
+                go.transform.SetParent(parent, false);
+
+                dstRect = go.AddComponent<RectTransform>();
+                tmp = go.AddComponent<TextMeshProUGUI>();
+                tmp.raycastTarget = false;
+                tmp.enableWordWrapping = false;
+                tmp.enableAutoSizing = false;
+            }
+
+            return tmp;
+        }
+
+        private static float GetRenderedFontSize(TextMeshProUGUI refTmp)
+        {
+            if (refTmp.enableAutoSizing)
+            {
+                try
+                {
+                    refTmp.ForceMeshUpdate();
+                    if (refTmp.textInfo != null && refTmp.textInfo.characterCount > 0)
+                    {
+                        float rendered = refTmp.textInfo.characterInfo[0].pointSize;
+                        if (rendered > 0f)
+                            return rendered;
+                    }
+                }
+                catch { }
+            }
+
+            return refTmp.fontSize;
+        }
+
+        private static void ConfigureRow(TextMeshProUGUI tmp, RectTransform dstRect, TextMeshProUGUI refTmp, RectTransform srcRect, float fontSize, float offsetY)
+        {
+            // Match exact font, shader material, weight, spacing, margins, alignment, and color of the potch text
+            tmp.font = refTmp.font;
+            if (refTmp.fontSharedMaterial != null)
+                tmp.fontSharedMaterial = refTmp.fontSharedMaterial;
+            tmp.fontSize = fontSize;
+            tmp.fontStyle = refTmp.fontStyle;
+            tmp.fontWeight = refTmp.fontWeight;
+            tmp.color = refTmp.color;
+            tmp.characterSpacing = refTmp.characterSpacing;
+            tmp.wordSpacing = refTmp.wordSpacing;
+            tmp.margin = refTmp.margin;
+            tmp.extraPadding = refTmp.extraPadding;
+            tmp.alignment = refTmp.alignment;
+            tmp.lineSpacing = 0f;
+
+            // Mirror the exact RectTransform of moneyText shifted down by offsetY
+            // so horizontal right-edge alignment and baseline-to-baseline spacing match identically
+            dstRect.anchorMin = srcRect.anchorMin;
+            dstRect.anchorMax = srcRect.anchorMax;
+            dstRect.pivot = srcRect.pivot;
+            dstRect.sizeDelta = srcRect.sizeDelta;
+            dstRect.localScale = srcRect.localScale;
+            dstRect.localRotation = srcRect.localRotation;
+            dstRect.anchoredPosition = new Vector2(srcRect.anchoredPosition.x, srcRect.anchoredPosition.y - offsetY);
         }
 
         private static void UpdateRecruitText(UIHeader header)
@@ -176,70 +255,49 @@ namespace PKCore.Patches
             if (srcRect == null)
                 return;
 
-            Transform existing = parent.Find(RecruitTextObjectName);
-            TextMeshProUGUI recruitTmp;
-            RectTransform dstRect;
+            float actualFontSize = GetRenderedFontSize(refTmp);
+            float lineStep = actualFontSize * 1.35f;
 
-            if (existing != null)
+            // Row 1 below potch: Stars of Destiny count
+            TextMeshProUGUI recruitTmp = GetOrCreateRow(parent, RecruitTextObjectName, refTmp, out RectTransform recruitRect);
+            if (recruitTmp != null && recruitRect != null)
             {
-                recruitTmp = existing.GetComponent<TextMeshProUGUI>();
-                dstRect = existing.GetComponent<RectTransform>();
+                ConfigureRow(recruitTmp, recruitRect, refTmp, srcRect, actualFontSize, lineStep);
+
+                bool hasStar = FontHasGlyph(recruitTmp.font, '\u2605');
+                string starLine = hasStar ? $"\u2605 {stars}/108" : $"{stars}/108";
+                bool isFullStars = stars >= 108;
+                if (isFullStars)
+                    starLine = $"<color=#FFD700>{starLine}</color>";
+
+                recruitTmp.richText = isFullStars;
+                recruitTmp.text = starLine;
+                recruitTmp.gameObject.layer = refTmp.gameObject.layer;
+                recruitTmp.gameObject.SetActive(true);
+                recruitRect.SetAsLastSibling();
+            }
+
+            // Row 2 below potch: HQ level (only shown when castle is unlocked)
+            int castleLevel = GetCurrentCastleLevel();
+            if (castleLevel > 0)
+            {
+                TextMeshProUGUI hqTmp = GetOrCreateRow(parent, HqLevelTextObjectName, refTmp, out RectTransform hqRect);
+                if (hqTmp != null && hqRect != null)
+                {
+                    ConfigureRow(hqTmp, hqRect, refTmp, srcRect, actualFontSize, lineStep * 2f);
+                    hqTmp.richText = false;
+                    hqTmp.text = GetLocalizedHqLevelText(castleLevel);
+                    hqTmp.gameObject.layer = refTmp.gameObject.layer;
+                    hqTmp.gameObject.SetActive(true);
+                    hqRect.SetAsLastSibling();
+                }
             }
             else
             {
-                GameObject go = new GameObject(RecruitTextObjectName);
-                go.layer = refTmp.gameObject.layer;
-                go.transform.SetParent(parent, false);
-
-                dstRect = go.AddComponent<RectTransform>();
-                recruitTmp = go.AddComponent<TextMeshProUGUI>();
-                recruitTmp.raycastTarget = false;
-                recruitTmp.enableWordWrapping = false;
-                recruitTmp.enableAutoSizing = false;
+                Transform existingHq = parent.Find(HqLevelTextObjectName);
+                if (existingHq != null)
+                    existingHq.gameObject.SetActive(false);
             }
-
-            if (recruitTmp == null || dstRect == null)
-                return;
-
-            // Match exact font, shader material, weight, spacing, and color of the potch text
-            recruitTmp.font = refTmp.font;
-            if (refTmp.fontSharedMaterial != null)
-                recruitTmp.fontSharedMaterial = refTmp.fontSharedMaterial;
-            recruitTmp.fontSize = refTmp.fontSize;
-            recruitTmp.fontStyle = refTmp.fontStyle;
-            recruitTmp.fontWeight = refTmp.fontWeight;
-            recruitTmp.color = refTmp.color;
-            recruitTmp.characterSpacing = refTmp.characterSpacing;
-            recruitTmp.alignment = refTmp.alignment;
-
-            // Align directly underneath moneyText (top-aligned so 1 or 2 lines grow downward cleanly)
-            float lineHeight = Mathf.Max(srcRect.rect.height, refTmp.fontSize * 1.15f);
-            dstRect.anchorMin = srcRect.anchorMin;
-            dstRect.anchorMax = srcRect.anchorMax;
-            dstRect.pivot = new Vector2(srcRect.pivot.x, 1f);
-            dstRect.sizeDelta = new Vector2(srcRect.sizeDelta.x, lineHeight * 2.4f);
-            dstRect.localScale = srcRect.localScale;
-            dstRect.localRotation = srcRect.localRotation;
-
-            float srcBottomY = srcRect.anchoredPosition.y - (srcRect.rect.height * srcRect.pivot.y);
-            dstRect.anchoredPosition = new Vector2(srcRect.anchoredPosition.x, srcBottomY - 2f);
-            recruitTmp.alignment = TextAlignmentOptions.TopRight;
-            recruitTmp.lineSpacing = 8f;
-
-            bool hasStar = FontHasGlyph(recruitTmp.font, '\u2605');
-            string starLine = hasStar ? $"\u2605 {stars}/108" : $"{stars}/108";
-            bool isFullStars = stars >= 108;
-            if (isFullStars)
-                starLine = $"<color=#FFD700>{starLine}</color>";
-
-            int castleLevel = GetCurrentCastleLevel();
-            string hqLine = castleLevel > 0 ? GetLocalizedHqLevelText(castleLevel) : null;
-
-            recruitTmp.richText = isFullStars;
-            recruitTmp.text = hqLine != null ? $"{starLine}\n{hqLine}" : starLine;
-            recruitTmp.gameObject.layer = refTmp.gameObject.layer;
-            recruitTmp.gameObject.SetActive(true);
-            dstRect.SetAsLastSibling();
         }
 
         private static bool FontHasGlyph(TMP_FontAsset font, char ch)

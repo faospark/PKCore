@@ -15,6 +15,23 @@ public enum SpriteRenderMode
     Pixel
 }
 
+public enum SpriteUpscalerMode
+{
+    Off,
+    // Exact-equality / EPX family
+    Scale2x,
+    MMPX,
+    Eagle2x,
+    // Kreed blended family
+    SuperEagle,
+    // YUV pattern-matching family
+    HQ2x,
+    // xBR edge-directed family
+    xBR,
+    xBRZ,
+    SuperXBR
+}
+
 public enum SavePointGlowMode
 {
     Off,
@@ -43,7 +60,11 @@ public sealed class ModConfiguration
 
     // Project Kyaro Sprite Mode (unified live setting: Smooth vs Pixel)
     public ConfigEntry<SpriteRenderMode> SpriteMode { get; private set; }
-    public bool IsSmoothSprites => SpriteMode != null && SpriteMode.Value == SpriteRenderMode.Smooth;
+    public ConfigEntry<SpriteUpscalerMode> SpriteUpscaler { get; private set; }
+    public bool IsSmoothSprites =>
+        SpriteMode != null &&
+        SpriteMode.Value == SpriteRenderMode.Smooth &&
+        (SpriteUpscaler == null || SpriteUpscaler.Value == SpriteUpscalerMode.Off);
 
     // Display Settings
     public ConfigEntry<float> ResolutionScale { get; private set; }
@@ -119,6 +140,7 @@ public sealed class ModConfiguration
     public ConfigEntry<bool> EnableS1AdditionalEventEffects { get; private set; }
     public ConfigEntry<bool> EnableS2CustomObjectInsertion { get; private set; }
     public ConfigEntry<bool> EnableNewGamePlus { get; private set; }
+    public ConfigEntry<bool> Enable3DTitleBackground { get; private set; }
     public ConfigEntry<bool> EnableKyaroDebugRunes { get; private set; }
 
     // Battle HUD, QoL & Balance (reabsorbed from PKBattlePatch)
@@ -144,6 +166,8 @@ public sealed class ModConfiguration
     public ConfigEntry<bool> EnhanceLowTierStatGrowth { get; private set; }
     public ConfigEntry<bool> EnhanceFemaleCombatants { get; private set; }
     public ConfigEntry<bool> UnlockHeroRuneSpells { get; private set; }
+    public ConfigEntry<bool> EnableS1SaturnItems { get; private set; }
+    public ConfigEntry<bool> EnableS1Colosseum { get; private set; }
 
     // Suikoden 2 War Battle Replay Sidequest (Archived in forlater/WarBattleReplay)
     // public ConfigEntry<bool> EnableWarReplaySidequest { get; private set; }
@@ -215,6 +239,13 @@ public sealed class ModConfiguration
             "SpriteMode",
             SpriteRenderMode.Smooth,
             "Unified sprite rendering mode (live-switchable in Settings). Smooth = Project Kyaro HD sprites + Bilinear/2x Aniso filtering + SMAA (Low) + Sprite Post-Processing disabled. Pixel = Original pixel sprites + Point filtering + SMAA Off + vanilla sprite post-processing."
+        );
+
+        SpriteUpscaler = _config.Bind(
+            "01 Project Kyaro Sprites",
+            "SpriteUpscaler",
+            SpriteUpscalerMode.Off,
+            "Runtime 4x C# upscaler for sprite atlases (Off, Scale2x, MMPX, Eagle2x, SuperEagle, HQ2x, xBR, xBRZ, SuperXBR). Automatically disables PK Sprite when active."
         );
 
 
@@ -307,6 +338,13 @@ public sealed class ModConfiguration
             "EnableNewGamePlus",
             true,
             "Enables New Game+ on the Suikoden I & II Title Screens whenever a cleared save exists, carrying over Potch, Storage/Warehouse items, and Character levels/stats/weapon levels/runes/gear (excluding story-granted hero runes). Also toggleable live in Title Screen Settings 2."
+        );
+
+        Enable3DTitleBackground = _config.Bind(
+            "02 User Interface",
+            "Enable3DTitleBackground",
+            true,
+            "Replaces the Suikoden II title screen cloud shader layers with a seamless looping 3D parallax cloud scene."
         );
 
         EnhancedGallery = _config.Bind(
@@ -789,6 +827,20 @@ public sealed class ModConfiguration
             "UnlockHeroRuneSpells",
             false,
             "[GameShark Cheat] Unlocks Tir's Soul Eater Lv2-4 spells in Suikoden 1 and Riou's Bright Shield Lv4 spell (Forgiver Sign) in Suikoden 2 without requiring story progression flags. Respects natural MP and does not modify save files. Off by default."
+        );
+
+        EnableS1SaturnItems = _config.Bind(
+            "04 Game : Suikoden 1",
+            "EnableS1SaturnItems",
+            true,
+            "Restores the Sega Saturn-exclusive Silver Armor (DEF +70, +20 HP/turn in battle, sold at Toran Castle Armor Shop) and Darkness Rune (with Stealer of Souls Lv2 HP-drain spell, sold at Jeane's Rune Store) at their authentic 170,000 Potch price."
+        );
+
+        EnableS1Colosseum = _config.Bind(
+            "04 Game : Suikoden 1",
+            "EnableS1Colosseum",
+            true,
+            "Restores the Sega Saturn-exclusive Eikei's Colosseum / Battle Arena in Toran Castle HQ (speak to Eikei once recruited). Authentic 5,000 Potch entry, solo 1-on-1 gauntlet across Ranks 1-6 (25 fights), Rank 6 story gate, and original Saturn prize tables including Darkness Rune and Silver Armor."
         );
 
         EnableKyaroDebugRunes = _config.Bind(

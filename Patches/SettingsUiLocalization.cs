@@ -105,43 +105,43 @@ internal static class SettingsUiLocalization
         },
         ["SpriteMode"] = new(StringComparer.OrdinalIgnoreCase)
         {
-            ["en"] = "Sprite Mode",
-            ["ja"] = "スプライトモード",
-            ["fr"] = "Mode des sprites",
-            ["de"] = "Sprite-Modus",
-            ["es"] = "Modo de sprites",
-            ["it"] = "Modalità sprite",
-            ["ko"] = "스프라이트 모드",
-            ["zh-TW"] = "精靈模式",
-            ["zh-CN"] = "精灵模式",
+            ["en"] = "PK Sprite",
+            ["ja"] = "PK スプライト",
+            ["fr"] = "PK Sprite",
+            ["de"] = "PK-Sprite",
+            ["es"] = "PK Sprite",
+            ["it"] = "PK Sprite",
+            ["ko"] = "PK 스프라이트",
+            ["zh-TW"] = "PK 精靈",
+            ["zh-CN"] = "PK 精灵",
         },
         ["SpriteMode.Smooth"] = new(StringComparer.OrdinalIgnoreCase)
         {
-            ["en"] = "Smooth",
-            ["ja"] = "スムース",
-            ["fr"] = "Lisse",
-            ["de"] = "Glatt",
-            ["es"] = "Suave",
-            ["it"] = "Fluido",
-            ["ko"] = "부드럽게",
-            ["zh-TW"] = "平滑",
-            ["zh-CN"] = "平滑",
+            ["en"] = "On",
+            ["ja"] = "オン",
+            ["fr"] = "Activé",
+            ["de"] = "Ein",
+            ["es"] = "Sí",
+            ["it"] = "Attivo",
+            ["ko"] = "켜기",
+            ["zh-TW"] = "開啟",
+            ["zh-CN"] = "开启",
         },
         ["SpriteMode.Pixel"] = new(StringComparer.OrdinalIgnoreCase)
         {
-            ["en"] = "Pixel",
-            ["ja"] = "ピクセル",
-            ["fr"] = "Pixel",
-            ["de"] = "Pixel",
-            ["es"] = "Píxel",
-            ["it"] = "Pixel",
-            ["ko"] = "픽셀",
-            ["zh-TW"] = "像素",
-            ["zh-CN"] = "像素",
+            ["en"] = "Off",
+            ["ja"] = "オフ",
+            ["fr"] = "Désactivé",
+            ["de"] = "Aus",
+            ["es"] = "No",
+            ["it"] = "Disattivo",
+            ["ko"] = "끄기",
+            ["zh-TW"] = "關閉",
+            ["zh-CN"] = "关闭",
         },
         ["SpriteMode.Description"] = new(StringComparer.OrdinalIgnoreCase)
         {
-            ["en"] = "Switches between Project Kyaro Smooth sprites (HD + filtering + SMAA) and original Pixel sprites.",
+            ["en"] = "Turns Project Kyaro HD sprites (filtering + SMAA) On or Off. Automatically turns Off when a Sprite Upscaler is selected.",
             ["ja"] = "Project Kyaroのスムーススプライト（HD＋フィルタ＋SMAA）とオリジナルのピクセルスプライトを切り替えます。",
             ["fr"] = "Bascule entre les sprites lisses Project Kyaro (HD + filtrage + SMAA) et les sprites pixel d'origine.",
             ["de"] = "Wechselt zwischen glatten Project-Kyaro-Sprites (HD + Filterung + SMAA) und originalen Pixel-Sprites.",
@@ -150,6 +150,50 @@ internal static class SettingsUiLocalization
             ["ko"] = "Project Kyaro 스무스 스프라이트(HD + 필터링 + SMAA)와 원본 픽셀 스프라이트 간에 전환합니다.",
             ["zh-TW"] = "在 Project Kyaro 平滑精靈（HD＋濾鏡＋SMAA）與原始像素精靈之間切換。",
             ["zh-CN"] = "在 Project Kyaro 平滑精灵（HD＋滤镜＋SMAA）与原始像素精灵之间切换。",
+        },
+        ["SpriteUpscaler"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["en"] = "Sprite Upscaler",
+        },
+        ["SpriteUpscaler.Off"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["en"] = "Off",
+        },
+        ["SpriteUpscaler.MMPX"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["en"] = "MMPX",
+        },
+        ["SpriteUpscaler.Scale2x"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["en"] = "Scale2x",
+        },
+        ["SpriteUpscaler.HQ2x"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["en"] = "HQ2x",
+        },
+        ["SpriteUpscaler.xBRZ"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["en"] = "xBRZ",
+        },
+        ["SpriteUpscaler.SuperEagle"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["en"] = "SuperEagle",
+        },
+        ["SpriteUpscaler.SuperXBR"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["en"] = "Super-xBR",
+        },
+        ["SpriteUpscaler.Eagle2x"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["en"] = "Eagle2x",
+        },
+        ["SpriteUpscaler.xBR"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["en"] = "xBR",
+        },
+        ["SpriteUpscaler.Description"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["en"] = "Applies a runtime 4x C# upscaler to sprite atlases. Automatically disables PK Sprite when active.",
         },
         ["ButtonPrompts"] = new(StringComparer.OrdinalIgnoreCase)
         {

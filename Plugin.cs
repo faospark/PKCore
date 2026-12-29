@@ -31,6 +31,10 @@ public class Plugin : BasePlugin
         Config = new ModConfiguration(base.Config);
         Config.Init();
 
+        // Apply native byte patches to GameAssembly.dll BEFORE any GSD1 static constructors run
+        if (Config.EnableS1SaturnItems.Value)
+            S1SaturnItemsPatch.ApplyNativeBytePatches();
+
         DetectLegacyStandalonePlugins();
 
         AssetLoader.Initialize();
@@ -90,6 +94,7 @@ public class Plugin : BasePlugin
         Patches.S2RuneAffinityPanelPatch.Update();
         Patches.LanguageTextDumpPatch.Update();
         Patches.WarDebugBootMenuPatch.Update();
+        Patches.S1ColosseumPatch.Update();
         Patches.S2KyaroDebugRunesPatch.Update();
         Patches.CRTEffectPatch.Update();
         Patches.ProjectKyaroColorsPatch.Update();
@@ -314,6 +319,10 @@ public class Plugin : BasePlugin
         Log.LogInfo("Patching S1NewGamePlusPatch & S2NewGamePlusPatch...");
         S1NewGamePlusPatch.Initialize(harmony);
         S2NewGamePlusPatch.Initialize(harmony);
+
+        // Suikoden 2 Title Screen Custom Cloud Shader
+        Log.LogInfo("Patching S2TitleCloudShaderPatch...");
+        S2TitleCloudShaderPatch.Initialize(harmony);
 
         // Apply Dialog Patch (Dialog Box Scaling — always patched so in-game Settings toggle takes effect live)
         Log.LogInfo("Patching DialogBoxScalePatch...");
@@ -585,6 +594,18 @@ public class Plugin : BasePlugin
         {
             Log.LogInfo("Patching HeroRuneSpellUnlockPatch...");
             HeroRuneSpellUnlockPatch.Initialize(harmony);
+        }
+
+        if (Config.EnableS1SaturnItems.Value)
+        {
+            Log.LogInfo("Patching S1SaturnItemsPatch...");
+            S1SaturnItemsPatch.Initialize(harmony);
+        }
+
+        if (Config.EnableS1Colosseum.Value)
+        {
+            Log.LogInfo("Patching S1ColosseumPatch...");
+            S1ColosseumPatch.Initialize(harmony);
         }
 
         Log.LogInfo("Patching S2KyaroDebugRunesPatch...");

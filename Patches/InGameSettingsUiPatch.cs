@@ -78,6 +78,51 @@ public class InGameSettingsUiPatch
         },
         new CustomRowDefinition
         {
+            ObjectName = "PKCore_SpriteModeItem",
+            TitleKey = "SpriteMode",
+            TitleFallback = "PK Sprite",
+            DescriptionKey = "SpriteMode.Description",
+            DescriptionFallback = "Turns Project Kyaro HD sprites (filtering + SMAA) On or Off. Automatically turns Off when a Sprite Upscaler is selected.",
+            GetCurrentIndex = () => Plugin.Config.IsSmoothSprites ? 0 : 1,
+            GetOptionCount = () => 2,
+            GetDisplayName = idx => idx == 0
+                ? SettingsUiLocalization.Get("SpriteMode.Smooth", "On")
+                : SettingsUiLocalization.Get("SpriteMode.Pixel", "Off"),
+            ApplyByIndex = idx =>
+            {
+                SpriteRenderMode mode = idx == 0 ? SpriteRenderMode.Smooth : SpriteRenderMode.Pixel;
+                CustomTexturePatch.ApplySpriteModeLive(mode);
+            }
+        },
+        new CustomRowDefinition
+        {
+            ObjectName = "PKCore_SpriteUpscalerItem",
+            TitleKey = "SpriteUpscaler",
+            TitleFallback = "Sprite Upscaler",
+            DescriptionKey = "SpriteUpscaler.Description",
+            DescriptionFallback = "Applies a runtime 4x C# upscaler to sprite atlases. Automatically disables PK Sprite when active.",
+            GetCurrentIndex = () => (int)(Plugin.Config.SpriteUpscaler?.Value ?? SpriteUpscalerMode.Off),
+            GetOptionCount = () => 9,
+            GetDisplayName = idx => idx switch
+            {
+                1 => SettingsUiLocalization.Get("SpriteUpscaler.Scale2x", "Scale2x"),
+                2 => SettingsUiLocalization.Get("SpriteUpscaler.MMPX", "MMPX"),
+                3 => SettingsUiLocalization.Get("SpriteUpscaler.Eagle2x", "Eagle2x"),
+                4 => SettingsUiLocalization.Get("SpriteUpscaler.SuperEagle", "SuperEagle"),
+                5 => SettingsUiLocalization.Get("SpriteUpscaler.HQ2x", "HQ2x"),
+                6 => SettingsUiLocalization.Get("SpriteUpscaler.xBR", "xBR"),
+                7 => SettingsUiLocalization.Get("SpriteUpscaler.xBRZ", "xBRZ"),
+                8 => SettingsUiLocalization.Get("SpriteUpscaler.SuperXBR", "Super-xBR"),
+                _ => SettingsUiLocalization.Get("SpriteUpscaler.Off", "Off"),
+            },
+            ApplyByIndex = idx =>
+            {
+                var mode = idx >= 0 && idx <= 8 ? (SpriteUpscalerMode)idx : SpriteUpscalerMode.Off;
+                SpriteAtlasUpscaler.ApplyUpscalerModeLive(mode);
+            }
+        },
+        new CustomRowDefinition
+        {
             ObjectName = "PKCore_SavePointColorItem",
             TitleKey = "SavePointColor",
             TitleFallback = "Save Point Color",
