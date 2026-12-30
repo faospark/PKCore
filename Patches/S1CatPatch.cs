@@ -57,6 +57,7 @@ public static class S1CatPatch
     private static DialogState _dialogState = DialogState.None;
     private static DialogState _returnStateAfterMessage = DialogState.None;
     private static bool _waitingForClose;
+    private static Action _pendingNextOpen;
     private static float _openCooldown;
     private static float _postCloseGrace;
     private static float _stateEnterTime;
@@ -78,6 +79,7 @@ public static class S1CatPatch
     {
         LoadState();
         harmony.PatchAll(typeof(CatChkMapEventPatch));
+        harmony.PatchAll(typeof(CatPadBlockPatch));
         harmony.PatchAll(typeof(CatUpdateLoopPatch));
         harmony.PatchAll(typeof(CatMapClearPatch));
     }
@@ -182,6 +184,18 @@ public static class S1CatPatch
         return wm != null ? wm.hdMessageWindow : null;
     }
 
+    private static void EnsureNativeWindowDelegates(UIMessageWindow msg)
+    {
+        if (msg == null) return;
+
+        // GSD1 does not wire playSEDelegate on WindowManager.hdMessageWindow,
+        // but OpenChoicesWindow / OpenMessageWindow invoke it unconditionally.
+        if (msg.playSEDelegate == null)
+        {
+            msg.playSEDelegate = (Il2CppSystem.Action<WINDOW_PLAY_SE_TYPE>)((WINDOW_PLAY_SE_TYPE _) => { });
+        }
+    }
+
     private static bool OpenNativeMessage(string name, string message, DialogState state, DialogState returnTo = DialogState.None)
     {
         var msg = GetNativeMessageWindow();
@@ -191,9 +205,21 @@ public static class S1CatPatch
             return false;
         }
 
+        // UIMessageWindow.OpenMessageWindow returns early if the window is still open/opening/closing.
+        if (msg.IsOpen || msg.IsOpening || msg.IsClosing)
+        {
+            _pendingNextOpen = () => OpenNativeMessage(name, message, state, returnTo);
+            _waitingForClose = true;
+            if (msg.IsOpen && !msg.IsClosing)
+                msg.CloseWindow(Vector3.zero);
+            return true;
+        }
+
+        EnsureNativeWindowDelegates(msg);
         _dialogState = state;
         _returnStateAfterMessage = returnTo;
         _waitingForClose = false;
+        _pendingNextOpen = null;
         _stateEnterTime = Time.unscaledTime;
         msg.OpenMessageWindow(null, name ?? "", message ?? "", Vector3.zero, true);
         return true;
@@ -208,6 +234,17 @@ public static class S1CatPatch
             return false;
         }
 
+        // UIMessageWindow.OpenChoicesWindow returns early if the window is still open/opening/closing.
+        if (msg.IsOpen || msg.IsOpening || msg.IsClosing)
+        {
+            _pendingNextOpen = () => OpenNativeChoices(name, message, choices, state);
+            _waitingForClose = true;
+            if (msg.IsOpen && !msg.IsClosing)
+                msg.CloseWindow(Vector3.zero);
+            return true;
+        }
+
+        EnsureNativeWindowDelegates(msg);
         var list = new Il2CppSystem.Collections.Generic.List<string>();
         for (int i = 0; i < choices.Length; i++)
             list.Add(choices[i]);
@@ -215,6 +252,7 @@ public static class S1CatPatch
         _dialogState = state;
         _returnStateAfterMessage = DialogState.None;
         _waitingForClose = false;
+        _pendingNextOpen = null;
         _stateEnterTime = Time.unscaledTime;
         msg.OpenChoicesWindow(null, name ?? "", message ?? "", list, Vector3.zero, true);
         return true;
@@ -223,12 +261,13 @@ public static class S1CatPatch
     private static void CloseNativeDialog()
     {
         var msg = GetNativeMessageWindow();
-        if (msg != null && (msg.IsOpen || msg.IsOpening))
+        if (msg != null && msg.IsOpen && !msg.IsClosing)
             msg.CloseWindow(Vector3.zero);
 
         _dialogState = DialogState.None;
         _returnStateAfterMessage = DialogState.None;
         _waitingForClose = false;
+        _pendingNextOpen = null;
         _postCloseGrace = 0.35f;
     }
 
@@ -267,12 +306,41 @@ public static class S1CatPatch
 
         if (_waitingForClose)
         {
+            if (msg.IsOpen && !msg.IsClosing)
+                msg.CloseWindow(Vector3.zero);
+
             if (!msg.IsOpen && !msg.IsOpening && !msg.IsClosing)
             {
-                _dialogState = DialogState.None;
-                _postCloseGrace = 0.35f;
+                _waitingForClose = false;
+                var next = _pendingNextOpen;
+                _pendingNextOpen = null;
+                if (next != null)
+                {
+                    next();
+                }
+                else
+                {
+                    _dialogState = DialogState.None;
+                    _postCloseGrace = 0.35f;
+                }
             }
             return;
+        }
+
+        // UIMessageWindow.Update() exits immediately in GSD1 (it is gated to GSD2),
+        // so we manually drive its choice & message update/input pumps while our dialog is open.
+        if (msg.IsOpen && !msg.IsOpening && !msg.IsClosing)
+        {
+            if (msg.IsChoicesSelecting)
+            {
+                msg.ChoicesInputMonitor();
+            }
+            else if (!msg.IsMessageDispFinish)
+            {
+                msg.MessageInputMonitor();
+                if (msg.IsMessageDisplaying)
+                    msg.MessageUpdate();
+            }
         }
 
         switch (_dialogState)
@@ -307,7 +375,7 @@ public static class S1CatPatch
                 {
                     CloseNativeDialog();
                 }
-                else if (msg.IsMessageInputWait && WasConfirmPressedThisFrame())
+                else if (msg.IsMessageDispFinish || (msg.IsMessageInputWait && WasConfirmPressedThisFrame()))
                 {
                     CloseNativeDialog();
                 }
@@ -325,7 +393,7 @@ public static class S1CatPatch
                 break;
 
             case DialogState.MessageOnly:
-                if ((!msg.IsOpen && !msg.IsOpening) || (msg.IsMessageInputWait && WasConfirmPressedThisFrame()))
+                if ((!msg.IsOpen && !msg.IsOpening) || msg.IsMessageDispFinish || (msg.IsMessageInputWait && WasConfirmPressedThisFrame()))
                 {
                     if (_returnStateAfterMessage == DialogState.CatMenu)
                         OpenCatMenu();
@@ -606,6 +674,21 @@ public static class S1CatPatch
         }
     }
 
+    [HarmonyPatch(typeof(GSD1::Pad), "PadRead")]
+    internal static class CatPadBlockPatch
+    {
+        [HarmonyPrefix]
+        public static bool Prefix(ref uint __result)
+        {
+            if (IsEnabled && (_dialogState != DialogState.None || _postCloseGrace > 0f))
+            {
+                __result = 0;
+                return false;
+            }
+            return true;
+        }
+    }
+
     [HarmonyPatch(typeof(GSD1::MapBGManager), "Clear")]
     internal static class CatMapClearPatch
     {
@@ -616,6 +699,7 @@ public static class S1CatPatch
             _dialogState = DialogState.None;
             _returnStateAfterMessage = DialogState.None;
             _waitingForClose = false;
+            _pendingNextOpen = null;
         }
     }
 

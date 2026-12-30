@@ -211,6 +211,7 @@ public static class S1ColosseumPatch
     private static bool _currentShowFace;
     private static string _currentBody = "";
     private static bool _showPotchBox;
+    private static bool _showBackdrop;
     private static bool _inSession;
     private static bool _inBattle;
     private static bool _loadingBattleAsset;
@@ -352,12 +353,17 @@ public static class S1ColosseumPatch
         [HarmonyPostfix]
         public static void Postfix(Sprite sprite)
         {
-            if (_isManualTalkEvent && sprite != null)
-            {
+            if (sprite == null)
+                return;
+
+            bool isEikeiSprite = sprite.name != null &&
+                sprite.name.IndexOf("fp_gsd1_054", StringComparison.OrdinalIgnoreCase) >= 0;
+
+            if ((isEikeiSprite || (_isManualTalkEvent && _eikeiSpoke)) && _eikeiFaceSprite == null)
+                _eikeiFaceSprite = ClonePersistentSprite(sprite);
+
+            if (_isManualTalkEvent)
                 _lastTalkFaceSprite = sprite;
-                if (_eikeiSpoke)
-                    _eikeiFaceSprite = sprite;
-            }
         }
     }
 
@@ -389,8 +395,10 @@ public static class S1ColosseumPatch
                     return;
 
                 bool shouldOpen = _eikeiSpoke && !_otherCharacterSpoke;
-                if (shouldOpen && _lastTalkFaceSprite != null)
-                    _eikeiFaceSprite = _lastTalkFaceSprite;
+                if (shouldOpen && _lastTalkFaceSprite != null && _eikeiFaceSprite == null)
+                    _eikeiFaceSprite = ClonePersistentSprite(_lastTalkFaceSprite);
+                if (shouldOpen && _eikeiFaceSprite == null)
+                    _eikeiFaceSprite = ResolveEikeiPortrait();
                 ResetTalkState();
                 if (!shouldOpen)
                     return;
@@ -700,10 +708,11 @@ public static class S1ColosseumPatch
 
     private static void StartColosseumIntro()
     {
-        // Immediately open the HD Colosseum Gateway backdrop right after Eikei's initial HQ line:
-        // TOGI [0001] -> [0002..0004]
+        // Right after Eikei's vanilla HQ line finishes, go straight into the Colosseum
+        // with the HD Gateway backdrop visible: TOGI [0001] -> [0002..0004]
         _inputCooldown = 0.25f;
         _showPotchBox = false;
+        _showBackdrop = true;
         ShowEikeiSequence(
             new[]
             {
@@ -715,6 +724,7 @@ public static class S1ColosseumPatch
     private static void OpenIntroPrompt()
     {
         _showPotchBox = false;
+        _showBackdrop = true;
         // TOGI [0002..0004]
         OpenChoiceScreen(
             "Eikei",
@@ -728,6 +738,7 @@ public static class S1ColosseumPatch
     private static void OpenMainMenu()
     {
         _showPotchBox = true;
+        _showBackdrop = true;
         // TOGI [0031] + [0000] Potch + [0005..0007]
         OpenChoiceScreen(
             "Eikei",
@@ -774,6 +785,7 @@ public static class S1ColosseumPatch
     private static void OpenBetweenRounds()
     {
         _showPotchBox = false;
+        _showBackdrop = true;
         var gameWork = GSD1::OldSrcBase.global_work?.game_work;
         var roster = RankRosters[_currentRank];
         var nextOp = roster[_currentFight];
@@ -799,6 +811,7 @@ public static class S1ColosseumPatch
     private static void OpenRankCleared()
     {
         _showPotchBox = false;
+        _showBackdrop = true;
         // TOGI [0022..0024] — default (top) option advances to next Rank per user request
         OpenChoiceScreen(
             "Eikei",
@@ -830,6 +843,7 @@ public static class S1ColosseumPatch
     private static void OpenFinalVictory(GSD1::GAME_WORK gameWork)
     {
         _showPotchBox = false;
+        _showBackdrop = true;
         // TOGI [0038] (3 pages) -> award Rank 6 hidden prize
         ShowEikeiSequence(
             new[]
@@ -1379,6 +1393,7 @@ public static class S1ColosseumPatch
             RestoreFullParty(gameWork);
             _inSession = false;
             _showPotchBox = false;
+            _showBackdrop = true;
             // TOGI [0027]
             ShowEikeiSequence(new[] { "You still need more training!" }, CloseUi);
             return;
@@ -1665,12 +1680,11 @@ public static class S1ColosseumPatch
                 }
             }
 
-            // Use opaque Unlit/Texture (ZWrite On, Geometry queue) so battle020's Depth-of-Field post-processing
-            // reads accurate floor depth and keeps the 1024x1024 HD texture razor-sharp, while placing floorY
-            // 0.02 below battle020's surface so the black selection swirl, shadows, and sprites draw cleanly on top!
-            var shader = Shader.Find("Unlit/Texture")
-                ?? Shader.Find("Universal Render Pipeline/Unlit")
-                ?? Shader.Find("Sprites/Default");
+            // Keep the HD Colosseum floor on layer 0 (Default — NOT battle020's layer 10, which is blurred by DoF)
+            // using Sprites/Default (ZWrite Off) in the Background render queue (1000/1005) so:
+            //   1. The 1024x1024 HD floor renders 100% razor-sharp with zero Depth-of-Field blur.
+            //   2. Every character sprite, shadow, and black selection swirl draws cleanly ON TOP of the floor.
+            var shader = Shader.Find("Sprites/Default");
             if (shader == null)
             {
                 _arenaFloorSpawned = true;
@@ -1678,13 +1692,13 @@ public static class S1ColosseumPatch
             }
 
             var rootGo = new GameObject("PKCore_S1ColosseumArenaHD");
-            rootGo.layer = floorLayer;
+            rootGo.layer = 0;
             rootGo.transform.position = Vector3.zero;
             rootGo.transform.rotation = Quaternion.identity;
 
             // 1. Center Colosseum pit (9.5 x 9.5 = 12x12 stone tiles, golden brick border + white hexagram)
             var centerMat = new Material(shader);
-            centerMat.renderQueue = 2000;
+            centerMat.renderQueue = 1005;
             var tint = new Color(0.84f, 0.82f, 0.79f, 1f);
             centerMat.mainTexture = tex;
             if (centerMat.HasProperty("_BaseMap")) centerMat.SetTexture("_BaseMap", tex);
@@ -1692,7 +1706,7 @@ public static class S1ColosseumPatch
             if (centerMat.HasProperty("_BaseColor")) centerMat.SetColor("_BaseColor", tint);
 
             var centerQuad = CreateFloorQuad("ColosseumPit", centerMat, 1f, 9.5f, floorY);
-            centerQuad.layer = floorLayer;
+            centerQuad.layer = 0;
             centerQuad.transform.SetParent(rootGo.transform, false);
 
             // 2. Seamless surrounding cobblestone floor (47.5 x 47.5 = 60x60 matching tiles, UV repeat 30x30)
@@ -1700,21 +1714,21 @@ public static class S1ColosseumPatch
             if (_hdOuterTileTex != null)
             {
                 var outerMat = new Material(shader);
-                outerMat.renderQueue = 1999;
+                outerMat.renderQueue = 1000;
                 outerMat.mainTexture = _hdOuterTileTex;
                 if (outerMat.HasProperty("_BaseMap")) outerMat.SetTexture("_BaseMap", _hdOuterTileTex);
                 if (outerMat.HasProperty("_Color")) outerMat.SetColor("_Color", tint);
                 if (outerMat.HasProperty("_BaseColor")) outerMat.SetColor("_BaseColor", tint);
 
                 var outerQuad = CreateFloorQuad("ColosseumSurround", outerMat, 30f, 47.5f, floorY - 0.015f);
-                outerQuad.layer = floorLayer;
+                outerQuad.layer = 0;
                 outerQuad.transform.SetParent(rootGo.transform, false);
             }
 
             SceneManager.MoveGameObjectToScene(rootGo, scene);
             _arenaFloorGo = rootGo;
             _arenaFloorSpawned = true;
-            Plugin.Log.LogInfo($"[S1 Colosseum] Spawned HD Colosseum arena (pit 9.5 + surround 47.5, layer={floorLayer}) in '{UnifiedArenaSceneName}' at y={floorY:F3} (shader='{shader.name}', q=1999/2000).");
+            Plugin.Log.LogInfo($"[S1 Colosseum] Spawned HD Colosseum arena (pit 9.5 + surround 47.5, layer=0, bgLayer={floorLayer}) in '{UnifiedArenaSceneName}' at y={floorY:F3} (shader='{shader.name}', q=1000/1005).");
         }
         catch (Exception ex)
         {
@@ -1868,6 +1882,10 @@ public static class S1ColosseumPatch
         var gameWork = GSD1::OldSrcBase.global_work?.game_work;
         int potch = gameWork?.party_data?.mochi_kin ?? 0;
 
+        // Toggle fullscreen HD Colosseum Gateway backdrop (hidden during HQ intro, shown once inside Colosseum)
+        if (_backdropImage != null)
+            _backdropImage.gameObject.SetActive(_showBackdrop);
+
         // Top-right Potch box
         if (_potchPanelGo != null)
         {
@@ -1877,14 +1895,16 @@ public static class S1ColosseumPatch
         }
 
         // Eikei HD portrait on left side of dialogue window
+        if (_currentShowFace && _eikeiFaceSprite == null)
+            _eikeiFaceSprite = ResolveEikeiPortrait();
         bool hasFace = _currentShowFace && _eikeiFaceSprite != null;
         if (_portraitSlotGo != null)
             _portraitSlotGo.SetActive(hasFace);
         if (hasFace && _portraitImage != null)
             _portraitImage.sprite = _eikeiFaceSprite;
 
-        // Adjust speaker/body left margin based on whether portrait is shown
-        float textLeft = hasFace ? 235f : 42f;
+        // Adjust speaker/body left margin — always reserve the left portrait column when Eikei is speaking
+        float textLeft = _currentShowFace ? 248f : 42f;
         if (_speakerText != null)
         {
             var rt = _speakerText.rectTransform;
@@ -1917,13 +1937,96 @@ public static class S1ColosseumPatch
                         sb.Append($"   {_currentChoices[i]}");
                 }
                 _choiceText.text = sb.ToString();
-                float height = Math.Max(110f, _currentChoices.Length * 46f + 44f);
-                _choicePanelRt.sizeDelta = new Vector2(680f, height);
+                _choicePanelRt.sizeDelta = new Vector2(800f, 300f);
+                _choiceText.ForceMeshUpdate();
+                float height = Math.Max(110f, _choiceText.preferredHeight + 54f);
+                _choicePanelRt.sizeDelta = new Vector2(800f, height);
             }
         }
 
         if (_nextArrowGo != null)
             _nextArrowGo.SetActive(!hasChoices);
+    }
+
+    private static Sprite ClonePersistentSprite(Sprite src)
+    {
+        if (src == null || src.texture == null)
+            return src;
+        try
+        {
+            var srcTex = src.texture;
+            var rect = src.textureRect;
+            int w = Math.Max(1, Mathf.RoundToInt(rect.width));
+            int h = Math.Max(1, Mathf.RoundToInt(rect.height));
+
+            var rt = RenderTexture.GetTemporary(srcTex.width, srcTex.height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Default);
+            var prev = RenderTexture.active;
+            Graphics.Blit(srcTex, rt);
+            RenderTexture.active = rt;
+
+            var copy = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            // ReadPixels y=0 is bottom-left in Unity, matching Sprite.textureRect
+            copy.ReadPixels(new Rect(rect.x, rect.y, w, h), 0, 0);
+            copy.Apply(false, false);
+            copy.wrapMode = TextureWrapMode.Clamp;
+            copy.filterMode = FilterMode.Bilinear;
+            copy.hideFlags = HideFlags.HideAndDontSave;
+
+            RenderTexture.active = prev;
+            RenderTexture.ReleaseTemporary(rt);
+
+            var persistent = Sprite.Create(copy, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), src.pixelsPerUnit > 0 ? src.pixelsPerUnit : 100f);
+            persistent.hideFlags = HideFlags.HideAndDontSave;
+            Plugin.Log.LogInfo($"[S1 Colosseum] Cached persistent Eikei portrait ({w}x{h}) from '{src.name}'.");
+            return persistent;
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogWarning($"[S1 Colosseum] ClonePersistentSprite fallback: {ex.Message}");
+            return src;
+        }
+    }
+
+    private static Sprite ResolveEikeiPortrait()
+    {
+        try
+        {
+            var imgFace = GSD1::WindowManager.Instance?.hdMessageWindow?.transform
+                ?.Find("UI_Set/All_Select/Img_BG/Command_Layout/Face_Pos/Img_Face")
+                ?.GetComponent<Image>();
+            if (imgFace != null && imgFace.sprite != null &&
+                imgFace.sprite.name != null &&
+                imgFace.sprite.name.IndexOf("fp_gsd1_054", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return ClonePersistentSprite(imgFace.sprite);
+            }
+
+            var loaded = Resources.Load<Sprite>("fp_gsd1_054");
+            if (loaded != null)
+                return ClonePersistentSprite(loaded);
+
+            var allSprites = Resources.FindObjectsOfTypeAll<Sprite>();
+            if (allSprites != null)
+            {
+                for (int i = 0; i < allSprites.Length; i++)
+                {
+                    var s = allSprites[i];
+                    if (s != null && s.name != null &&
+                        s.name.IndexOf("fp_gsd1_054", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        return ClonePersistentSprite(s);
+                    }
+                }
+            }
+
+            if (imgFace != null && imgFace.sprite != null)
+                return ClonePersistentSprite(imgFace.sprite);
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogWarning($"[S1 Colosseum] ResolveEikeiPortrait error: {ex.Message}");
+        }
+        return null;
     }
 
     private static Texture2D LoadHdBackdropTexture()
@@ -2089,23 +2192,79 @@ public static class S1ColosseumPatch
         outerRt.anchoredPosition = anchoredPos;
         outerRt.sizeDelta = size;
 
-        // Gold Remaster border
-        var borderImg = outer.AddComponent<Image>();
-        borderImg.color = new Color(0.80f, 0.72f, 0.36f, 0.96f);
+        // Try native Remaster window panel + frame sprites from WindowManager; fall back to gold/green styling
+        Sprite panelSprite = null;
+        Sprite frameSprite = null;
+        Color bgColor = new Color(0.03f, 0.14f, 0.06f, 0.92f);
+        try
+        {
+            var wm = GSD1::WindowManager.Instance;
+            if (wm != null)
+            {
+                panelSprite = wm.GetWindowPanelSprite(0);
+                frameSprite = wm.GetWindowFrameSprite(0);
+            }
+        }
+        catch { }
 
-        // Dark emerald-green Remaster interior
+        // Background fill (GetWindowPanelSprite is a white mask tinted with the Remaster dark-green BG color)
+        var bgImg = outer.AddComponent<Image>();
+        if (panelSprite != null)
+        {
+            bgImg.sprite = panelSprite;
+            bgImg.type = Image.Type.Sliced;
+        }
+        bgImg.color = bgColor;
+
+        // Frame border overlay
+        var frameGo = new GameObject("Frame");
+        frameGo.transform.SetParent(outer.transform, false);
+        var frameRt = frameGo.AddComponent<RectTransform>();
+        frameRt.anchorMin = Vector2.zero;
+        frameRt.anchorMax = Vector2.one;
+        frameRt.offsetMin = Vector2.zero;
+        frameRt.offsetMax = Vector2.zero;
+        if (frameSprite != null)
+        {
+            var frameImg = frameGo.AddComponent<Image>();
+            frameImg.sprite = frameSprite;
+            frameImg.type = Image.Type.Sliced;
+            frameImg.color = Color.white;
+        }
+        else
+        {
+            var outline = outer.AddComponent<Outline>();
+            outline.effectColor = new Color(0.80f, 0.72f, 0.36f, 0.96f);
+            outline.effectDistance = new Vector2(3f, -3f);
+        }
+
+        // Content container
         var inner = new GameObject("Inner");
         inner.transform.SetParent(outer.transform, false);
         var innerRt = inner.AddComponent<RectTransform>();
         innerRt.anchorMin = Vector2.zero;
         innerRt.anchorMax = Vector2.one;
-        innerRt.offsetMin = new Vector2(4f, 4f);
-        innerRt.offsetMax = new Vector2(-4f, -4f);
-        var bgImg = inner.AddComponent<Image>();
-        bgImg.color = new Color(0.03f, 0.14f, 0.06f, 0.92f);
+        innerRt.offsetMin = new Vector2(6f, 6f);
+        innerRt.offsetMax = new Vector2(-6f, -6f);
 
         innerTransform = inner.transform;
         return outer;
+    }
+
+    private static TMP_FontAsset GetNativeRemasterFont()
+    {
+        try
+        {
+            var msg = GSD1::WindowManager.Instance?.hdMessageWindow;
+            if (msg != null)
+            {
+                var tmp = msg.GetComponentInChildren<TextMeshProUGUI>(true);
+                if (tmp != null && tmp.font != null)
+                    return tmp.font;
+            }
+        }
+        catch { }
+        return null;
     }
 
     private static TextMeshProUGUI CreateStretchLabel(
@@ -2122,6 +2281,9 @@ public static class S1ColosseumPatch
         rt.offsetMax = new Vector2(-right, -top);
 
         var tmp = go.AddComponent<TextMeshProUGUI>();
+        var nativeFont = GetNativeRemasterFont();
+        if (nativeFont != null)
+            tmp.font = nativeFont;
         tmp.fontSize = fontSize;
         tmp.fontStyle = style;
         tmp.color = color;

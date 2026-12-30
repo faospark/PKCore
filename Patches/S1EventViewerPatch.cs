@@ -18,7 +18,7 @@ namespace PKCore.Patches
     ///   #6  (ID 101): Tir's Final Duel with His Father - Post-Duel (vb7d, map 1)
     ///   #7  (ID 106): Ted's Sacrifice at Seek Valley (vf4, map 0)
     ///   #8  (ID 102): Futch's Journey to the Floating Garden (va9, map 0)
-    ///   #9  (ID 108): Five Tiger Generals - Pre-Shasarazade Unused Scene (vb5b3, map 7)
+    ///   #9  (ID 108): Five Tiger Generals - Pre-Shasarazade Unused Scene (vb5b3, map 5)
     ///   #10 (ID 107): Sanchez's Betrayal at Shasarazade (vs2, map 0)
     ///   #11 (ID 104): Gremio's Revival - 108 Stars (vb5c4, map 8)
     ///   #12 (ID 103): Joshua Helping Leknaat at the Final Battle - Pre-Finale (vaad, map 0)
@@ -151,7 +151,7 @@ namespace PKCore.Patches
                 ThumbKey = "s1_event_09_fivetigers",
                 SnapshotFile = "g1mem_108.json",
                 VillageLabel = "vb5b3",
-                MapNo = 7,
+                MapNo = 5,
                 PosX = 60,
                 PosY = 13,
                 PartyCharaCodes = new[] { 8, 35, 17, -1, -1, -1 },
